@@ -1,0 +1,119 @@
+"""Local-only Xray reference test. See docs/Build.md. No system trust changes."""
+import datetime
+import json
+import os
+import socket
+import ssl
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from contextlib import ExitStack
+from pathlib import Path
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+from interop import endpoint, serve, stop
+
+
+def make_tls(folder):
+    key = ec.generate_private_key(ec.SECP256R1())
+    subject = x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, "localhost")])
+    now = datetime.datetime.now(datetime.timezone.utc)
+    cert = (x509.CertificateBuilder().subject_name(subject).issuer_name(subject)
+            .public_key(key.public_key()).serial_number(x509.random_serial_number())
+            .not_valid_before(now - datetime.timedelta(minutes=2))
+            .not_valid_after(now + datetime.timedelta(hours=1))
+            .add_extension(x509.SubjectAlternativeName([x509.DNSName("localhost")]), False)
+            .sign(key, hashes.SHA256()))
+    pem = serialization.Encoding.PEM
+    certfile, keyfile = folder/"cert.pem", folder/"key.pem"
+    certfile.write_bytes(cert.public_bytes(pem))
+    keyfile.write_bytes(key.private_bytes(pem, serialization.PrivateFormat.PKCS8,
+                                          serialization.NoEncryption()))
+    return {"certificateFile": str(certfile), "keyFile": str(keyfile)}
+
+
+def run(tls):
+    with ExitStack() as stack:
+        folder = Path(stack.enter_context(tempfile.TemporaryDirectory()))
+        with endpoint() as tmp:
+            address = tmp.getsockname()
+        stream = {"network": "tcp", "security": "none"}
+        if tls:
+            cert = make_tls(folder)
+            stream.update(security="tls", tlsSettings={"certificates": [cert]})
+        inbound = {"listen": address[0], "port": address[1], "protocol": "vless",
+                   "settings": {"clients": [{"id": "11111111-1111-1111-1111-111111111111"}],
+                                "decryption": "none"}, "streamSettings": stream}
+        targets = {(udp, v6): stack.enter_context(endpoint(v6, udp))
+                   for udp in (False, True) for v6 in (False, True)}
+        rules = [{"action": "allow", "ip": [s.getsockname()[0]], "port": s.getsockname()[1],
+                  "network": "udp" if udp else "tcp"} for (udp, _), s in targets.items()]
+        rules.append({"action":"block", "ip":["0.0.0.0/0","::/0"]})
+        cfg = folder/"config.json"
+        cfg.write_text(json.dumps({"inbounds": [inbound], "outbounds": [{"protocol":"freedom","settings":{"finalRules":rules}}]}))
+        server = subprocess.Popen([sys.argv[1],"run","-c",str(cfg)])
+        stack.callback(stop,server)
+        for _ in range(80):
+            if server.poll() is not None:
+                raise RuntimeError("Xray startup failed")
+            try:
+                socket.create_connection(address,timeout=2).close()
+                break
+            except ConnectionRefusedError:
+                time.sleep(.05)
+        if tls:
+            context = ssl.create_default_context(cafile=cert["certificateFile"])
+            try:
+                with socket.create_connection(address,timeout=5) as raw:
+                    context.wrap_socket(raw,server_hostname="wrong.example")
+            except ssl.SSLCertVerificationError:
+                print("PASS TLS hostname mismatch rejected (Python)")
+            else:
+                raise AssertionError("mismatched hostname accepted")
+        if sys.argv[2] == "--native":
+            for (udp, _), dest in targets.items():
+                threading.Thread(target=serve,args=(dest,udp),daemon=True).start()
+            env = dict(os.environ, XRAY_PORT=str(address[1]), XRAY_TLS=str(int(tls)),
+                       XRAY_TARGETS=",".join(str(s.getsockname()[1]) for s in targets.values()))
+            if tls:
+                env["SSL_CERT_FILE"] = cert["certificateFile"]
+            subprocess.run(["cargo", "test", "--locked", "--target", "x86_64-unknown-linux-gnu",
+                            "-p", "ytflow", "--features", "plugins", "--test", "native_vless",
+                            "--", "--nocapture"], env=env, check=True,timeout=240)
+            return
+        for udp in (False,True):
+            for v6 in (False,True):
+                dest = targets[udp,v6]
+                thread = threading.Thread(target=serve,args=(dest,udp),daemon=True)
+                thread.start()
+                client = subprocess.Popen([sys.argv[2],str(dest.getsockname()[1]),"udp" if udp else "tcp",
+                                           "6" if v6 else "4"],stdin=subprocess.PIPE,stdout=subprocess.PIPE)
+                stack.callback(stop,client)
+                sock = stack.enter_context(socket.create_connection(address,timeout=6))
+                if tls:
+                    sock = stack.enter_context(context.wrap_socket(sock,server_hostname="localhost"))
+                sent = client.stdout.read((38 if v6 else 26) + (35 if udp else 70000))
+                assert len(sent) == (38 if v6 else 26) + (35 if udp else 70000)
+                sock.sendall(sent)
+                size = 2 + (2+49 if udp else 70000)
+                reply = bytearray()
+                while len(reply)<size:
+                    data = sock.recv(size-len(reply))
+                    if not data:
+                        raise EOFError("Xray closed connection")
+                    reply.extend(data)
+                client.stdin.write(reply)
+                client.stdin.close()
+                assert client.wait(timeout=6)==0
+                sock.close()
+                thread.join(timeout=2)
+                print("PASS", "TLS" if tls else "plain", "UDP DNS" if udp else "TCP 70000 bytes",
+                      "IPv6" if v6 else "IPv4")
+
+
+if __name__ == "__main__":
+    run(False)
+    run(True)

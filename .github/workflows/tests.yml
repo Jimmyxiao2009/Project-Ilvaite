@@ -30,4 +30,15 @@ jobs:
       - name: Test wire format
         working-directory: tests/anytls
         run: cargo test --locked --target x86_64-unknown-linux-gnu
-
+      - name: Exercise YtFlow VLESS and OpenSSL against loopback Xray
+        working-directory: Core
+        run: |
+          curl -fsSL --retry 3 https://github.com/XTLS/Xray-core/releases/download/v26.11.9/Xray-linux-64.zip -o /tmp/xray.zip
+          echo "b651f7e1d9966ee2c1b1ee1bf8b52c72771824d3065dce96bbc8bcc19ed95f82  /tmp/xray.zip" | sha256sum -c -
+          unzip /tmp/xray.zip xray -d /tmp
+          chmod +x /tmp/xray
+          mkdir -p ytflow/tests
+          cp ../tests/anytls/native_vless.rs ytflow/tests/
+          python3 -m venv /tmp/xray-tests
+          /tmp/xray-tests/bin/pip install cryptography==46.0.3
+          /tmp/xray-tests/bin/python ../tests/anytls/vless_interop.py /tmp/xray --native
