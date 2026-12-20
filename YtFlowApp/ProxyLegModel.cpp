@@ -1,4 +1,4 @@
-#include "pch.h"
+﻿#include "pch.h"
 #include "ProxyLegModel.h"
 #include "ProxyLegModel.g.cpp"
 
@@ -34,6 +34,10 @@ namespace winrt::YtFlowApp::implementation
                            m_protocolType = L"Shadowsocks";
                            m_shadowsocksEncryptionMethod = to_hstring(v.cipher);
                            ConvertBinaryToHString(v.password, m_password);
+                       },
+                       [&](FfiProxyProtocolVless const &v) {
+                           m_protocolType = L"VLESS";
+                           m_password = to_hstring(v.user_id);
                        },
                        [&](FfiProxyProtocolAnyTls const &v) {
                            m_protocolType = L"AnyTLS";
@@ -160,7 +164,7 @@ namespace winrt::YtFlowApp::implementation
             return;
         }
         m_protocolType = value;
-        if (value == L"AnyTLS")
+        if (value == L"AnyTLS" || value == L"VLESS")
         {
             EnableTls(true);
             SkipCertCheck(Windows::Foundation::IReference<bool>{false});
@@ -391,13 +395,17 @@ namespace winrt::YtFlowApp::implementation
 
     FfiProxyLeg ProxyLegModel::Encode() const
     {
-        std::variant<FfiProxyProtocolShadowsocks, FfiProxyProtocolAnyTls, FfiProxyProtocolTrojan, FfiProxyProtocolHttp, FfiProxyProtocolSocks5,
+        std::variant<FfiProxyProtocolShadowsocks, FfiProxyProtocolAnyTls, FfiProxyProtocolVless, FfiProxyProtocolTrojan, FfiProxyProtocolHttp, FfiProxyProtocolSocks5,
                      FfiProxyProtocolVMess>
             protocol;
         if (m_protocolType == L"Shadowsocks")
         {
             protocol = FfiProxyProtocolShadowsocks{.cipher = to_string(m_shadowsocksEncryptionMethod),
                                                    .password = to_utf8string(m_password)};
+        }
+        else if (m_protocolType == L"VLESS")
+        {
+            protocol = FfiProxyProtocolVless{.user_id = to_string(m_password)};
         }
         else if (m_protocolType == L"AnyTLS")
         {
@@ -500,7 +508,7 @@ namespace winrt::YtFlowApp::implementation
             tls = FfiProxyTls{
                 .alpn = std::move(alpn),
                 .sni = std::move(sni),
-                .skip_cert_check = m_protocolType == L"AnyTLS" ? std::optional<bool>{false} : m_skipCertCheck.try_as<bool>(),
+                .skip_cert_check = (m_protocolType == L"AnyTLS" || m_protocolType == L"VLESS") ? std::optional<bool>{false} : m_skipCertCheck.try_as<bool>(),
             };
         }
 

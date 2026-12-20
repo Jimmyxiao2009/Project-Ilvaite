@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include <cstdint>
 #include <map>
@@ -16,6 +16,11 @@ namespace winrt::YtFlowApp::implementation
         nlohmann::json::binary_t password;
     };
     NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(FfiProxyProtocolShadowsocks, cipher, password);
+    struct FfiProxyProtocolVless
+    {
+        std::string user_id;
+    };
+    NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(FfiProxyProtocolVless, user_id);
     struct FfiProxyProtocolAnyTls
     {
         nlohmann::json::binary_t password;
@@ -130,7 +135,7 @@ namespace winrt::YtFlowApp::implementation
 
     struct FfiProxyLeg
     {
-        std::variant<FfiProxyProtocolShadowsocks, FfiProxyProtocolAnyTls, FfiProxyProtocolTrojan, FfiProxyProtocolHttp, FfiProxyProtocolSocks5,
+        std::variant<FfiProxyProtocolShadowsocks, FfiProxyProtocolAnyTls, FfiProxyProtocolVless, FfiProxyProtocolTrojan, FfiProxyProtocolHttp, FfiProxyProtocolSocks5,
                      FfiProxyProtocolVMess>
             protocol;
         FfiProxyDest dest;

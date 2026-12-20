@@ -109,6 +109,7 @@
                             >
                                 <x:String>Shadowsocks</x:String>
                                 <x:String>AnyTLS</x:String>
+                                <x:String>VLESS</x:String>
                                 <x:String>Trojan</x:String>
                                 <x:String>HTTP</x:String>
                                 <x:String>SOCKS5</x:String>
@@ -249,7 +250,7 @@
                                 Grid.Column="0"
                                 Text="用户ID"
                                 Style="{StaticResource ProxyLegInfoColumnName}"
-                                Visibility="{x:Bind local:EditProxyPage.IsVMess(ProtocolType), Mode=OneWay}"
+                                Visibility="{x:Bind local:EditProxyPage.UsesUuid(ProtocolType), Mode=OneWay}"
                             />
                             <TextBox
                                 Grid.Row="1"
@@ -258,7 +259,7 @@
                                 IsReadOnly="{x:Bind IsReadonly}"
                                 Style="{StaticResource ProxyLegInfoColumnTextBoxContent}"
                                 MinWidth="100"
-                                Visibility="{x:Bind local:EditProxyPage.IsVMess(ProtocolType), Mode=OneWay}"
+                                Visibility="{x:Bind local:EditProxyPage.UsesUuid(ProtocolType), Mode=OneWay}"
                             />
                             <TextBlock
                                 Grid.Row="2"
@@ -386,7 +387,7 @@
                                 Grid.Row="0"
                                 Grid.Column="2"
                                 SelectedValue="{x:Bind ObfsType, Mode=TwoWay, Converter={StaticResource IdentityConverter}}"
-                                IsEnabled="{x:Bind IsWritable}"
+                                IsEnabled="{x:Bind local:EditProxyPage.CanChangeTransport(ProtocolType, IsReadonly), Mode=OneWay}"
                                 Style="{StaticResource ProxyLegInfoColumnComboBoxContent}"
                             >
                                 <x:String>none</x:String>
@@ -524,7 +525,7 @@
                                 IsChecked="{x:Bind EnableTls, Mode=TwoWay}"
                                 IsEnabled="{x:Bind local:EditProxyPage.CanChangeTls(ProtocolType, IsReadonly), Mode=OneWay}"
                             >
-                                启用TLS
+                                启用 TLS（VLESS 关闭后为明文）
                             </CheckBox>
                             <TextBlock
                                 Grid.Row="1"
@@ -562,7 +563,7 @@
                                 Grid.Column="2"
                                 IsThreeState="True"
                                 IsChecked="{x:Bind SkipCertCheck, Mode=TwoWay}"
-                                IsEnabled="{x:Bind local:EditProxyPage.CanChangeTls(ProtocolType, IsReadonly), Mode=OneWay}"
+                                IsEnabled="{x:Bind local:EditProxyPage.CanChangeTransport(ProtocolType, IsReadonly), Mode=OneWay}"
                             >
                                 跳过证书校验（不安全）
                             </CheckBox>

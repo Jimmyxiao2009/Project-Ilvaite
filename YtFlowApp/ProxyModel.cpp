@@ -1,4 +1,4 @@
-#include "pch.h"
+﻿#include "pch.h"
 #include "ProxyModel.h"
 #include "ProxyModel.g.cpp"
 
@@ -76,6 +76,7 @@ namespace winrt::YtFlowApp::implementation
             ret = std::move(ret) +
                   std::visit(overloaded{
                                  [](FfiProxyProtocolShadowsocks const &) { return L"Shadowsocks("; },
+                                 [](FfiProxyProtocolVless const &) { return L"VLESS("; },
                                  [](FfiProxyProtocolAnyTls const &) { return L"AnyTLS("; },
                                  [](FfiProxyProtocolTrojan const &) { return L"Trojan("; },
                                  [](FfiProxyProtocolSocks5 const &) { return L"SOCKS5("; },

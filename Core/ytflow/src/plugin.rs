@@ -41,6 +41,8 @@ pub mod tls;
 pub mod trojan;
 #[cfg(feature = "plugins")]
 pub mod anytls;
+#[cfg(feature = "plugins")]
+pub mod vless;
 pub mod vmess;
 #[cfg(feature = "plugins")]
 pub mod ws;

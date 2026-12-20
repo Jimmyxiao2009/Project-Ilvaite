@@ -237,7 +237,7 @@
                 </TextBlock>
                 <CheckBox x:Name="DynOutboundButton" Tag="dyn" IsChecked="True" Unchecked="DynOutboundButton_Unchecked">动态选择节点</CheckBox>
                 <TextBlock x:Name="DynOutboundEnabledText" Margin="0, 4, 0, 8" TextWrapping="Wrap" Foreground="{ThemeResource SystemControlPageTextBaseMediumBrush}">
-                    使用 AnyTLS 请保持勾选。到“节点”导入链接或订阅，连接后点“选择节点”切换。
+                    使用 AnyTLS 或 VLESS 请保持勾选。到“节点”导入链接或订阅，连接后点“选择节点”切换。
                 </TextBlock>
                 <TextBlock x:Name="DynOutboundDisabledText" Margin="0, 4, 0, 8" Visibility="Collapsed" TextWrapping="Wrap" Foreground="{ThemeResource SystemControlPageTextBaseMediumBrush}">
                     关闭动态选择后，需在配置编辑器中手动填写出站插件参数。

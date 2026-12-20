@@ -180,6 +180,7 @@ impl ToFfiError for proxy::data::ComposeError {
         const BASE_CODE: u32 = 0x8001_1200;
         match self {
             NoLeg => ErrorDesc::e0(BASE_CODE + 1),
+            InvalidVless => ErrorDesc::e0(BASE_CODE + 3),
             InvalidAnyTls => ErrorDesc::e0(BASE_CODE + 2),
         }
     }

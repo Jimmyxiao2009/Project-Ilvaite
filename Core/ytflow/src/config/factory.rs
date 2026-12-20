@@ -111,6 +111,7 @@ pub(super) fn create_factory_from_plugin(
         "socks5-client" => box_result(Socks5ClientFactory::parse(plugin)),
         "http-proxy-client" => box_result(HttpProxyFactory::parse(plugin)),
         "tls-client" => box_result(TlsFactory::parse(plugin)),
+        "vless-client" => box_result(VlessFactory::parse(plugin)),
         "anytls-client" => box_result(AnyTlsFactory::parse(plugin)),
         "trojan-client" => box_result(TrojanFactory::parse(plugin)),
         "vmess-client" => box_result(VMessClientFactory::parse(plugin)),

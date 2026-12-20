@@ -14,7 +14,7 @@ use ytflow::plugin::shadowsocks::SupportedCipher;
 use crate::proxy::data::{AnalyzeError, AnalyzeResult};
 use crate::proxy::obfs::{HttpObfsObfs, ProxyObfsType, TlsObfsObfs, WebSocketObfs};
 use crate::proxy::protocol::{
-    HttpProxy, ProxyProtocolType, ShadowsocksProxy, Socks5Proxy, AnyTlsProxy, TrojanProxy, VMessProxy,
+    HttpProxy, ProxyProtocolType, ShadowsocksProxy, Socks5Proxy, AnyTlsProxy, VlessProxy, TrojanProxy, VMessProxy,
 };
 use crate::proxy::tls::ProxyTlsLayer;
 use crate::proxy::{Proxy, ProxyLeg};
@@ -223,6 +223,15 @@ impl<'p> Analyzer<'p> {
                     ss.tcp_next,
                     Some(ss.udp_next),
                 )
+            }
+            "vless-client" => {
+                #[derive(Deserialize)]
+                struct VlessConfig<'a> {
+                    user_id: String,
+                    tcp_next: &'a str,
+                }
+                let vless: VlessConfig = deserialize_plugin_param(plugin)?;
+                (ProxyProtocolType::Vless(VlessProxy { user_id: vless.user_id }), vless.tcp_next, None)
             }
             "anytls-client" => {
                 #[derive(Deserialize)]

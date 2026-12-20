@@ -41,6 +41,14 @@ namespace winrt::YtFlowApp::implementation
     {
         return protocolType == L"SOCKS5" ? Visibility::Visible : Visibility::Collapsed;
     }
+    Visibility EditProxyPage::UsesUuid(hstring const &protocolType) noexcept
+    {
+        return protocolType == L"VMess" || protocolType == L"VLESS" ? Visibility::Visible : Visibility::Collapsed;
+    }
+    bool EditProxyPage::CanChangeTransport(hstring const &protocolType, bool isReadonly) noexcept
+    {
+        return protocolType != L"AnyTLS" && protocolType != L"VLESS" && !isReadonly;
+    }
     Visibility EditProxyPage::IsVMess(hstring const &protocolType) noexcept
     {
         return protocolType == L"VMess" ? Visibility::Visible : Visibility::Collapsed;
@@ -278,17 +286,17 @@ namespace winrt::YtFlowApp::implementation
                 if (proxyLeg->Host().empty())
                 {
                     LegList().SelectedItem(proxyLegModel);
-                    NotifyUser(L"Host cannot be empty.", L"Invalid Proxy");
+                    NotifyUser(L"请填写服务器地址。", L"节点无效");
                     co_return;
                 }
-                if (proxyLeg->ProtocolType() == L"VMess")
+                if (UsesUuid(proxyLeg->ProtocolType()) == Visibility::Visible)
                 {
                     GUID userGuid{};
                     hstring const guidStr = hstring(L"{" + proxyLeg->Password() + L"}");
                     if (FAILED(CLSIDFromString(guidStr.c_str(), &userGuid)))
                     {
                         LegList().SelectedItem(proxyLegModel);
-                        NotifyUser(L"Invalid VMess UUID.", L"Invalid Proxy");
+                        NotifyUser(L"请填写有效的用户 UUID。", L"节点无效");
                         co_return;
                     }
                 }

@@ -845,27 +845,38 @@ namespace winrt::YtFlowApp::implementation
             auto const selectedTemplate =
                 lifetime->ProxyGroupProxyCreateTemplateComboBox().SelectedItem().try_as<hstring>().value_or(hstring());
 
-            std::string anyPassword, anyHost;
-            if (selectedTemplate == L"AnyTLS")
+            std::string credential, serverHost;
+            bool const vless = selectedTemplate == L"VLESS";
+            if (vless || selectedTemplate == L"AnyTLS")
             {
                 Windows::UI::Xaml::Controls::ContentDialog dialog;
                 Windows::UI::Xaml::Controls::StackPanel panel;
                 Windows::UI::Xaml::Controls::TextBox host;
                 Windows::UI::Xaml::Controls::PasswordBox password;
                 host.PlaceholderText(L"服务器域名或 IP");
-                password.PlaceholderText(L"密码");
+                password.PlaceholderText(vless ? L"用户 UUID" : L"密码");
                 panel.Children().Append(host);
                 panel.Children().Append(password);
-                dialog.Title(box_value(L"AnyTLS"));
+                dialog.Title(box_value(selectedTemplate));
                 dialog.Content(panel);
                 dialog.PrimaryButtonText(L"继续");
                 dialog.SecondaryButtonText(L"取消");
                 if (co_await dialog.ShowAsync() != ContentDialogResult::Primary) co_return;
-                anyHost = to_string(host.Text());
-                anyPassword = to_string(password.Password());
-                if (anyHost.empty() || anyPassword.empty())
+                if (vless)
                 {
-                    NotifyUser(L"请填写服务器和密码。", L"AnyTLS");
+                    GUID id{};
+                    hstring guidStr = L"{" + password.Password() + L"}";
+                    if (FAILED(CLSIDFromString(guidStr.c_str(), &id)) || password.Password() == L"00000000-0000-0000-0000-000000000000")
+                    {
+                        NotifyUser(L"请填写有效的用户 UUID。", selectedTemplate);
+                        co_return;
+                    }
+                }
+                serverHost = to_string(host.Text());
+                credential = to_string(password.Password());
+                if (serverHost.empty() || credential.empty())
+                {
+                    NotifyUser(L"请填写服务器和凭据。", selectedTemplate);
                     co_return;
                 }
             }
@@ -888,11 +899,20 @@ namespace winrt::YtFlowApp::implementation
                     .dest = std::move(dest)}};
                 newProxy.udp_supported = true;
             }
+            else if (vless)
+            {
+                dest.host = std::move(serverHost);
+                dest.port = 443;
+                newProxy.legs = {FfiProxyLeg{.protocol = FfiProxyProtocolVless{.user_id = std::move(credential)},
+                                             .dest = std::move(dest),
+                                             .tls = FfiProxyTls{.skip_cert_check = false}}};
+                newProxy.udp_supported = true;
+            }
             else if (selectedTemplate == L"AnyTLS")
             {
-                dest.host = std::move(anyHost);
+                dest.host = std::move(serverHost);
                 dest.port = 443;
-                nlohmann::json::binary_t secret(std::vector<uint8_t>(anyPassword.begin(), anyPassword.end()));
+                nlohmann::json::binary_t secret(std::vector<uint8_t>(credential.begin(), credential.end()));
                 newProxy.legs = {FfiProxyLeg{.protocol = FfiProxyProtocolAnyTls{.password = std::move(secret)},
                                              .dest = std::move(dest),
                                              .tls = FfiProxyTls{.skip_cert_check = false}}};

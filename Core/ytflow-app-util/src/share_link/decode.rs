@@ -7,7 +7,7 @@ use url::{Host, Url};
 
 use ytflow::flow::{DestinationAddr, HostName};
 
-use crate::proxy::protocol::{HttpProxy, ShadowsocksProxy, Socks5Proxy, AnyTlsProxy, TrojanProxy, VMessProxy};
+use crate::proxy::protocol::{HttpProxy, ShadowsocksProxy, Socks5Proxy, AnyTlsProxy, VlessProxy, TrojanProxy, VMessProxy};
 use crate::proxy::Proxy;
 
 pub static BASE64_ENGINE: base64::engine::GeneralPurpose = base64::engine::GeneralPurpose::new(
@@ -42,6 +42,7 @@ pub fn decode_share_link(link: &str) -> Result<Proxy, DecodeError> {
 
     let proxy = match url.scheme() {
         "ss" => ShadowsocksProxy::decode_share_link(&url, &mut queries)?,
+        "vless" => VlessProxy::decode_share_link(&url, &mut queries)?,
         "anytls" => AnyTlsProxy::decode_share_link(&url, &mut queries)?,
         "trojan" => TrojanProxy::decode_share_link(&url, &mut queries)?,
         "http" | "https"

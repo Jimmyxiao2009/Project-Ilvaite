@@ -18,6 +18,8 @@ pub enum ComposeError {
     NoLeg,
     #[error("AnyTLS requires a password, a valid port and verified TLS without obfuscation")]
     InvalidAnyTls,
+    #[error("invalid VLESS UUID, port or transport")]
+    InvalidVless,
 }
 
 pub type ComposeResult<T> = Result<T, ComposeError>;
@@ -99,6 +101,7 @@ fn encode_redir(
 
 fn encode_protocol(
     protocol: &ProxyProtocolType,
+    require_tls: bool,
     plugin_name: impl Into<String>,
     tcp_next: &str,
     udp_next: &str,
@@ -113,6 +116,16 @@ fn encode_protocol(
                 "password" => &ss.password,
                 "tcp_next" => tcp_next,
                 "udp_next" => udp_next,
+            })),
+        },
+        ProxyProtocolType::Vless(vless) => DynOutboundV1Plugin {
+            name: plugin_name.into(),
+            plugin: "vless-client".into(),
+            plugin_version: 0,
+            param: to_cbor(cbor!({
+                "user_id" => &vless.user_id,
+                "require_tls" => require_tls,
+                "tcp_next" => tcp_next,
             })),
         },
         ProxyProtocolType::AnyTls(anytls) => DynOutboundV1Plugin {
@@ -182,7 +195,7 @@ fn compose_single_leg(leg: &ProxyLeg) -> DynOutboundV1Proxy {
     });
     let redir = encode_redir(&leg.dest, "r", tcp_outbound, "$out.udp");
     tcp_outbound = "r.tcp";
-    let main_protocol = encode_protocol(&leg.protocol, "p", tcp_outbound, "r.udp");
+    let main_protocol = encode_protocol(&leg.protocol, leg.tls.is_some(), "p", tcp_outbound, "r.udp");
     tcp_outbound = "p.tcp";
 
     DynOutboundV1Proxy {
@@ -221,6 +234,7 @@ fn compose_multiple_legs(legs: &[ProxyLeg]) -> DynOutboundV1Proxy {
             tcp_outbound = plugin_name.clone() + ".tcp";
             let main_protocol = encode_protocol(
                 &leg.protocol,
+                leg.tls.is_some(),
                 format!("p{}", idx),
                 &tcp_outbound,
                 &(plugin_name + ".udp"),
@@ -247,6 +261,17 @@ fn compose_multiple_legs(legs: &[ProxyLeg]) -> DynOutboundV1Proxy {
 
 pub fn compose_data_proxy(proxy: &Proxy) -> ComposeResult<Vec<u8>> {
     for leg in &proxy.legs {
+        if let ProxyProtocolType::Vless(p) = &leg.protocol {
+            if !matches!(uuid::Uuid::parse_str(&p.user_id), Ok(id) if !id.is_nil())
+                || leg.dest.port == 0 || leg.obfs.is_some()
+                || leg.tls.as_ref().is_some_and(|t| t.skip_cert_check == Some(true)
+                    || t.sni.as_ref().is_some_and(|s| s.is_empty() || s.len() > 253 || s.contains('\0'))
+                    || t.alpn.iter().any(|a| a.is_empty() || a.len() > 255)
+                    || t.alpn.iter().map(|a| a.len()+1).sum::<usize>() > 4096)
+            {
+                return Err(ComposeError::InvalidVless);
+            }
+        }
         if let ProxyProtocolType::AnyTls(p) = &leg.protocol {
             if p.password.is_empty()
                 || leg.dest.port == 0

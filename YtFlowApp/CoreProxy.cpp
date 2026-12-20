@@ -1,4 +1,4 @@
-#include "pch.h"
+﻿#include "pch.h"
 #include "CoreProxy.h"
 
 #include <optional>
@@ -30,6 +30,10 @@ namespace winrt::YtFlowApp::implementation
         if (protocolIt.key() == "Shadowsocks")
         {
             r.protocol = protocolIt.value().get<FfiProxyProtocolShadowsocks>();
+        }
+        else if (protocolIt.key() == "Vless")
+        {
+            r.protocol = protocolIt.value().get<FfiProxyProtocolVless>();
         }
         else if (protocolIt.key() == "AnyTls")
         {
@@ -85,6 +89,9 @@ namespace winrt::YtFlowApp::implementation
         json["protocol"] = std::visit(overloaded{
                                           [](FfiProxyProtocolShadowsocks const &v) {
                                               return nlohmann::json({{"Shadowsocks", v}});
+                                          },
+                                          [](FfiProxyProtocolVless const &v) {
+                                              return nlohmann::json({{"Vless", v}});
                                           },
                                           [](FfiProxyProtocolAnyTls const &v) {
                                               return nlohmann::json({{"AnyTls", v}});

@@ -14,10 +14,12 @@ namespace winrt::YtFlowApp::implementation
         static Windows::UI::Xaml::Visibility IsHttp(hstring const &protocolType) noexcept;
         static Windows::UI::Xaml::Visibility IsSocks5(hstring const &protocolType) noexcept;
         static Windows::UI::Xaml::Visibility IsVMess(hstring const &protocolType) noexcept;
+        static Windows::UI::Xaml::Visibility UsesUuid(hstring const &protocolType) noexcept;
         static Windows::UI::Xaml::Visibility IsHttpObfs(hstring const &obfsType) noexcept;
         static Windows::UI::Xaml::Visibility IsTlsObfs(hstring const &obfsType) noexcept;
         static Windows::UI::Xaml::Visibility IsWebSocket(hstring const &obfsType) noexcept;
         static bool CanChangeTls(hstring const &protocolType, bool isReadonly) noexcept;
+        static bool CanChangeTransport(hstring const &protocolType, bool isReadonly) noexcept;
         static bool TlsParamsAllowed(bool enableTls, bool isReadonly) noexcept;
 
         fire_and_forget OnNavigatedTo(Windows::UI::Xaml::Navigation::NavigationEventArgs const &args);

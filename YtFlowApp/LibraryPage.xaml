@@ -446,7 +446,7 @@
                         x:Name="ProxyGroupProxyImportText"
                         MaxHeight="250"
                         MaxWidth="400"
-                        PlaceholderText="每行粘贴一条节点链接&#x0d;&#x0a;支持anytls://、ss://、trojan://、socks5://、http://、vmess://（v2rayN）"
+                        PlaceholderText="每行粘贴一条节点链接&#x0d;&#x0a;支持vless://、anytls://、ss://、trojan://、socks5://、http://、vmess://（v2rayN）"
                         InputScope="Url"
                         IsSpellCheckEnabled="False"
                         AcceptsReturn="True"
@@ -504,6 +504,7 @@
                         <x:String>HTTP</x:String>
                         <x:String>Shadowsocks</x:String>
                         <x:String>AnyTLS</x:String>
+                        <x:String>VLESS</x:String>
                         <x:String>Trojan-GFW</x:String>
                         <x:String>Trojan-Go</x:String>
                         <x:String>VMess + WebSocket + TLS</x:String>

@@ -27,6 +27,7 @@ pub fn encode_share_link(proxy: &Proxy) -> EncodeResult<String> {
 
     match &leg.protocol {
         ProxyProtocolType::Shadowsocks(p) => p.encode_share_link(leg, proxy),
+        ProxyProtocolType::Vless(p) => p.encode_share_link(leg, proxy),
         ProxyProtocolType::AnyTls(p) => p.encode_share_link(leg, proxy),
         ProxyProtocolType::Trojan(p) => p.encode_share_link(leg, proxy),
         ProxyProtocolType::Http(p) => p.encode_share_link(leg, proxy),
