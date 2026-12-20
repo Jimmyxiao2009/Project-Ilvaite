@@ -1,6 +1,11 @@
 name: ARM32
 on:
   workflow_dispatch:
+    inputs:
+      baseline:
+        description: Build upstream v1.7.4 without Ilvaite changes
+        type: boolean
+        default: false
   push:
     branches: [ilvaite-r1]
     paths-ignore: ['tests/**', '**.md', '.github/workflows/tests.yml', 'docs/**']
@@ -13,6 +18,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ inputs.baseline && 'b49c16ef6bcaac48c5eca0191414a4578349cab9' || github.sha }}
           submodules: true
           persist-credentials: false
       - uses: microsoft/setup-msbuild@v2
@@ -86,7 +92,7 @@ jobs:
           msbuild YtFlowApp.sln /m /p:Configuration=Release /p:Platform=ARM /p:VcpkgEnableManifest=false /p:VcpkgEnabled=true /p:VcpkgTriplet=arm-uwp /p:PlatformToolset=v143 /p:PreferredToolArchitecture=x64 /p:AppxBundle=Never /p:AppxPackageSigningEnabled=false /p:UapAppxPackageBuildMode=SideloadOnly "/p:AppxPackageDir=$pwd\packages-out\"
       - uses: actions/upload-artifact@v4
         with:
-          name: ARM32
+          name: ${{ inputs.baseline && 'upstream-ARM32' || 'ARM32' }}
           path: |
             packages-out/**/*.appx
             packages-out/**/*.cer
