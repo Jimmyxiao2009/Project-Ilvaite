@@ -24,12 +24,20 @@ jobs:
             ~/.cargo/git
             target
           key: arm-v1-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+      - name: Pin CMake 3 for vcpkg 2024
+        run: |
+          python -m pip install cmake==3.29.6
+          (python -c "import cmake; print(cmake.CMAKE_BIN_DIR)") >> $env:GITHUB_PATH
       - name: Restore dependencies
         run: |
           nuget restore YtFlowApp.sln -NonInteractive
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           ./vcpkg/bootstrap-vcpkg.bat -disableMetrics
           ./vcpkg/vcpkg.exe install openssl:arm-uwp tinycbor:arm-uwp
+          if ($LASTEXITCODE) {
+            Get-Content vcpkg/buildtrees/detect_compiler/*out.log -Tail 40
+            exit 1
+          }
       - name: Build native core
         run: |
           $env:THUMBV7A_UWP_WINDOWS_MSVC_OPENSSL_DIR = "$pwd\vcpkg\installed\arm-uwp"
@@ -44,3 +52,4 @@ jobs:
             packages-out/**/*.appx
             packages-out/**/*.cer
           if-no-files-found: error
+

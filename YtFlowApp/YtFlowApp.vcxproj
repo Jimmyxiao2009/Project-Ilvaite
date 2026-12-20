@@ -91,7 +91,7 @@
     <AppxPackageSigningTimestampDigestAlgorithm>SHA256</AppxPackageSigningTimestampDigestAlgorithm>
   </PropertyGroup>
   <PropertyGroup>
-    <IncludePath>..\YtFlowCore\ytflow-app-util\include;$(IncludePath)</IncludePath>
+    <IncludePath>..\Core\ytflow-app-util\include;$(IncludePath)</IncludePath>
   </PropertyGroup>
   <PropertyGroup Label="Vcpkg">
     <VcpkgEnableManifest>true</VcpkgEnableManifest>
