@@ -1,6 +1,3 @@
-[submodule "YtFlowCore"]
-	path = YtFlowCore
-	url = https://github.com/YtFlow/YtFlowCore
 [submodule "RxCpp"]
 	path = RxCpp
 	url = https://github.com/ReactiveX/RxCpp.git
