@@ -1,4 +1,4 @@
-#include "pch.h"
+﻿#include "pch.h"
 #include "ConnectionState.h"
 #include <cwctype>
 #include <winrt/Windows.Networking.Connectivity.h>
@@ -18,15 +18,15 @@ namespace winrt::YtFlowApp::implementation
         switch (status)
         {
         case VpnManagementConnectionStatus::Connected:
-            return L"Connected";
+            return L"已连接";
         case VpnManagementConnectionStatus::Disconnected:
-            return L"Disconnected";
+            return L"未连接";
         case VpnManagementConnectionStatus::Connecting:
-            return L"Connecting";
+            return L"正在连接";
         case VpnManagementConnectionStatus::Disconnecting:
-            return L"Disconnecting";
+            return L"正在断开";
         }
-        return L"Unknown";
+        return L"未知";
     }
 
     ConnectionState::ConnectionState(VpnPlugInProfile profile) : m_profile(profile)

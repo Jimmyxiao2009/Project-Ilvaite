@@ -46,11 +46,11 @@ namespace winrt::YtFlowApp::implementation
                                     else if (ApiInformation::IsPropertyPresent(
                                                  L"Windows.UI.Xaml.Controls.ContentDialog", L"CloseButtonText"))
                                     {
-                                        dialog.CloseButtonText(L"Close");
+                                        dialog.CloseButtonText(L"关闭");
                                     }
                                     else
                                     {
-                                        dialog.SecondaryButtonText(L"Close");
+                                        dialog.SecondaryButtonText(L"关闭");
                                     }
                                     dialog.Content(box_value(message));
 
@@ -80,7 +80,7 @@ namespace winrt::YtFlowApp::implementation
         }
         catch (hresult_error const &hr)
         {
-            NotifyUser(hr.message(), hstring{L"Error occurred: "} + context);
+            NotifyUser(hr.message(), hstring{L"出错了　"} + context);
         }
         catch (std::exception const &ex)
         {

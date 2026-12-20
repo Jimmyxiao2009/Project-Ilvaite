@@ -102,7 +102,7 @@
     </UserControl.Resources>
 
     <muxc:Expander
-        x:Name="MainExpander"
+        x:Name="MainExpander" IsExpanded="True"
         Margin="{StaticResource PluginWidgetMargin}"
         HorizontalAlignment="Stretch"
         HorizontalContentAlignment="Stretch"
@@ -136,10 +136,10 @@
                     Grid.Row="1"
                     Style="{StaticResource PluginWidgetPluginDescStyle}"
                 >
-                    Dynamic Outbound Selection
+                    节点切换
                 </TextBlock>
                 <TextBlock
-                    x:Name="PreviewProxyNameText"
+                    x:Name="PreviewProxyNameText" MaxWidth="96" TextTrimming="CharacterEllipsis"
                     Grid.Column="2"
                     Grid.Row="0"
                     Grid.RowSpan="2"
@@ -162,9 +162,9 @@
                     <RowDefinition />
                 </Grid.RowDefinitions>
 
-                <TextBlock Grid.Row="0" Grid.Column="0" Style="{StaticResource PluginWidgetInfoColumnName}" Text="Current Proxy" />
+                <TextBlock Grid.Row="0" Grid.Column="0" Style="{StaticResource PluginWidgetInfoColumnName}" Text="当前节点" />
                 <TextBlock
-                    x:Name="ProxyNameText"
+                    x:Name="ProxyNameText" TextTrimming="CharacterEllipsis"
                     Grid.Row="0"
                     Grid.Column="2"
                     Style="{StaticResource PluginWidgetInfoColumnContent}"
@@ -175,7 +175,7 @@
                     Grid.Column="2"
                     Click="SelectProxyButton_Click"
                 >
-                    Select...
+                    选择节点
                 </Button>
             </Grid>
 
@@ -184,53 +184,36 @@
                     <RowDefinition />
                     <RowDefinition />
                 </Grid.RowDefinitions>
-                <Button
-                    Grid.Row="0"
-                    Style="{StaticResource NavigationBackButtonNormalStyle}"
-                    Click="ProxySelectionBackButton_Click"
-                />
-                <GridView
-                    x:Name="ProxyItemGridView"
-                    Grid.Row="1"
-                    Margin="0, 8, 0, 0"
-                >
-                    <GridView.ItemTemplate>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Button Content="返回" Click="ProxySelectionBackButton_Click" />
+                    <TextBox x:Name="NodeSearch" Grid.Column="1" Margin="8,0,0,0" PlaceholderText="搜索节点或分组"
+                        TextChanged="NodeSearch_TextChanged" IsSpellCheckEnabled="False" IsTextPredictionEnabled="False" />
+                </Grid>
+                <TextBlock x:Name="NoNodes" Grid.Row="1" Margin="0,12" TextWrapping="Wrap" Visibility="Collapsed" />
+                <ListView x:Name="ProxyItemGridView" Grid.Row="1" MaxHeight="272" Margin="0,8,0,0"
+                    SelectionMode="None" IsItemClickEnabled="True" ItemClick="ProxyItem_Click">
+                    <ListView.ItemTemplate>
                         <DataTemplate x:DataType="local:DynOutboundProxyModel">
-                            <Button
-                                Width="150"
-                                Height="50"
-                                HorizontalContentAlignment="Stretch"
-                                ToolTipService.ToolTip="{x:Bind Name}"
-                                Click="ProxyItem_Click"
-                            >
-                                <StackPanel HorizontalAlignment="Left">
-                                    <TextBlock Text="{x:Bind Name, Mode=OneWay}" />
-                                    <TextBlock Foreground="{ThemeResource SystemControlPageTextBaseMediumBrush}" Text="{x:Bind GroupName}" />
-                                </StackPanel>
-                            </Button>
-
+                            <StackPanel Margin="0,6">
+                                <TextBlock Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Foreground="{ThemeResource SystemControlPageTextBaseMediumBrush}"
+                                    FontSize="13" Text="{x:Bind GroupName}" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
                         </DataTemplate>
-                    </GridView.ItemTemplate>
-                </GridView>
+                    </ListView.ItemTemplate>
+                </ListView>
             </Grid>
         </Grid>
-
         <VisualStateManager.VisualStateGroups>
             <VisualStateGroup>
-                <VisualState x:Name="DisplayInfoView">
-                    <VisualState.Storyboard>
-                        <Storyboard>
-                            <DrillOutThemeAnimation EntranceTargetName="InfoView" ExitTargetName="ProxySelectionView" />
-                        </Storyboard>
-                    </VisualState.Storyboard>
-                </VisualState>
+                <VisualState x:Name="DisplayInfoView" />
                 <VisualState x:Name="DisplayProxySelectionView">
-                    <VisualState.Storyboard>
-                        <Storyboard>
-                            <DrillInThemeAnimation EntranceTargetName="ProxySelectionView" ExitTargetName="InfoView" />
-                        </Storyboard>
-                    </VisualState.Storyboard>
                     <VisualState.Setters>
+                        <Setter Target="InfoView.Visibility" Value="Collapsed" />
                         <Setter Target="ProxySelectionView.Visibility" Value="Visible" />
                     </VisualState.Setters>
                 </VisualState>

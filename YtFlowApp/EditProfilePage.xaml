@@ -27,7 +27,7 @@
                         <StackPanel.ContextFlyout>
                             <MenuFlyout>
                                 <MenuFlyoutItem
-                                    Text="Set as Entry"
+                                    Text="设为入口"
                                     Visibility="{x:Bind ((local:EditPluginModel)Content).IsNotEntry, Mode=OneWay}"
                                     Click="SetAsEntryMenuItem_Click"
                                 >
@@ -36,7 +36,7 @@
                                     </MenuFlyoutItem.Icon>
                                 </MenuFlyoutItem>
                                 <MenuFlyoutItem
-                                    Text="Deactivate"
+                                    Text="停用"
                                     Visibility="{x:Bind ((local:EditPluginModel)Content).IsEntry, Mode=OneWay}"
                                     Click="DeactivateMenuItem_Click"
                                 >
@@ -45,7 +45,7 @@
                                     </MenuFlyoutItem.Icon>
                                 </MenuFlyoutItem>
                                 <MenuFlyoutItem
-                                    Text="Delete"
+                                    Text="删除"
                                     Icon="Delete"
                                     IsEnabled="{x:Bind ((local:EditPluginModel)Content).IsNotEntry, Mode=OneWay}"
                                     Click="DeleteMenuItem_Click"
@@ -85,7 +85,7 @@
         </Grid.RowDefinitions>
 
         <StackPanel Grid.Column="0" Grid.Row="0" Margin="16, 0, 0, 20">
-            <TextBlock Margin="4, 0, 0, 10" FontWeight="Bold">Editing Profile</TextBlock>
+            <TextBlock Margin="4, 0, 0, 10" FontWeight="Bold">编辑配置</TextBlock>
             <TextBox
                 x:Name="ProfileNameBox"
                 Margin="0, 0, 10, 0"
@@ -110,23 +110,23 @@
         />
 
         <CommandBar Grid.Column="0" Grid.Row="2">
-            <AppBarButton Label="Add" Icon="Add" Click="AddPluginButton_Click" />
-            <AppBarButton Label="Sort" Icon="Sort">
+            <AppBarButton Label="添加" Icon="Add" Click="AddPluginButton_Click" />
+            <AppBarButton Label="排序" Icon="Sort">
                 <AppBarButton.Flyout>
                     <MenuFlyout>
-                        <MenuFlyoutItem Text="By name" x:Name="SortByNameItem" Click="SortByItem_Click">
+                        <MenuFlyoutItem Text="按名称" x:Name="SortByNameItem" Click="SortByItem_Click">
                             <MenuFlyoutItem.Icon>
                                 <FontIcon Visibility="Collapsed" Glyph="&#xEA3B;" FontSize="2" />
                             </MenuFlyoutItem.Icon>
                         </MenuFlyoutItem>
-                        <MenuFlyoutItem Text="By dependency" x:Name="SortByDependencyItem" Click="SortByItem_Click">
+                        <MenuFlyoutItem Text="按依赖" x:Name="SortByDependencyItem" Click="SortByItem_Click">
                             <MenuFlyoutItem.Icon>
                                 <FontIcon Visibility="Collapsed" Glyph="&#xEA3B;" FontSize="2" />
                             </MenuFlyoutItem.Icon>
                         </MenuFlyoutItem>
                         <MenuFlyoutItem
                             x:Name="SortByCategoryItem"
-                            Text="By category"
+                            Text="按分类"
                             Click="SortByItem_Click"
                             Visibility="Collapsed"
                         >
@@ -151,20 +151,20 @@
             x:Name="ConfirmPluginDeleteDialog"
             Grid.ColumnSpan="2"
             Grid.RowSpan="3"
-            CloseButtonText="Cancel"
-            PrimaryButtonText="Delete"
+            CloseButtonText="取消"
+            PrimaryButtonText="删除"
             DefaultButton="Primary"
-            Title="Delete Plugin permanently?"
+            Title="永久删除插件？"
         >
             <ContentDialog.ContentTemplate>
                 <DataTemplate x:DataType="local:EditPluginModel">
                     <TextBlock TextWrapping="Wrap">
-                        <Run>Do you want to delete Plugin</Run>
+                        <Run>确认删除插件</Run>
                         <Run FontFamily="Consolas" Text="{x:Bind Plugin.Name}" />
                         <Run>(</Run>
                         <Run FontFamily="Consolas" Text="{x:Bind Plugin.Plugin}" />
                         <Run>)</Run>
-                        <Run>? This operation cannot be undone.</Run>
+                        <Run>？此操作无法撤销。</Run>
                     </TextBlock>
                 </DataTemplate>
             </ContentDialog.ContentTemplate>
@@ -173,14 +173,14 @@
             x:Name="AddPluginDialog"
             Grid.ColumnSpan="2"
             Grid.RowSpan="3"
-            CloseButtonText="Cancel"
-            PrimaryButtonText="Add"
+            CloseButtonText="取消"
+            PrimaryButtonText="添加"
             DefaultButton="Primary"
-            Title="Create Plugin"
+            Title="新建插件"
             Closing="AddPluginDialog_Closing"
         >
             <StackPanel>
-                <TextBlock Style="{ThemeResource BaseTextBlockStyle}" Margin="0, 0, 0, 8">Type</TextBlock>
+                <TextBlock Style="{ThemeResource BaseTextBlockStyle}" Margin="0, 0, 0, 8">类型</TextBlock>
                 <ComboBox x:Name="NewPluginTypeBox" HorizontalAlignment="Stretch" SelectedIndex="0">
                     <x:String>dns-server</x:String>
                     <x:String>dyn-outbound</x:String>
@@ -218,7 +218,7 @@
                     TextWrapping="Wrap"
                     Text="{x:Bind NewPluginTypeBox.SelectedItem, Converter={StaticResource PluginTypeToDesc}, Mode=OneWay}"
                 />
-                <TextBlock Style="{ThemeResource BaseTextBlockStyle}" Margin="0, 4, 0, 8">Name</TextBlock>
+                <TextBlock Style="{ThemeResource BaseTextBlockStyle}" Margin="0, 4, 0, 8">名称</TextBlock>
                 <TextBox
                     x:Name="NewPluginNameText"
                     HorizontalAlignment="Stretch"
@@ -232,15 +232,15 @@
             x:Name="QuitWithUnsavedDialog"
             Grid.ColumnSpan="2"
             Grid.RowSpan="3"
-            CloseButtonText="Cancel"
-            PrimaryButtonText="Discard"
+            CloseButtonText="取消"
+            PrimaryButtonText="放弃"
             DefaultButton="Primary"
-            Title="Unsaved Changes"
+            Title="未保存的修改"
         >
             <ScrollViewer>
                 <StackPanel>
                     <TextBlock Style="{ThemeResource BaseTextBlockStyle}" Margin="0, 0, 0, 8">
-                        The following plugins have unsaved changes. Discard and continue?
+                        以下插件有未保存的修改。放弃修改并继续吗？
                     </TextBlock>
                     <TextBlock x:Name="UnsavedPluginDialogText" />
                 </StackPanel>

@@ -57,8 +57,10 @@ namespace winrt::YtFlowApp::implementation
         return [weak = std::move(weak), pluginId](std::string_view func, std::vector<uint8_t> param) {
             return [](auto weak, auto id, auto func, auto param) -> task<std::vector<uint8_t>> {
                 auto self{weak.get()};
-                // TODO: self is nullptr
-                auto const ret{co_await self->m_rpc.load()->SendRequestToPlugin(id, func, std::move(param))};
+                if (!self) throw hresult_canceled();
+                auto rpc = self->m_rpc.load();
+                if (!rpc) throw hresult_canceled();
+                auto const ret{co_await rpc->SendRequestToPlugin(id, func, std::move(param))};
                 self->m_triggerInfoUpdate$.get_subscriber().on_next(true);
                 co_return ret;
             }(weak, pluginId, func, param);
@@ -224,6 +226,11 @@ namespace winrt::YtFlowApp::implementation
         }
         m_vpnTask = []() -> IAsyncAction { co_await ConnectionState::Instance->Disconnect(); }();
     }
+    void HomePage::OpenNodes_Click(IInspectable const &, RoutedEventArgs const &)
+    {
+        Frame().Navigate(xaml_typename<YtFlowApp::LibraryPage>());
+    }
+
     void HomePage::CreateProfileButton_Click(IInspectable const & /* sender */, RoutedEventArgs const & /* e */)
     {
         Frame().Navigate(xaml_typename<NewProfilePage>());

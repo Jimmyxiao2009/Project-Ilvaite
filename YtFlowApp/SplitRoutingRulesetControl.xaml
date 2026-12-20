@@ -22,10 +22,10 @@
                         <SymbolIcon Grid.Column="0" Margin="0, 0, 4, 0" Symbol="List" />
                         <TextBox Grid.Column="1" VerticalAlignment="Stretch" VerticalContentAlignment="Center" Text="{x:Bind Rule, Mode=TwoWay}" />
                         <ComboBox Grid.Column="2" HorizontalAlignment="Stretch" SelectedIndex="{x:Bind DecisionIndex, Mode=TwoWay}">
-                            <x:String>Next</x:String>
-                            <x:String>Direct</x:String>
-                            <x:String>Proxy</x:String>
-                            <x:String>Reject</x:String>
+                            <x:String>下一条</x:String>
+                            <x:String>直连</x:String>
+                            <x:String>代理</x:String>
+                            <x:String>拒绝</x:String>
                         </ComboBox>
                     </Grid>
                 </DataTemplate>
@@ -39,10 +39,10 @@
                         </Grid.ColumnDefinitions>
                         <TextBlock Grid.Column="0" VerticalAlignment="Center" Text="{x:Bind Rule, Mode=OneWay}" />
                         <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" SelectedIndex="{x:Bind DecisionIndex, Mode=TwoWay}">
-                            <x:String>Next</x:String>
-                            <x:String>Direct</x:String>
-                            <x:String>Proxy</x:String>
-                            <x:String>Reject</x:String>
+                            <x:String>下一条</x:String>
+                            <x:String>直连</x:String>
+                            <x:String>代理</x:String>
+                            <x:String>拒绝</x:String>
                         </ComboBox>
                     </Grid>
                 </DataTemplate>
@@ -95,10 +95,10 @@
                     </Grid.ColumnDefinitions>
                     <TextBlock Grid.Column="0" VerticalAlignment="Center" Foreground="{ThemeResource SystemControlPageTextBaseMediumBrush}">fallback</TextBlock>
                     <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" SelectedIndex="{x:Bind FallbackRule.DecisionIndex, Mode=TwoWay}">
-                        <x:String>Next</x:String>
-                        <x:String>Direct</x:String>
-                        <x:String>Proxy</x:String>
-                        <x:String>Reject</x:String>
+                        <x:String>下一条</x:String>
+                        <x:String>直连</x:String>
+                        <x:String>代理</x:String>
+                        <x:String>拒绝</x:String>
                     </ComboBox>
 
                 </Grid>

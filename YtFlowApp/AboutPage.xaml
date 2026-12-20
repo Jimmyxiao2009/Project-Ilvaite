@@ -41,7 +41,7 @@
                 Style="{ThemeResource NavigationViewTitleHeaderContentControlTextStyle}"
                 Height="48"
             >
-                About
+                关于
             </ContentControl>
 
             <StackPanel x:Name="SidePanel" Grid.Row="2">
@@ -98,7 +98,7 @@
                         Content="View on GitHub"
                     />
                 </Grid>
-                <Button Content="Third-Party Licenses..." Margin="0, 16, 0, 0" Click="LicenseButton_Click" />
+                <Button Content="第三方许可" Margin="0, 16, 0, 0" Click="LicenseButton_Click" />
             </StackPanel>
         </Grid>
         <VisualStateManager.VisualStateGroups>

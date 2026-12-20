@@ -17,10 +17,10 @@
                 Grid.Row="0"
                 Grid.ColumnSpan="2"
                 Margin="16, 0, 0, 0"
-                Height="80"
+                Height="60"
                 Style="{StaticResource NavigationViewTitleHeaderContentControlTextStyle}"
             >
-                Overview
+                连接
             </ContentControl>
 
             <StackPanel
@@ -30,15 +30,15 @@
                 HorizontalAlignment="Center"
                 VerticalAlignment="Center"
             >
-                <ProgressRing Margin="0, 100, 0, 0" FontSize="32" IsActive="True" />
-                <TextBlock Foreground="{ThemeResource SystemAccentColor}" FontWeight="SemiBold" Text="Connecting" />
-                <Button Margin="0, 40, 0, 0" Click="ConnectCancelButton_Click" HorizontalAlignment="Center">Cancel</Button>
+                <ProgressRing x:Name="ConnectingRing" Margin="0,60,0,12" IsActive="False" />
+                <TextBlock Foreground="{ThemeResource SystemAccentColor}" FontWeight="SemiBold" Text="正在连接…" />
+                <Button Margin="0, 40, 0, 0" Click="ConnectCancelButton_Click" HorizontalAlignment="Center">取消</Button>
             </StackPanel>
 
             <Grid
                 x:Name="ConnectedView"
                 Visibility="Collapsed"
-                Margin="20, 0, 20, 0"
+                Margin="12,0,12,20"
             >
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
@@ -53,7 +53,7 @@
                     Grid.Row="0"
                     Grid.Column="0"
                     Grid.ColumnSpan="2"
-                    Padding="18"
+                    Padding="12"
                     Background="{ThemeResource LayerFillColorDefaultBrush}"
                     CornerRadius="{StaticResource AppControlCornerRadius}"
                     BorderThickness="1"
@@ -68,14 +68,14 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
 
-                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Ilvaite Connected" FontWeight="SemiBold" FontSize="16" />
-                    <TextBlock Grid.Row="1" Grid.Column="0" Foreground="{ThemeResource SystemControlForegroundAccentBrush}">
-                        <Run>Running Profile: </Run>
+                    <TextBlock Grid.Row="0" Grid.Column="0" Text="VPN 已连接" FontWeight="SemiBold" FontSize="16" />
+                    <TextBlock Grid.Row="1" Grid.Column="0" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource SystemControlForegroundAccentBrush}">
+                        <Run>当前配置 </Run>
                         <Run x:Name="CurrentProfileNameRun"></Run>
                     </TextBlock>
 
                     <Button Grid.RowSpan="2" Grid.Column="1" Click="DisconnectButton_Click">
-                        Disconnect
+                        断开
                     </Button>
                 </Grid>
 
@@ -86,12 +86,7 @@
                     Margin="0, 20, 0, 0"
                     Orientation="Vertical"
                 >
-                    <StackPanel.ChildrenTransitions>
-                        <TransitionCollection>
-                            <RepositionThemeTransition IsStaggeringEnabled="False" />
-                            <EntranceThemeTransition />
-                        </TransitionCollection>
-                    </StackPanel.ChildrenTransitions>
+
                 </StackPanel>
                 <StackPanel x:Name="ConnectedViewSidePanel" Grid.Row="1" Grid.Column="0" Margin="0, 20, 0, 0" />
             </Grid>
@@ -147,13 +142,15 @@
                         Style="{ThemeResource SubtitleTextBlockStyle}"
                         Margin="4, 0, 0, 16"
                     >
-                        Add a Profile
+                        配置管理
                     </TextBlock>
+                    <Button HorizontalAlignment="Stretch" Click="OpenNodes_Click" Height="48" Margin="0,0,0,10"
+                        Content="节点与订阅" Style="{ThemeResource AccentButtonStyle}" />
                     <Button HorizontalAlignment="Stretch" Click="CreateProfileButton_Click" Height="48">
                         <StackPanel Orientation="Horizontal">
                             <FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE7B8;" />
                             <TextBlock Margin="8, 0, 0, 0">
-                                Create Profile
+                                新建配置
                             </TextBlock>
                         </StackPanel>
                     </Button>
@@ -161,39 +158,38 @@
                         <StackPanel Orientation="Horizontal">
                             <FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE7B8;" />
                             <TextBlock Margin="8, 0, 0, 0">
-                                Import Profile
+                                导入配置
                             </TextBlock>
                         </StackPanel>
                     </Button>
 
-                    <TextBlock Style="{ThemeResource SubtitleTextBlockStyle}" Margin="4, 26, 0, 16">Getting Help</TextBlock>
-                    <HyperlinkButton NavigateUri="https://github.com/YtFlow/YtFlowApp/wiki">YtFlowApp Wiki</HyperlinkButton>
-                    <HyperlinkButton NavigateUri="https://ytflow.github.io/ytflow-book">YtFlowCore Book</HyperlinkButton>
+                    <TextBlock TextWrapping="Wrap" Margin="4,16,4,24" Foreground="{ThemeResource SystemControlPageTextBaseMediumBrush}"
+                        Text="首次使用时，请先导入节点。连接后可在首页搜索和切换节点。" />
                 </StackPanel>
             </Grid>
 
             <ContentDialog
                 x:Name="ConfirmProfileDeleteDialog"
-                CloseButtonText="Cancel"
-                PrimaryButtonText="Delete"
+                CloseButtonText="取消"
+                PrimaryButtonText="删除"
                 DefaultButton="Primary"
-                Title="Delete Profile permanently?"
+                Title="永久删除配置？"
             >
                 <ContentDialog.ContentTemplate>
                     <DataTemplate x:DataType="local:ProfileModel">
                         <TextBlock TextWrapping="Wrap">
-                            <Run>Do you want to delete Profile</Run>
+                            <Run>确认删除配置</Run>
                             <Run FontFamily="Consolas" Text="{x:Bind Name}" />
-                            <Run>? This operation cannot be undone.</Run>
+                            <Run>？此操作无法撤销。</Run>
                         </TextBlock>
                     </DataTemplate>
                 </ContentDialog.ContentTemplate>
             </ContentDialog>
             <ContentDialog
                 x:Name="ConfirmProfileImportDialog"
-                Title="Confirm Profile Import"
-                PrimaryButtonText="Import"
-                contract7NotPresent:SecondaryButtonText="Cancel"
+                Title="确认导入配置"
+                PrimaryButtonText="导入"
+                contract7NotPresent:SecondaryButtonText="取消"
                 DefaultButton="Primary"
             >
                 <contract7Present:ContentDialog.SecondaryButtonCommand>
@@ -202,20 +198,18 @@
                 <ContentDialog.Content>
                     <StackPanel Orientation="Vertical">
                         <TextBlock TextWrapping="Wrap" MaxLines="2">
-                            Importing a profile with
+                            即将导入含
                             <Run x:Name="ConfirmProfileImportDialogPluginCountText" />
-                            plugins named
+                            个插件的配置
                             <Run x:Name="ConfirmProfileImportDialogProfileNameText" FontFamily="Consolas" />
                             .
                             <LineBreak />
                         </TextBlock>
                         <TextBlock TextWrapping="Wrap">
-                            A malicious profile can harm your system software and hardware, leading to data losses and
-                            security breaches. Only import profiles from trusted sources and carefully review the
-                            profile contents.
+                            恶意配置可能损害设备软硬件，导致数据丢失或泄露。请仅导入来源可信的配置并仔细检查内容。
                             <LineBreak />
                             <LineBreak />
-                            Continue?
+                            要继续吗？
                         </TextBlock>
                     </StackPanel>
                 </ContentDialog.Content>
@@ -253,19 +247,16 @@
                         <Setter Target="ConnectingView.Visibility" Value="Collapsed" />
                         <Setter Target="ConnectedView.Visibility" Value="Collapsed" />
                     </VisualState.Setters>
-                    <Storyboard>
-                        <FadeOutThemeAnimation Storyboard.TargetName="ConnectedView" />
-                    </Storyboard>
+
                 </VisualState>
                 <VisualState x:Name="Connecting">
                     <VisualState.Setters>
+                        <Setter Target="ConnectingRing.IsActive" Value="True" />
                         <Setter Target="DisconnectedView.Visibility" Value="Collapsed" />
                         <Setter Target="ConnectingView.Visibility" Value="Visible" />
                         <Setter Target="ConnectedView.Visibility" Value="Collapsed" />
                     </VisualState.Setters>
-                    <Storyboard>
-                        <FadeOutThemeAnimation Storyboard.TargetName="ConnectedView" />
-                    </Storyboard>
+
                 </VisualState>
                 <VisualState x:Name="Disconnecting">
                     <VisualState.Setters>
@@ -273,9 +264,7 @@
                         <Setter Target="ConnectingView.Visibility" Value="Collapsed" />
                         <Setter Target="ConnectedView.Visibility" Value="Visible" />
                     </VisualState.Setters>
-                    <Storyboard>
-                        <FadeOutThemeAnimation Storyboard.TargetName="ConnectedView" Duration="0:0:0.15" />
-                    </Storyboard>
+
                 </VisualState>
                 <VisualState x:Name="Connected">
                     <VisualState.Setters>
@@ -283,9 +272,7 @@
                         <Setter Target="ConnectingView.Visibility" Value="Collapsed" />
                         <Setter Target="ConnectedView.Visibility" Value="Visible" />
                     </VisualState.Setters>
-                    <Storyboard>
-                        <FadeInThemeAnimation Storyboard.TargetName="ConnectedView" />
-                    </Storyboard>
+
                 </VisualState>
             </VisualStateGroup>
         </VisualStateManager.VisualStateGroups>

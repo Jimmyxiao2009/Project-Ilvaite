@@ -16,9 +16,9 @@
         BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
     >
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="60" />
+            <ColumnDefinition Width="38" />
             <ColumnDefinition Width="*" />
-            <ColumnDefinition Width="120" />
+            <ColumnDefinition Width="108" />
         </Grid.ColumnDefinitions>
         <Grid.RowDefinitions>
             <RowDefinition Height="*" />
@@ -29,14 +29,14 @@
             Grid.Column="1"
             Grid.Row="0"
             VerticalAlignment="Bottom"
-            FontSize="18"
+            FontSize="17" TextTrimming="CharacterEllipsis"
             Text="{x:Bind Profile.Name}"
         />
         <TextBlock
             Grid.Column="1"
             Grid.Row="1"
             VerticalAlignment="Top"
-            Text="Local Profile"
+            Text="本地配置"
             Foreground="{ThemeResource SystemControlPageTextBaseMediumBrush}"
         />
         <Button
@@ -65,7 +65,7 @@
                     </ResourceDictionary.ThemeDictionaries>
                 </ResourceDictionary>
             </Button.Resources>
-            Connect
+            连接
         </Button>
         <muxc:SplitButton
             Grid.Column="2"
@@ -77,13 +77,13 @@
         >
             <StackPanel Orientation="Horizontal">
                 <FontIcon Margin="0, 0, 8, 0" FontFamily="Segoe MDL2 Assets" Glyph="&#xE70F;" FontSize="14" />
-                <TextBlock>Edit</TextBlock>
+                <TextBlock>编辑</TextBlock>
             </StackPanel>
             <muxc:SplitButton.Flyout>
                 <MenuFlyout x:Name="MoreActionsFlyout" Placement="Bottom">
-                    <MenuFlyoutItem Icon="Edit" Text="Edit" Click="EditButton_Click" />
-                    <MenuFlyoutItem x:Name="ExportButton" Text="Export" Click="ExportButton_Click" />
-                    <MenuFlyoutItem Icon="Delete" Text="Delete" Click="DeleteButton_Click" />
+                    <MenuFlyoutItem Icon="Edit" Text="编辑" Click="EditButton_Click" />
+                    <MenuFlyoutItem x:Name="ExportButton" Text="导出" Click="ExportButton_Click" />
+                    <MenuFlyoutItem Icon="Delete" Text="删除" Click="DeleteButton_Click" />
                 </MenuFlyout>
             </muxc:SplitButton.Flyout>
         </muxc:SplitButton>

@@ -70,7 +70,7 @@
                                     Grid.Column="1"
                                     Style="{StaticResource ProxyLegPanelTitleStyle}"
                                 >
-                                    Protocol
+                                    协议
                                 </TextBlock>
                                 <TextBlock
                                     Grid.Row="0"
@@ -98,7 +98,7 @@
                                 Grid.Column="0"
                                 Style="{StaticResource ProxyLegInfoColumnName}"
                             >
-                                Type
+                                类型
                             </TextBlock>
                             <ComboBox
                                 Grid.Row="0"
@@ -118,7 +118,7 @@
                             <TextBlock
                                 Grid.Row="1"
                                 Grid.Column="0"
-                                Text="Method"
+                                Text="加密方法"
                                 Style="{StaticResource ProxyLegInfoColumnName}"
                                 Visibility="{x:Bind local:EditProxyPage.IsShadowsocks(ProtocolType), Mode=OneWay}"
                             />
@@ -151,7 +151,7 @@
                             <TextBlock
                                 Grid.Row="2"
                                 Grid.Column="0"
-                                Text="Password"
+                                Text="密码"
                                 Style="{StaticResource ProxyLegInfoColumnName}"
                                 Visibility="{x:Bind local:EditProxyPage.IsShadowsocks(ProtocolType), Mode=OneWay}"
                             />
@@ -167,7 +167,7 @@
                             <TextBlock
                                 Grid.Row="1"
                                 Grid.Column="0"
-                                Text="Password"
+                                Text="密码"
                                 Style="{StaticResource ProxyLegInfoColumnName}"
                                 Visibility="{x:Bind local:EditProxyPage.IsTrojan(ProtocolType), Mode=OneWay}"
                             />
@@ -183,7 +183,7 @@
                             <TextBlock
                                 Grid.Row="1"
                                 Grid.Column="0"
-                                Text="Username"
+                                Text="用户名"
                                 Style="{StaticResource ProxyLegInfoColumnName}"
                                 Visibility="{x:Bind local:EditProxyPage.IsHttp(ProtocolType), Mode=OneWay}"
                             />
@@ -199,7 +199,7 @@
                             <TextBlock
                                 Grid.Row="2"
                                 Grid.Column="0"
-                                Text="Password"
+                                Text="密码"
                                 Style="{StaticResource ProxyLegInfoColumnName}"
                                 Visibility="{x:Bind local:EditProxyPage.IsHttp(ProtocolType), Mode=OneWay}"
                             />
@@ -215,7 +215,7 @@
                             <TextBlock
                                 Grid.Row="1"
                                 Grid.Column="0"
-                                Text="Username"
+                                Text="用户名"
                                 Style="{StaticResource ProxyLegInfoColumnName}"
                                 Visibility="{x:Bind local:EditProxyPage.IsSocks5(ProtocolType), Mode=OneWay}"
                             />
@@ -231,7 +231,7 @@
                             <TextBlock
                                 Grid.Row="2"
                                 Grid.Column="0"
-                                Text="Password"
+                                Text="密码"
                                 Style="{StaticResource ProxyLegInfoColumnName}"
                                 Visibility="{x:Bind local:EditProxyPage.IsSocks5(ProtocolType), Mode=OneWay}"
                             />
@@ -247,7 +247,7 @@
                             <TextBlock
                                 Grid.Row="1"
                                 Grid.Column="0"
-                                Text="User ID"
+                                Text="用户ID"
                                 Style="{StaticResource ProxyLegInfoColumnName}"
                                 Visibility="{x:Bind local:EditProxyPage.IsVMess(ProtocolType), Mode=OneWay}"
                             />
@@ -263,7 +263,7 @@
                             <TextBlock
                                 Grid.Row="2"
                                 Grid.Column="0"
-                                Text="Encryption"
+                                Text="加密方式"
                                 Style="{StaticResource ProxyLegInfoColumnName}"
                                 Visibility="{x:Bind local:EditProxyPage.IsVMess(ProtocolType), Mode=OneWay}"
                             />
@@ -299,7 +299,7 @@
                                     Grid.Row="0"
                                     Grid.Column="1"
                                     Style="{StaticResource ProxyLegPanelTitleStyle}">
-                                    Server
+                                    服务器
                                 </TextBlock>
                                 <TextBlock Grid.Row="0" Grid.Column="2" TextWrapping="Wrap" IsTextSelectionEnabled="True" Text="{x:Bind Dest, Mode=OneWay}" />
                             </Grid>
@@ -316,7 +316,7 @@
                                 Grid.Row="0"
                                 Grid.Column="0"
                                 Margin="0, 0, 10, 0"
-                                Header="Host"
+                                Header="主机"
                                 HeaderTemplate="{StaticResource BoldTextHeaderTemplate}"
                                 Text="{x:Bind Host, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                 IsReadOnly="{x:Bind IsReadonly, Mode=OneWay}"
@@ -326,7 +326,7 @@
                             <muxc:NumberBox
                                 Grid.Row="0"
                                 Grid.Column="1"
-                                Header="Port"
+                                Header="端口"
                                 HeaderTemplate="{StaticResource BoldTextHeaderTemplate}"
                                 Value="{x:Bind Port, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                 IsEnabled="{x:Bind IsWritable, Mode=OneWay}"
@@ -353,7 +353,7 @@
                                     Grid.Column="1"
                                     Style="{StaticResource ProxyLegPanelTitleStyle}"
                                 >
-                                    Additional Transport Layer
+                                    附加传输层
                                 </TextBlock>
                                 <TextBlock
                                     Grid.Row="0"
@@ -380,7 +380,7 @@
                                 Grid.Column="0"
                                 Style="{StaticResource ProxyLegInfoColumnName}"
                             >
-                                Type
+                                类型
                             </TextBlock>
                             <ComboBox
                                 Grid.Row="0"
@@ -397,7 +397,7 @@
                             <TextBlock
                                 Grid.Row="1"
                                 Grid.Column="0"
-                                Text="Host"
+                                Text="主机"
                                 Style="{StaticResource ProxyLegInfoColumnName}"
                                 Visibility="{x:Bind local:EditProxyPage.IsHttpObfs(ObfsType), Mode=OneWay}"
                             />
@@ -413,7 +413,7 @@
                             <TextBlock
                                 Grid.Row="2"
                                 Grid.Column="0"
-                                Text="Path"
+                                Text="路径"
                                 Style="{StaticResource ProxyLegInfoColumnName}"
                                 Visibility="{x:Bind local:EditProxyPage.IsHttpObfs(ObfsType), Mode=OneWay}"
                             />
@@ -421,7 +421,7 @@
                                 Grid.Row="2"
                                 Grid.Column="2"
                                 Text="{x:Bind ObfsPath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                PlaceholderText="Example: /"
+                                PlaceholderText="示例：/"
                                 IsReadOnly="{x:Bind IsReadonly}"
                                 Style="{StaticResource ProxyLegInfoColumnTextBoxContent}"
                                 MinWidth="100"
@@ -430,7 +430,7 @@
                             <TextBlock
                                 Grid.Row="1"
                                 Grid.Column="0"
-                                Text="Host"
+                                Text="主机"
                                 Style="{StaticResource ProxyLegInfoColumnName}"
                                 Visibility="{x:Bind local:EditProxyPage.IsTlsObfs(ObfsType), Mode=OneWay}"
                             />
@@ -446,7 +446,7 @@
                             <TextBlock
                                 Grid.Row="1"
                                 Grid.Column="0"
-                                Text="Host"
+                                Text="主机"
                                 Style="{StaticResource ProxyLegInfoColumnName}"
                                 Visibility="{x:Bind local:EditProxyPage.IsWebSocket(ObfsType), Mode=OneWay}"
                             />
@@ -454,7 +454,7 @@
                                 Grid.Row="1"
                                 Grid.Column="2"
                                 Text="{x:Bind ObfsHost, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                PlaceholderText="Default to server host name"
+                                PlaceholderText="默认使用服务器主机名"
                                 IsReadOnly="{x:Bind IsReadonly}"
                                 Style="{StaticResource ProxyLegInfoColumnTextBoxContent}"
                                 MinWidth="100"
@@ -463,7 +463,7 @@
                             <TextBlock
                                 Grid.Row="2"
                                 Grid.Column="0"
-                                Text="Path"
+                                Text="路径"
                                 Style="{StaticResource ProxyLegInfoColumnName}"
                                 Visibility="{x:Bind local:EditProxyPage.IsWebSocket(ObfsType), Mode=OneWay}"
                             />
@@ -471,7 +471,7 @@
                                 Grid.Row="2"
                                 Grid.Column="2"
                                 Text="{x:Bind ObfsPath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                PlaceholderText="Example: /"
+                                PlaceholderText="示例：/"
                                 IsReadOnly="{x:Bind IsReadonly}"
                                 Style="{StaticResource ProxyLegInfoColumnTextBoxContent}"
                                 MinWidth="100"
@@ -480,7 +480,7 @@
                             <TextBlock
                                 Grid.Row="3"
                                 Grid.Column="0"
-                                Text="Headers"
+                                Text="请求头"
                                 Style="{StaticResource ProxyLegInfoColumnName}"
                                 VerticalAlignment="Top"
                                 Visibility="{x:Bind local:EditProxyPage.IsWebSocket(ObfsType), Mode=OneWay}"
@@ -490,7 +490,7 @@
                                 Grid.Column="2"
                                 MinHeight="80"
                                 Text="{x:Bind ObfsHeaders, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                PlaceholderText="Example: User-Agent: Mozilla/5.0"
+                                PlaceholderText="示例：User-Agent:Mozilla/5.0"
                                 AcceptsReturn="True"
                                 TextWrapping="Wrap"
                                 IsReadOnly="{x:Bind IsReadonly}"
@@ -524,12 +524,12 @@
                                 IsChecked="{x:Bind EnableTls, Mode=TwoWay}"
                                 IsEnabled="{x:Bind local:EditProxyPage.CanChangeTls(ProtocolType, IsReadonly), Mode=OneWay}"
                             >
-                                Enable TLS
+                                启用TLS
                             </CheckBox>
                             <TextBlock
                                 Grid.Row="1"
                                 Grid.Column="0"
-                                Text="Server name"
+                                Text="服务器名称（SNI）"
                                 Style="{StaticResource ProxyLegInfoColumnName}"
                             />
                             <AutoSuggestBox
@@ -537,7 +537,7 @@
                                 Grid.Column="2"
                                 Text="{x:Bind Sni, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                 TextChanged="SniAutoSuggestBox_TextChanged"
-                                PlaceholderText="&#x22;auto&#x22; or hardcoded server name"
+                                PlaceholderText="输入auto或指定服务器名称"
                                 IsEnabled="{x:Bind local:EditProxyPage.TlsParamsAllowed(EnableTls, IsReadonly), Mode=OneWay}"
                                 Margin="0, 0, 0, 4"
                                 MinWidth="100"
@@ -553,7 +553,7 @@
                                 Grid.Column="2"
                                 Text="{x:Bind Alpn, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                 TextChanged="AlpnAutoSuggestBox_TextChanged"
-                                PlaceholderText="Comma separated; Leave empty for auto detection"
+                                PlaceholderText="用逗号分隔，留空自动检测"
                                 IsEnabled="{x:Bind local:EditProxyPage.TlsParamsAllowed(EnableTls, IsReadonly), Mode=OneWay}"
                                 MinWidth="100"
                             />
@@ -564,7 +564,7 @@
                                 IsChecked="{x:Bind SkipCertCheck, Mode=TwoWay}"
                                 IsEnabled="{x:Bind local:EditProxyPage.CanChangeTls(ProtocolType, IsReadonly), Mode=OneWay}"
                             >
-                                Skip certificate check (insecure)
+                                跳过证书校验（不安全）
                             </CheckBox>
                         </Grid>
                     </muxc:Expander>
@@ -585,7 +585,7 @@
         </Grid.RowDefinitions>
 
         <StackPanel Grid.Column="0" Grid.Row="0" Margin="16, 0, 0, 12">
-            <TextBlock Margin="4, 0, 0, 10" FontWeight="Bold">Editing Proxy</TextBlock>
+            <TextBlock Margin="4, 0, 0, 10" FontWeight="Bold">编辑节点</TextBlock>
             <TextBox
                 x:Name="ProxyNameBox"
                 Margin="0, 0, 10, 0"
@@ -596,7 +596,7 @@
                 IsChecked="{x:Bind IsUdpSupported, Mode=TwoWay, FallbackValue=False}"
                 IsEnabled="{x:Bind IsWritable, Mode=OneWay}"
             >
-                UDP supported
+                支持UDP
             </CheckBox>
         </StackPanel>
 
@@ -623,7 +623,7 @@
                             <MenuFlyout>
                                 <MenuFlyoutItem
                                     Icon="Delete"
-                                    Text="Delete"
+                                    Text="删除"
                                     IsEnabled="{x:Bind IsWritable}"
                                     Click="LegItemDelete_Click"
                                 />
@@ -640,15 +640,15 @@
         </ListView>
 
         <CommandBar Grid.Column="0" Grid.Row="2" DefaultLabelPosition="Right">
-            <AppBarButton Label="Chain" Icon="Add" IsEnabled="{x:Bind IsWritable}">
+            <AppBarButton Label="代理链" Icon="Add" IsEnabled="{x:Bind IsWritable}">
                 <AppBarButton.Flyout>
                     <MenuFlyout>
-                        <MenuFlyoutItem Text="Chain Before" Click="ChainBeforeButton_Click">
+                        <MenuFlyoutItem Text="在前面添加" Click="ChainBeforeButton_Click">
                             <MenuFlyoutItem.Icon>
                                 <FontIcon Glyph="&#xE77E;" />
                             </MenuFlyoutItem.Icon>
                         </MenuFlyoutItem>
-                        <MenuFlyoutItem Text="Chain After" Click="ChainAfterButton_Click">
+                        <MenuFlyoutItem Text="在后面添加" Click="ChainAfterButton_Click">
                             <MenuFlyoutItem.Icon>
                                 <FontIcon Glyph="&#xE7F2;" />
                             </MenuFlyoutItem.Icon>
@@ -656,7 +656,7 @@
                     </MenuFlyout>
                 </AppBarButton.Flyout>
             </AppBarButton>
-            <AppBarButton Label="Save" Icon="Save" IsEnabled="{x:Bind IsDirty, Mode=OneWay}" Click="SaveButton_Click">
+            <AppBarButton Label="保存" Icon="Save" IsEnabled="{x:Bind IsDirty, Mode=OneWay}" Click="SaveButton_Click">
                 <contract5Present:AppBarButton.KeyboardAccelerators>
                     <contract5Present:KeyboardAccelerator Modifiers="Control" Key="S" ScopeOwner="{x:Bind}" />
                 </contract5Present:AppBarButton.KeyboardAccelerators>
@@ -681,12 +681,12 @@
             x:Name="QuitWithUnsavedDialog"
             Grid.ColumnSpan="2"
             Grid.RowSpan="3"
-            CloseButtonText="Cancel"
-            PrimaryButtonText="Discard"
+            CloseButtonText="取消"
+            PrimaryButtonText="放弃"
             DefaultButton="Primary"
-            Title="Unsaved Changes"
+            Title="未保存的修改"
         >
-            Discard unsaved changes?
+            放弃未保存的修改吗？
         </ContentDialog>
 
         <VisualStateManager.VisualStateGroups>

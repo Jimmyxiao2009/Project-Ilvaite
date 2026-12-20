@@ -51,7 +51,7 @@ namespace winrt::YtFlowApp::implementation
         try
         {
             auto conn{FfiDbInstance.Connect()};
-            suggestedName = hstring{L"New Profile "} + to_hstring(conn.GetProfiles().size() + 1);
+            suggestedName = hstring{L"配置 "} + to_hstring(conn.GetProfiles().size() + 1);
         }
         catch (...)
         {

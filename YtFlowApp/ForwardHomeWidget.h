@@ -34,6 +34,8 @@ namespace winrt::YtFlowApp::implementation
         rxcpp::composite_subscription m_renderStat$;
         std::shared_ptr<std::vector<uint8_t>> m_sharedInfo;
         ForwardStatSnapshot m_lastStat{};
+        bool m_firstRender{true};
+        bool m_rateVisible{};
     };
 }
 

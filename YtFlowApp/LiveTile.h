@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 #include <chrono>
 #include <string>
 #include <winrt/Windows.Data.Xml.Dom.h>
@@ -45,9 +45,9 @@ namespace winrt::YtFlowApp::implementation::IlvaiteTile
     {
         current = state;
         last = {};
-        if (state == Status::Connected) Publish(L"VPN connected");
-        else if (state == Status::Connecting) Publish(L"Connecting");
-        else if (state == Status::Disconnecting) Publish(L"Disconnecting");
+        if (state == Status::Connected) Publish(L"VPN 已连接");
+        else if (state == Status::Connecting) Publish(L"正在连接");
+        else if (state == Status::Disconnecting) Publish(L"正在断开");
         else Publish(L"");
     }
     inline void Traffic(uint64_t up, uint64_t down)
@@ -55,7 +55,7 @@ namespace winrt::YtFlowApp::implementation::IlvaiteTile
         auto now = std::chrono::steady_clock::now();
         if (current != Status::Connected || now - last < std::chrono::seconds(30)) return;
         last = now;
-        Publish(L"VPN connected", L"\u2191 " + std::to_wstring(up / 1024) + L" KiB  \u2193 " +
+        Publish(L"VPN 已连接", L"\u2191 " + std::to_wstring(up / 1024) + L" KiB  \u2193 " +
                 std::to_wstring(down / 1024) + L" KiB");
     }
 }

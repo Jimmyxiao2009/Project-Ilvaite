@@ -7,7 +7,7 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:muxc="using:Microsoft.UI.Xaml.Controls"
     mc:Ignorable="d"
-    muxc:BackdropMaterial.ApplyToRootOrPageBackground="True"
+    Background="{ThemeResource ApplicationPageBackgroundThemeBrush}"
     Loaded="Page_Loaded">
     <Page.Resources>
         <!--This top margin is the height of the custom TitleBar-->
@@ -18,7 +18,7 @@
         <Style x:Name="AppConnectedStateStyle" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
             <Setter Property="VerticalAlignment" Value="Center" />
             <Setter Property="Foreground" Value="{ThemeResource SystemAccentColorLight1}" />
-            <Setter Property="Text" Value="Connected" />
+            <Setter Property="Text" Value="已连接" />
         </Style>
     </Page.Resources>
 
@@ -38,12 +38,12 @@
             Canvas.ZIndex="0"
         >
             <muxc:NavigationView.MenuItems>
-                <muxc:NavigationViewItem Icon="Home" Content="Home" Tag="home" />
-                <muxc:NavigationViewItem Icon="Library" Content="Assets" Tag="library" />
-                <muxc:NavigationViewItem Icon="Setting" Content="About" Tag="about" />
+                <muxc:NavigationViewItem Icon="Home" Content="首页" Tag="home" />
+                <muxc:NavigationViewItem Icon="Library" Content="节点" Tag="library" />
+                <muxc:NavigationViewItem Icon="Setting" Content="关于" Tag="about" />
             </muxc:NavigationView.MenuItems>
             <Grid>
-                <Frame x:Name="ContentFrame" CacheSize="20" Navigated="ContentFrame_Navigated">
+                <Frame x:Name="ContentFrame" CacheSize="3" Navigated="ContentFrame_Navigated">
                     <!-- StackPanel Orientation="Vertical" Margin="40,16,0,0">
                         <Border Width="600" Height="200" Background="{ThemeResource LayerFillColorDefaultBrush}"
                                 VerticalAlignment="Top" 

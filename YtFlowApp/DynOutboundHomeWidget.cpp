@@ -6,6 +6,7 @@
 
 #include "DynOutboundProxyModel.h"
 #include "UI.h"
+#include "PhoneUi.h"
 
 using namespace winrt;
 using namespace Windows::UI::Xaml;
@@ -72,53 +73,89 @@ namespace winrt::YtFlowApp::implementation
             SelectProxyButton().IsEnabled(false);
 
             auto const res = co_await lifetime->m_sendRequest("list_proxies", nlohmann::json::to_cbor(nullptr));
+            co_await resume_background();
             const auto [proxies] = nlohmann::json::from_cbor(res).get<DynOutboundListProxiesRes>();
             std::vector<YtFlowApp::DynOutboundProxyModel> models;
+            std::vector<std::wstring> keys;
             models.reserve(proxies.size());
-            std::ranges::transform(proxies, std::back_inserter(models), [](auto const &item) {
-                return make<DynOutboundProxyModel>(item.idx, to_hstring(item.name), to_hstring(item.group_name));
-            });
+            keys.reserve(proxies.size());
+            for (auto const &item : proxies)
+            {
+                auto name = to_hstring(item.name);
+                auto group = to_hstring(item.group_name);
+                keys.push_back(PhoneUi::SearchKey(std::wstring(name) + L"\n" + std::wstring(group)));
+                models.push_back(make<DynOutboundProxyModel>(item.idx, name, group));
+            }
             co_await resume_foreground(lifetime->Dispatcher());
-
-            ProxyItemGridView().ItemsSource(nullptr);
-            ProxyItemGridView().ItemsSource(single_threaded_observable_vector(std::move(models)));
-            VisualStateManager::GoToState(*this, L"DisplayProxySelectionView", true);
+            m_nodes = std::move(models);
+            m_keys = std::move(keys);
+            ShowMatches();
+            VisualStateManager::GoToState(*this, L"DisplayProxySelectionView", false);
             co_return;
         }
         catch (...)
         {
-            NotifyException(L"Loading proxies for selection");
+            NotifyException(L"加载节点");
         }
         co_await resume_foreground(lifetime->Dispatcher());
+        ClosePicker();
+    }
+
+    void DynOutboundHomeWidget::ShowMatches()
+    {
+        auto query = PhoneUi::SearchKey(std::wstring(NodeSearch().Text()));
+        std::vector<YtFlowApp::DynOutboundProxyModel> matches;
+        for (size_t i = 0; i < m_keys.size(); ++i)
+        {
+            if (m_keys[i].find(query) != std::wstring::npos) matches.push_back(m_nodes[i]);
+        }
+        NoNodes().Text(m_nodes.empty() ? L"请先在“节点”中导入链接或订阅" : L"未找到匹配的节点");
+        NoNodes().Visibility(matches.empty() ? Visibility::Visible : Visibility::Collapsed);
+        ProxyItemGridView().ItemsSource(single_threaded_observable_vector(std::move(matches)));
+    }
+
+    void DynOutboundHomeWidget::NodeSearch_TextChanged(IInspectable const &, Controls::TextChangedEventArgs const &)
+    {
+        if (!m_nodes.empty()) ShowMatches();
+    }
+
+    void DynOutboundHomeWidget::ClosePicker()
+    {
+        VisualStateManager::GoToState(*this, L"DisplayInfoView", false);
+        ProxyItemGridView().ItemsSource(nullptr);
+        m_nodes.clear();
+        m_keys.clear();
+        NodeSearch().Text(L"");
         SelectProxyButton().IsEnabled(true);
     }
 
     void DynOutboundHomeWidget::ProxySelectionBackButton_Click(IInspectable const &, RoutedEventArgs const &)
     {
-        VisualStateManager::GoToState(*this, L"DisplayInfoView", true);
-        SelectProxyButton().IsEnabled(true);
+        if (!m_selecting) ClosePicker();
     }
 
-    fire_and_forget DynOutboundHomeWidget::ProxyItem_Click(IInspectable const &sender, RoutedEventArgs const &)
+    fire_and_forget DynOutboundHomeWidget::ProxyItem_Click(IInspectable const &, Controls::ItemClickEventArgs const &args)
     {
+        auto const lifetime = get_strong();
+        if (m_selecting) co_return;
+        m_selecting = true;
+        bool success = false;
         try
         {
-            auto const lifetime = get_strong();
-            auto const proxyIdx = sender.as<FrameworkElement>().DataContext().as<DynOutboundProxyModel>()->Idx();
+            auto const proxyIdx = args.ClickedItem().as<DynOutboundProxyModel>()->Idx();
             auto const res = co_await lifetime->m_sendRequest("select", nlohmann::json::to_cbor(proxyIdx));
             if (auto const doc = nlohmann::json::from_cbor(res); doc.is_string())
             {
-                NotifyUser(to_hstring(doc.get<std::string_view>()), L"Failed to select proxy");
-                co_return;
+                NotifyUser(to_hstring(doc.get<std::string_view>()), L"切换节点失败");
             }
-
-            co_await resume_foreground(lifetime->Dispatcher());
-            VisualStateManager::GoToState(*lifetime, L"DisplayInfoView", true);
-            lifetime->SelectProxyButton().IsEnabled(true);
+            else success = true;
         }
         catch (...)
         {
-            NotifyException(L"Selecting proxy");
+            NotifyException(L"切换节点");
         }
+        co_await resume_foreground(lifetime->Dispatcher());
+        m_selecting = false;
+        if (success) ClosePicker();
     }
 }

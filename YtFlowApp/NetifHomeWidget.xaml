@@ -46,7 +46,7 @@
                     Grid.Row="1"
                     Style="{StaticResource PluginWidgetPluginDescStyle}"
                 >
-                    Network Interface
+                    网络接口
                 </TextBlock>
                 <TextBlock
                     x:Name="PreviewInterfaceNameText"
@@ -75,28 +75,28 @@
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
-            <TextBlock Grid.Row="0" Grid.Column="0" Style="{StaticResource PluginWidgetInfoColumnName}" Text="Interface Name" />
+            <TextBlock Grid.Row="0" Grid.Column="0" Style="{StaticResource PluginWidgetInfoColumnName}" Text="接口名称" />
             <TextBlock
                 x:Name="InterfaceNameText"
                 Grid.Row="0"
                 Grid.Column="2"
                 Style="{StaticResource PluginWidgetInfoColumnContent}"
             />
-            <TextBlock Grid.Row="1" Grid.Column="0" Style="{StaticResource PluginWidgetInfoColumnName}" Text="IPv4 Address" />
+            <TextBlock Grid.Row="1" Grid.Column="0" Style="{StaticResource PluginWidgetInfoColumnName}" Text="IPv4地址" />
             <TextBlock
                 x:Name="Ipv4AddrText"
                 Grid.Row="1"
                 Grid.Column="2"
                 Style="{StaticResource PluginWidgetInfoColumnContent}"
             />
-            <TextBlock Grid.Row="2" Grid.Column="0" Style="{StaticResource PluginWidgetInfoColumnName}" Text="IPv6 Address" />
+            <TextBlock Grid.Row="2" Grid.Column="0" Style="{StaticResource PluginWidgetInfoColumnName}" Text="IPv6地址" />
             <TextBlock
                 x:Name="Ipv6AddrText"
                 Grid.Row="2"
                 Grid.Column="2"
                 Style="{StaticResource PluginWidgetInfoColumnContent}"
             />
-            <TextBlock Grid.Row="3" Grid.Column="0" Style="{StaticResource PluginWidgetInfoColumnName}" Text="DNS Servers" />
+            <TextBlock Grid.Row="3" Grid.Column="0" Style="{StaticResource PluginWidgetInfoColumnName}" Text="DNS服务器" />
             <TextBlock
                 x:Name="DnsText"
                 Grid.Row="3"

@@ -38,6 +38,7 @@ namespace winrt::YtFlowApp::implementation
                                        Windows::UI::Xaml::RoutedEventArgs const &e);
         void DisconnectButton_Click(Windows::Foundation::IInspectable const &sender,
                                     Windows::UI::Xaml::RoutedEventArgs const &e);
+        void OpenNodes_Click(Windows::Foundation::IInspectable const &, Windows::UI::Xaml::RoutedEventArgs const &);
         void CreateProfileButton_Click(Windows::Foundation::IInspectable const &sender,
                                        Windows::UI::Xaml::RoutedEventArgs const &e);
         fire_and_forget ImportProfileButton_Click(Windows::Foundation::IInspectable const &sender,

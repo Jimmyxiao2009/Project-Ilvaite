@@ -44,9 +44,11 @@ namespace winrt::YtFlowApp::implementation
             {
                 co_await loadDbTask;
             }
+            co_await resume_background();
             auto conn = FfiDbInstance.Connect();
             auto profiles = conn.GetProfiles();
             co_await resume_foreground(Dispatcher());
+            if (Frame() == nullptr || Frame().CurrentSourcePageType().Name != xaml_typename<YtFlowApp::HomePage>().Name) co_return;
             std::vector<YtFlowApp::ProfileModel> profileModels;
             profileModels.reserve(profiles.size());
             std::transform(profiles.begin(), profiles.end(), std::back_inserter(profileModels),
@@ -71,8 +73,8 @@ namespace winrt::YtFlowApp::implementation
                                 if (coreError.has_value())
                                 {
                                     localSettings.Remove(YTFLOW_CORE_ERROR_LOAD);
-                                    NotifyUser(hstring{std::format(L"YtFlow Core failed to start. {}", *coreError)},
-                                               L"Core Error");
+                                    NotifyUser(hstring{std::format(L"代理内核启动失败。{}", *coreError)},
+                                               L"内核错误");
                                 }
                                 IlvaiteTile::State(state);
                                 switch (state)

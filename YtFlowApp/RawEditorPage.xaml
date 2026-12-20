@@ -12,7 +12,7 @@
     <Page.Resources>
         <Flyout x:Key="ValidateErrorFlyout" x:Name="ValidateErrorFlyout">
             <StackPanel Orientation="Vertical" MaxWidth="400">
-                <TextBlock>There are errors in the parameters:</TextBlock>
+                <TextBlock>参数有误</TextBlock>
                 <TextBlock
                     x:Name="ValidateErrorText"
                     IsTextSelectionEnabled="True"
@@ -41,7 +41,7 @@
             VerticalAlignment="Center"
             Style="{ThemeResource BaseTextBlockStyle}"
         >
-            Plugin Name
+            插件名称
         </TextBlock>
         <TextBox
             x:Name="PluginNameBox"
@@ -72,7 +72,7 @@
             VerticalAlignment="Center"
             Style="{ThemeResource BaseTextBlockStyle}"
         >
-            Description
+            说明
         </TextBlock>
         <TextBox
             Grid.Column="1"
@@ -89,13 +89,13 @@
             VerticalAlignment="Center"
             Style="{ThemeResource BaseTextBlockStyle}"
         >
-            Parameters
+            参数
         </TextBlock>
         <CommandBar Grid.Column="1" Grid.Row="2" HorizontalContentAlignment="Right" DefaultLabelPosition="Right">
             <AppBarButton
                 x:Name="SaveButton"
                 Icon="Save"
-                Label="Save"
+                Label="保存"
                 IsEnabled="{x:Bind Model.IsDirty, Mode=OneWay}"
                 Click="SaveButton_Click"
             >
@@ -105,7 +105,7 @@
             </AppBarButton>
             <AppBarButton
                 Icon="Clear"
-                Label="Reset"
+                Label="重置"
                 IsEnabled="{x:Bind Model.IsDirty, Mode=OneWay}"
                 Click="ResetButton_Click"
             />

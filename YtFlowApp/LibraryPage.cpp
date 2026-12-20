@@ -238,7 +238,7 @@ namespace winrt::YtFlowApp::implementation
         {
             auto const lifetime = get_strong();
 
-            auto const newGroupName = std::string("New Group ") + std::to_string(m_model->ProxyGroups().Size() + 1);
+            auto const newGroupName = winrt::to_string(hstring{L"节点组 "}) + std::to_string(m_model->ProxyGroups().Size() + 1);
             co_await resume_background();
             auto conn = FfiDbInstance.Connect();
             auto const newGroupId = conn.CreateProxyGroup(newGroupName.c_str(), "manual");
@@ -284,7 +284,7 @@ namespace winrt::YtFlowApp::implementation
         auto proxies = DecodeSubscriptionProxies(resStr, format);
         if (!proxies.has_value() || format == nullptr)
         {
-            throw hresult_invalid_argument(L"The subscription data contains no valid proxy.");
+            throw hresult_invalid_argument(L"订阅中没有可用节点。");
         }
         *result = SubscriptionDownloadDecodeResult{.proxies = std::move(proxies).value(),
                                                    .format = format,
@@ -416,7 +416,7 @@ namespace winrt::YtFlowApp::implementation
             }
             if (!errors.empty())
             {
-                NotifyUser(errors, L"Update errors");
+                NotifyUser(errors, L"更新出错");
             }
         }
         catch (...)
@@ -541,7 +541,7 @@ namespace winrt::YtFlowApp::implementation
             }
             break;
             default:
-                ProxyGroupDeleteProxyPlaceholder().Text(to_hstring(selected.Size()) + L" proxies");
+                ProxyGroupDeleteProxyPlaceholder().Text(to_hstring(selected.Size()) + L" 个节点");
                 break;
             }
             auto const dialogResult = co_await ProxyGroupProxyDeleteDialog().ShowAsync();
@@ -658,10 +658,10 @@ namespace winrt::YtFlowApp::implementation
                 if (unrecognized > 0)
                 {
                     unrecognizedMsg =
-                        unrecognizedMsg + L" (skipped " + to_hstring(unrecognized) + L" unrecognized link)";
+                        unrecognizedMsg + L"（已跳过 " + to_hstring(unrecognized) + L" 条无法识别的链接）";
                 }
-                NotifyUser(hstring{L"Imported "} + to_hstring(newProxyIds.size()) + L" proxies." + unrecognizedMsg,
-                           L"Import proxy");
+                NotifyUser(hstring{L"已导入 "} + to_hstring(newProxyIds.size()) + L" 个节点。" + unrecognizedMsg,
+                           L"导入节点");
             }
         }
         catch (...)
@@ -790,8 +790,8 @@ namespace winrt::YtFlowApp::implementation
                 }
                 newProxyModelSize++;
             }
-            NotifyUser(L"Duplicated " + to_hstring(newProxyModelSize) + L" proxies to " + targetGroup->Name(),
-                       L"Duplicate Proxies");
+            NotifyUser(L"已复制 " + to_hstring(newProxyModelSize) + L" 个节点至 " + targetGroup->Name(),
+                       L"复制节点");
         }
         catch (...)
         {
@@ -830,7 +830,7 @@ namespace winrt::YtFlowApp::implementation
             while (!isNameValid)
             {
                 lifetime->isDialogShown = true;
-                lifetime->ProxyGroupProxyCreateNameTextBox().Text(hstring(L"New Proxy ") +
+                lifetime->ProxyGroupProxyCreateNameTextBox().Text(hstring(L"节点 ") +
                                                                   to_hstring(existingProxyCount + 1));
                 auto const dialogResult = co_await lifetime->ProxyGroupProxyCreateDialog().ShowAsync();
                 lifetime->isDialogShown = false;
@@ -851,20 +851,20 @@ namespace winrt::YtFlowApp::implementation
                 Windows::UI::Xaml::Controls::StackPanel panel;
                 Windows::UI::Xaml::Controls::TextBox host;
                 Windows::UI::Xaml::Controls::PasswordBox password;
-                host.PlaceholderText(L"Server name or IP");
-                password.PlaceholderText(L"Password");
+                host.PlaceholderText(L"服务器域名或 IP");
+                password.PlaceholderText(L"密码");
                 panel.Children().Append(host);
                 panel.Children().Append(password);
                 dialog.Title(box_value(L"AnyTLS"));
                 dialog.Content(panel);
-                dialog.PrimaryButtonText(L"Continue");
-                dialog.SecondaryButtonText(L"Cancel");
+                dialog.PrimaryButtonText(L"继续");
+                dialog.SecondaryButtonText(L"取消");
                 if (co_await dialog.ShowAsync() != ContentDialogResult::Primary) co_return;
                 anyHost = to_string(host.Text());
                 anyPassword = to_string(password.Password());
                 if (anyHost.empty() || anyPassword.empty())
                 {
-                    NotifyUser(L"Server and password are required.", L"AnyTLS");
+                    NotifyUser(L"请填写服务器和密码。", L"AnyTLS");
                     co_return;
                 }
             }

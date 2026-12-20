@@ -38,29 +38,29 @@
                 Grid.Row="0"
                 Grid.ColumnSpan="2"
                 Margin="0"
-                Height="80"
+                Height="60"
                 Style="{StaticResource NavigationViewTitleHeaderContentControlTextStyle}"
             >
-                Create Profile
+                新建配置
             </ContentControl>
             <ContentControl
                 x:Name="WelcomeHeaderControl"
                 Grid.Row="0"
                 Grid.ColumnSpan="2"
                 Margin="0"
-                Height="80"
+                Height="60"
                 Style="{StaticResource NavigationViewTitleHeaderContentControlTextStyle}"
             >
-                Create a new Profile to get started
+                创建首个配置
             </ContentControl>
 
             <StackPanel x:Name="LeftPanel" Grid.Row="1" Grid.Column="0" HorizontalAlignment="Stretch">
                 <TextBlock Margin="{StaticResource SubheaderMargin}" Style="{ThemeResource BaseTextBlockStyle}">
-                    Inbound mode
+                    接入方式
                 </TextBlock>
                 <muxc:RadioButtons x:Name="InboundModeButtons" SelectedIndex="0">
-                    <RadioButton Tag="fake">UWP VPN, Fake IP range</RadioButton>
-                    <RadioButton Tag="full">UWP VPN, Full IP range</RadioButton>
+                    <RadioButton Tag="fake">UWP虚拟地址模式（推荐）</RadioButton>
+                    <RadioButton Tag="full">UWP全部地址模式</RadioButton>
                 </muxc:RadioButtons>
 
                 <muxc:Expander
@@ -71,7 +71,7 @@
                 >
                     <muxc:Expander.Header>
                         <TextBlock Style="{ThemeResource BaseTextBlockStyle}">
-                            Exclude domains from Fake IP
+                            不使用虚拟地址的域名
                         </TextBlock>
                     </muxc:Expander.Header>
                     <TextBox
@@ -92,18 +92,18 @@
                 <CheckBox IsEnabled="False">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Stretch">
                         <TextBlock VerticalAlignment="Center" Margin="0, 0, 10, 0">SOCKS5</TextBlock>
-                        <TextBox PlaceholderText="Port" Text="9080" InputScope="Number" MaxLength="5" />
+                        <TextBox PlaceholderText="端口" Text="9080" InputScope="Number" MaxLength="5" />
                     </StackPanel>
                 </CheckBox -->
             </StackPanel>
 
             <StackPanel x:Name="MiddlePanel" Grid.Row="2" Grid.Column="0">
                 <TextBlock Margin="{StaticResource SubheaderMargin}" Style="{ThemeResource BaseTextBlockStyle}">
-                    Split Routing
+                    分流模式
                 </TextBlock>
                 <muxc:RadioButtons x:Name="SplitRoutingModeButtons" SelectedIndex="0" SelectionChanged="SplitRoutingModeButtons_SelectionChanged">
                     <muxc:RadioButtons.Header>
-                        Presets
+                        预设
                     </muxc:RadioButtons.Header>
                     <muxc:RadioButtons.Template>
                         <!-- Overriding the template to allow heterogeneous item size -->
@@ -134,10 +134,10 @@
                             </StackPanel>
                         </ControlTemplate>
                     </muxc:RadioButtons.Template>
-                    <RadioButton Tag="all" IsChecked="True">All Proxy</RadioButton>
-                    <RadioButton Tag="whitelist">Proxy all but CN</RadioButton>
-                    <RadioButton Tag="blacklist">Proxy non-CN only</RadioButton>
-                    <RadioButton Tag="overseas">Proxy CN only</RadioButton>
+                    <RadioButton Tag="all" IsChecked="True">全局代理</RadioButton>
+                    <RadioButton Tag="whitelist">中国大陆直连，其余代理</RadioButton>
+                    <RadioButton Tag="blacklist">仅代理非中国大陆流量</RadioButton>
+                    <RadioButton Tag="overseas">仅代理中国大陆流量</RadioButton>
                 </muxc:RadioButtons>
                 <TextBlock
                     Margin="0, 4, 0, 8"
@@ -155,7 +155,7 @@
                 >
                     <muxc:Expander.Header>
                         <TextBlock Style="{ThemeResource BaseTextBlockStyle}">
-                            Rulesets
+                            规则集
                         </TextBlock>
                     </muxc:Expander.Header>
 
@@ -178,7 +178,7 @@
                             <ListView.Footer>
                                 <StackPanel Margin="24, 16, 24, 0">
                                     <StackPanel Orientation="Horizontal">
-                                        <Button x:Name="AddRulesetButton" Content="Add..." Click="AddRulesetButton_Click" />
+                                        <Button x:Name="AddRulesetButton" Content="添加" Click="AddRulesetButton_Click" />
                                     </StackPanel>
                                 </StackPanel>
                             </ListView.Footer>
@@ -193,7 +193,7 @@
                 >
                     <muxc:Expander.Header>
                         <TextBlock Style="{ThemeResource BaseTextBlockStyle}">
-                            Custom Rules
+                            自定义规则
                         </TextBlock>
                     </muxc:Expander.Header>
                     <StackPanel HorizontalAlignment="Stretch">
@@ -202,7 +202,7 @@
                             Margin="24, 20, 0, 0"
                             Click="CreateCustomRuleButton_Click"
                         >
-                            Create
+                            新建
                         </Button>
                         <TextBox
                             x:Name="CustomRuleTextBox"
@@ -217,44 +217,30 @@
                             Foreground="{ThemeResource SystemControlPageTextBaseMediumBrush}"
                             TextWrapping="Wrap"
                         >
-                            Custom rules will take precedence over rulesets.
+                            自定义规则优先于规则集。
                         </TextBlock>
                     </StackPanel>
                 </muxc:Expander>
                 <TextBlock Margin="{StaticResource SubheaderMargin}" Style="{ThemeResource BaseTextBlockStyle}">
-                    DNS provider for Rule Matching
+                    规则匹配使用的DNS
                 </TextBlock>
                 <ComboBox x:Name="RuleResolverComboBox" SelectedIndex="1">
-                    <ComboBoxItem Tag="local">Local Resolver</ComboBoxItem>
+                    <ComboBoxItem Tag="local">系统DNS</ComboBoxItem>
                     <ComboBoxItem Tag="1111">1.1.1.1 (DoH)</ComboBoxItem>
-                    <ComboBoxItem Tag="ali">Alibaba Cloud Public DNS (DoH)</ComboBoxItem>
+                    <ComboBoxItem Tag="ali">阿里公共DNS（DoH）</ComboBoxItem>
                 </ComboBox>
             </StackPanel>
 
             <StackPanel x:Name="RightPanel" Grid.Row="3" Grid.Column="0">
                 <TextBlock Margin="{StaticResource SubheaderMargin}" Style="{ThemeResource BaseTextBlockStyle}">
-                    Outbound
+                    出站方式
                 </TextBlock>
-                <CheckBox x:Name="DynOutboundButton" Tag="dyn" IsChecked="True" Unchecked="DynOutboundButton_Unchecked">Dynamic Outbound</CheckBox>
+                <CheckBox x:Name="DynOutboundButton" Tag="dyn" IsChecked="True" Unchecked="DynOutboundButton_Unchecked">动态选择节点</CheckBox>
                 <TextBlock x:Name="DynOutboundEnabledText" Margin="0, 4, 0, 8" TextWrapping="Wrap" Foreground="{ThemeResource SystemControlPageTextBaseMediumBrush}">
-                    <Run>
-                        Use proxy servers imported from Asset page. To activate an existing proxy server, click 
-                    </Run>
-                    <Run FontFamily="Consolas">
-                        Select...
-                    </Run>
-                    <Run>
-                        under 
-                    </Run>
-                    <Run FontFamily="Consolas">
-                        outbound
-                    </Run>
-                    <Run>
-                        section while Ilvaite VPN is connected.
-                    </Run>
+                    使用 AnyTLS 请保持勾选。到“节点”导入链接或订阅，连接后点“选择节点”切换。
                 </TextBlock>
                 <TextBlock x:Name="DynOutboundDisabledText" Margin="0, 4, 0, 8" Visibility="Collapsed" TextWrapping="Wrap" Foreground="{ThemeResource SystemControlPageTextBaseMediumBrush}">
-                    Manually configure parameters for outbound plugins in the Profile Editor. Not recommended for beginners.
+                    关闭动态选择后，需在配置编辑器中手动填写出站插件参数。
                 </TextBlock>
                 <RadioButton x:Name="SsButton" Tag="ss" IsEnabled="False" GroupName="OutboundType">Shadowsocks</RadioButton>
                 <RadioButton x:Name="TrojanButton" Tag="trojan" IsEnabled="False" GroupName="OutboundType">Trojan</RadioButton>
@@ -263,10 +249,10 @@
 
                 <StackPanel x:Name="SavePanel" Margin="0, 20, 0, 0">
                     <TextBlock Margin="{StaticResource SubheaderMargin}" Style="{ThemeResource BaseTextBlockStyle}">
-                        Profile Name
+                        配置名称
                     </TextBlock>
                     <TextBox x:Name="NewProfileNameText" TextChanged="NewProfileNameText_TextChanged"></TextBox>
-                    <Button x:Name="SaveButton" Margin="0, 20, 0, 60" Click="SaveButton_Click">Create</Button>
+                    <Button x:Name="SaveButton" Margin="0, 20, 0, 60" Click="SaveButton_Click">新建</Button>
                 </StackPanel>
             </StackPanel>
 
@@ -274,21 +260,21 @@
             <ContentDialog
                 x:Name="DownloadRulesetConsentDialog"
                 Grid.RowSpan="5"
-                PrimaryButtonText="Continue"
-                contract7NotPresent:SecondaryButtonText="Close"
+                PrimaryButtonText="继续"
+                contract7NotPresent:SecondaryButtonText="关闭"
             >
                 <contract7Present:ContentDialog.SecondaryButtonCommand>
                     <contract7Present:StandardUICommand Kind="Close"/>
                 </contract7Present:ContentDialog.SecondaryButtonCommand>
                 <TextBlock TextWrapping="Wrap" HorizontalAlignment="Stretch">
-                    <Run>Rulesets from the following sources will be downloaded if necessary:</Run>
+                    <Run>需要时会从以下来源下载规则集</Run>
                     <LineBreak />
                     <Hyperlink NavigateUri="https://github.com/Loyalsoldier/surge-rules">Loyalsoldier/surge-rules</Hyperlink>
                     <LineBreak />
                     <Hyperlink NavigateUri="https://github.com/Loyalsoldier/geoip">Loyalsoldier/geoip</Hyperlink>
                     <LineBreak />
                     <LineBreak />
-                    <Run>By clicking "Continue", you are agreeing to the terms and conditions stated in the sources above.</Run>
+                    <Run>点击“继续”表示同意以上来源的条款。</Run>
                 </TextBlock>
             </ContentDialog>
         </Grid>

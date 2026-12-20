@@ -1,4 +1,4 @@
-#include "pch.h"
+﻿#include "pch.h"
 #include "ProxyGroupModel.h"
 #include "ProxyGroupModel.g.cpp"
 
@@ -48,11 +48,11 @@ namespace winrt::YtFlowApp::implementation
     {
         if (IsManualGroup())
         {
-            return L"Local";
+            return L"本地";
         }
         if (IsSubscription())
         {
-            return L"Subscription";
+            return L"订阅";
         }
         return m_type;
     }
@@ -163,7 +163,7 @@ namespace winrt::YtFlowApp::implementation
         }
         else
         {
-            m_subscriptionRetrievedAt = L"Never";
+            m_subscriptionRetrievedAt = L"从未更新";
         }
         if (subscription.expires_at.has_value())
         {

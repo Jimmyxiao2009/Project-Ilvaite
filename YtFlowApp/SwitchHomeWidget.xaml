@@ -44,7 +44,7 @@
                     Grid.Row="1"
                     Style="{StaticResource PluginWidgetPluginDescStyle}"
                 >
-                    Switch
+                    切换
                 </TextBlock>
                 <TextBlock
                     x:Name="PreviewSelectionNameText"

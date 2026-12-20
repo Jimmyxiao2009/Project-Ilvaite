@@ -27,18 +27,18 @@
             x:Name="AssetView"
             Margin="16, 0, 0, 0"
         >
-            <StackPanel Margin="0, 0, 80, 0">
+            <StackPanel Margin="0,0,16,16">
                 <ContentControl
                     x:Name="HeaderControl"
-                    Margin="0, 0, 0, 44"
+                    Margin="0,0,0,16"
                     Style="{ThemeResource NavigationViewTitleHeaderContentControlTextStyle}"
                 >
-                    Asset Library
+                    节点与订阅
                 </ContentControl>
                 <Grid Margin="0, 0, 0, 20">
-                    <TextBlock Style="{ThemeResource SubtitleTextBlockStyle}">Proxy Group</TextBlock>
+                    <TextBlock Style="{ThemeResource SubtitleTextBlockStyle}">节点组</TextBlock>
                     <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
-                        <Button Margin="0, 0, 8, 0" Click="SyncSubscriptionButton_Click" ToolTipService.ToolTip="Update All">
+                        <Button Margin="0, 0, 8, 0" Click="SyncSubscriptionButton_Click" ToolTipService.ToolTip="更新全部订阅">
                             <Button.Resources>
                                 <Storyboard x:Name="SyncSubscriptionButtonRunStoryboard" RepeatBehavior="Forever">
                                     <DoubleAnimation
@@ -65,8 +65,8 @@
                         <muxc:DropDownButton Style="{ThemeResource AccentButtonStyle}">
                             <muxc:DropDownButton.Flyout>
                                 <MenuFlyout>
-                                    <MenuFlyoutItem Click="CreateProxyGroupButton_Click">Local Group</MenuFlyoutItem>
-                                    <MenuFlyoutItem Click="CreateSubscriptionButton_Click">Subscription</MenuFlyoutItem>
+                                    <MenuFlyoutItem Click="CreateProxyGroupButton_Click">本地分组</MenuFlyoutItem>
+                                    <MenuFlyoutItem Click="CreateSubscriptionButton_Click">订阅</MenuFlyoutItem>
                                 </MenuFlyout>
                             </muxc:DropDownButton.Flyout>
                             <StackPanel Orientation="Horizontal" Margin="8, 0">
@@ -76,7 +76,7 @@
                                     Margin="0, 2, 8, 0"
                                     FontSize="16"
                                 />
-                                <TextBlock FontWeight="SemiBold">Create</TextBlock>
+                                <TextBlock FontWeight="SemiBold">新建</TextBlock>
                             </StackPanel>
                         </muxc:DropDownButton>
                     </StackPanel>
@@ -87,7 +87,7 @@
                 >
                     <GridView.Resources>
                         <MenuFlyout x:Name="ManualProxyGroupMenuFlyout" x:Key="ManualProxyGroupMenuFlyout">
-                            <MenuFlyoutItem Text="Rename" Click="ProxyGroupItemRename_Click">
+                            <MenuFlyoutItem Text="重命名" Click="ProxyGroupItemRename_Click">
                                 <MenuFlyoutItem.Icon>
                                     <SymbolIcon Symbol="Edit" />
                                 </MenuFlyoutItem.Icon>
@@ -96,7 +96,7 @@
                                 </contract5Present:MenuFlyoutItem.KeyboardAccelerators>
                             </MenuFlyoutItem>
                             <MenuFlyoutItem Click="ProxyGroupItemDelete_Click">
-                                <contract7NotPresent:MenuFlyoutItem.Text>Delete</contract7NotPresent:MenuFlyoutItem.Text>
+                                <contract7NotPresent:MenuFlyoutItem.Text>删除</contract7NotPresent:MenuFlyoutItem.Text>
                                 <contract7NotPresent:MenuFlyoutItem.Icon>
                                     <SymbolIcon Symbol="Delete" />
                                 </contract7NotPresent:MenuFlyoutItem.Icon>
@@ -109,7 +109,7 @@
                     <GridView.ItemTemplate>
                         <DataTemplate x:DataType="local:ProxyGroupModel">
                             <Button
-                                Width="200"
+                                Width="224"
                                 Height="50"
                                 HorizontalContentAlignment="Stretch"
                                 ContextFlyout="{StaticResource ManualProxyGroupMenuFlyout}"
@@ -134,15 +134,15 @@
                     Margin="0, 40"
                     Visibility="{x:Bind Model.IsProxyGroupsEmpty, Mode=OneWay}"
                 >
-                    Empty
+                    暂无节点组，点“新建”添加
                 </TextBlock>
 
                 <ContentDialog
                     x:Name="ProxyGroupRenameDialog"
                     Height="10"
-                    Title="Rename proxy group"
-                    PrimaryButtonText="Rename"
-                    contract7NotPresent:SecondaryButtonText="Close"
+                    Title="重命名节点组"
+                    PrimaryButtonText="重命名"
+                    contract7NotPresent:SecondaryButtonText="关闭"
                     DefaultButton="Primary">
                     <contract7Present:ContentDialog.SecondaryButtonCommand>
                         <contract7Present:StandardUICommand Kind="Close"/>
@@ -157,9 +157,9 @@
                 </ContentDialog>
                 <ContentDialog
                     x:Name="ProxyGroupDeleteDialog"
-                    Title="Delete proxy group"
-                    contract7NotPresent:PrimaryButtonText="Delete"
-                    contract7NotPresent:SecondaryButtonText="Close"
+                    Title="删除节点组"
+                    contract7NotPresent:PrimaryButtonText="删除"
+                    contract7NotPresent:SecondaryButtonText="关闭"
                     DefaultButton="Primary">
                     <contract7Present:ContentDialog.PrimaryButtonCommand>
                         <contract7Present:StandardUICommand Kind="Delete"/>
@@ -170,27 +170,27 @@
                     <ContentDialog.ContentTemplate>
                         <DataTemplate x:DataType="local:ProxyGroupModel">
                             <TextBlock TextWrapping="Wrap">
-                                <Run>Do you want to delete Proxy Group</Run>
+                                <Run>确认删除节点组</Run>
                                 <Run FontFamily="Consolas" Text="{x:Bind Name}" />
-                                <Run>and all containing proxies? This operation cannot be undone.</Run>
+                                <Run>及其中的所有节点？此操作无法撤销。</Run>
                             </TextBlock>
                         </DataTemplate>
                     </ContentDialog.ContentTemplate>
                 </ContentDialog>
                 <ContentDialog
                     x:Name="ProxyGroupAddSubscriptionDialog"
-                    Title="Import Subscription"
-                    PrimaryButtonText="Import"
-                    contract7NotPresent:SecondaryButtonText="Close"
+                    Title="导入订阅"
+                    PrimaryButtonText="导入"
+                    contract7NotPresent:SecondaryButtonText="关闭"
                     DefaultButton="Primary">
                     <contract7Present:ContentDialog.SecondaryButtonCommand>
                         <contract7Present:StandardUICommand Kind="Close"/>
                     </contract7Present:ContentDialog.SecondaryButtonCommand>
                     <StackPanel>
-                        <TextBlock Style="{ThemeResource BaseTextBlockStyle}" Margin="4, 8, 0, 4">URL</TextBlock>
-                        <TextBox x:Name="ProxyGroupAddSubscriptionUrlText" PlaceholderText="https://" Width="400" InputScope="Url" />
+                        <TextBlock Style="{ThemeResource BaseTextBlockStyle}" Margin="4, 8, 0, 4">订阅地址</TextBlock>
+                        <TextBox x:Name="ProxyGroupAddSubscriptionUrlText" PlaceholderText="https://" MaxWidth="400" InputScope="Url" />
                         <TextBlock Foreground="{ThemeResource SystemControlPageTextBaseMediumBrush}" TextWrapping="Wrap" Margin="4, 0, 0, 0">
-                            Supported formats: Base64, SIP008, Surge Proxy List
+                            支持Base64、SIP008和Surge节点列表
                         </TextBlock>
                         <TextBlock
                             x:Name="ProxyGroupAddSubscriptionError"
@@ -235,14 +235,14 @@
                 <CommandBar.PrimaryCommands>
                     <AppBarButton
                         x:Name="ProxyGroupEditProxyButton"
-                        Label="Edit"
+                        Label="编辑"
                         contract7Present:Icon="Edit"
                         IsEnabled="{x:Bind local:LibraryPage.IsProxyGroupProxyEditEnabled(ProxyGroupProxySelectedCount), Mode=OneWay}"
                         Click="ProxyGroupEditProxyButton_Click"
                     />
                     <AppBarButton
                         x:Name="ProxyGroupDeleteProxyButton"
-                        Label="Delete"
+                        Label="删除"
                         contract7Present:Icon="Delete"
                         IsEnabled="{x:Bind local:LibraryPage.IsProxyGroupProxyDeleteEnabled(Model.CurrentProxyGroupModel.IsSubscription, IsProxyGroupLocked, ProxyGroupProxySelectedCount), Mode=OneWay, FallbackValue=true}"
                         Click="ProxyGroupDeleteProxyButton_Click"
@@ -251,19 +251,19 @@
                 <CommandBar.SecondaryCommands>
                     <AppBarButton
                         x:Name="ProxyGroupShareProxyButton"
-                        Label="Share"
+                        Label="分享"
                         contract7Present:Icon="Share"
                         IsEnabled="{x:Bind local:LibraryPage.IsProxyGroupProxyShareEnabled(ProxyGroupProxySelectedCount), Mode=OneWay}"
                         Click="ProxyGroupShareProxyButton_Click"
                     />
                     <AppBarButton
-                        Label="Import"
+                        Label="导入"
                         contract7Present:Icon="Add"
                         IsEnabled="{x:Bind local:LibraryPage.IsProxyGroupProxyAddEnabled(Model.CurrentProxyGroupModel.IsSubscription, IsProxyGroupLocked), Mode=OneWay, FallbackValue=true}"
                         Click="ProxyGroupAddProxyButton_Click"
                     />
                     <AppBarButton
-                        Label="Create"
+                        Label="新建"
                         IsEnabled="{x:Bind local:LibraryPage.IsProxyGroupProxyAddEnabled(Model.CurrentProxyGroupModel.IsSubscription, IsProxyGroupLocked), Mode=OneWay, FallbackValue=true}"
                         Click="ProxyGroupNewProxyButton_Click"
                     >
@@ -272,7 +272,7 @@
                         </contract7Present:AppBarButton.Icon>
                     </AppBarButton>
                     <AppBarButton
-                        Label="Duplicate"
+                        Label="创建副本"
                         IsEnabled="{x:Bind local:LibraryPage.IsProxyGroupProxyShareEnabled(ProxyGroupProxySelectedCount), Mode=OneWay}"
                         FlyoutBase.AttachedFlyout="{StaticResource ProxyGroupProxyDuplicateFlyout}"
                         Flyout="{StaticResource ProxyGroupProxyDuplicateFlyout}"
@@ -280,7 +280,7 @@
                     >
                     </AppBarButton>
                     <AppBarButton
-                        Label="Unlock"
+                        Label="解锁"
                         Visibility="{x:Bind local:BoolToObjectConverter.ToVisibility(Model.CurrentProxyGroupModel.IsSubscription), Mode=OneWay}"
                         IsEnabled="{x:Bind IsProxyGroupLocked, Mode=OneWay}"
                         Click="ProxyGroupUnlockButton_Click"
@@ -330,12 +330,12 @@
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Row="0" Grid.Column="0" Text="URL" Foreground="{ThemeResource SystemControlPageTextBaseMediumBrush}" />
+                            <TextBlock Grid.Row="0" Grid.Column="0" Text="订阅地址" Foreground="{ThemeResource SystemControlPageTextBaseMediumBrush}" />
                             <TextBlock Grid.Row="0" Grid.Column="1" Text="{x:Bind SubscriptionUrl}" IsTextSelectionEnabled="True" />
                             <TextBlock
                                 Grid.Row="1"
                                 Grid.Column="0"
-                                Text="Data Usage"
+                                Text="已用流量"
                                 Foreground="{ThemeResource SystemControlPageTextBaseMediumBrush}"
                                 Visibility="{x:Bind SubscriptionHasDataUsage, Mode=OneWay}"
                             />
@@ -361,9 +361,9 @@
                                     <TextBlock Text="{x:Bind SubscriptionBytesTotal, Mode=OneWay}" />
                                 </StackPanel>
                             </Grid>
-                            <TextBlock Grid.Row="2" Grid.Column="0" Text="Expire" Foreground="{ThemeResource SystemControlPageTextBaseMediumBrush}" Margin="0, 0, 20, 0" />
+                            <TextBlock Grid.Row="2" Grid.Column="0" Text="到期时间" Foreground="{ThemeResource SystemControlPageTextBaseMediumBrush}" Margin="0, 0, 20, 0" />
                             <TextBlock Grid.Row="2" Grid.Column="1" Text="{x:Bind SubscriptionExpireAt, Mode=OneWay}" />
-                            <TextBlock Grid.Row="3" Grid.Column="0" Text="Last Update" Foreground="{ThemeResource SystemControlPageTextBaseMediumBrush}" Margin="0, 0, 20, 0" />
+                            <TextBlock Grid.Row="3" Grid.Column="0" Text="上次更新" Foreground="{ThemeResource SystemControlPageTextBaseMediumBrush}" Margin="0, 0, 20, 0" />
                             <TextBlock Grid.Row="3" Grid.Column="1" Text="{x:Bind SubscriptionRetrievedAt, Mode=OneWay}" />
                         </Grid>
                     </DataTemplate>
@@ -395,9 +395,9 @@
             <ContentDialog
                 Grid.RowSpan="2"
                 x:Name="ProxyGroupProxyDeleteDialog"
-                Title="Delete Proxy"
-                contract7NotPresent:PrimaryButtonText="Delete"
-                contract7NotPresent:SecondaryButtonText="Close"
+                Title="删除节点"
+                contract7NotPresent:PrimaryButtonText="删除"
+                contract7NotPresent:SecondaryButtonText="关闭"
                 DefaultButton="Primary"
             >
                 <contract7Present:ContentDialog.PrimaryButtonCommand>
@@ -408,18 +408,18 @@
                 </contract7Present:ContentDialog.SecondaryButtonCommand>
                 <ContentDialog.Content>
                     <TextBlock TextWrapping="Wrap">
-                        <Run>Do you want to delete</Run>
+                        <Run>确认删除</Run>
                         <Run x:Name="ProxyGroupDeleteProxyPlaceholder" />
-                        <Run>? This operation cannot be undone.</Run>
+                        <Run>？此操作无法撤销。</Run>
                     </TextBlock>
                 </ContentDialog.Content>
             </ContentDialog>
             <ContentDialog
                 Grid.RowSpan="2"
                 x:Name="ProxyGroupUnlockDialog"
-                Title="Unlock Proxy Group"
-                PrimaryButtonText="Unlock"
-                contract7NotPresent:SecondaryButtonText="Cancel"
+                Title="解锁节点组"
+                PrimaryButtonText="解锁"
+                contract7NotPresent:SecondaryButtonText="取消"
                 DefaultButton="Primary"
             >
                 <contract7Present:ContentDialog.SecondaryButtonCommand>
@@ -427,17 +427,16 @@
                 </contract7Present:ContentDialog.SecondaryButtonCommand>
                 <ContentDialog.Content>
                     <TextBlock TextWrapping="Wrap">
-                        By unlocking a subscription group, you can temporarily edit the proxies in the group. However,
-                        the changes will be lost when the group is updated.
+                        解锁后可临时编辑订阅节点。下次更新订阅时，所做的修改会丢失。
                     </TextBlock>
                 </ContentDialog.Content>
             </ContentDialog>
             <ContentDialog
                 Grid.RowSpan="2"
                 x:Name="ProxyGroupProxyImportDialog"
-                Title="Import Proxy"
-                PrimaryButtonText="Import"
-                contract7NotPresent:SecondaryButtonText="Close"
+                Title="导入节点"
+                PrimaryButtonText="导入"
+                contract7NotPresent:SecondaryButtonText="关闭"
                 DefaultButton="Primary"
             >
                 <contract7Present:ContentDialog.SecondaryButtonCommand>
@@ -447,8 +446,8 @@
                     <TextBox
                         x:Name="ProxyGroupProxyImportText"
                         MaxHeight="250"
-                        Width="400"
-                        PlaceholderText="Enter proxy sharing URIs, one per line.&#x0d;&#x0a;Supported formats: anytls:// ss:// trojan:// socks5:// http://&#x0d;&#x0a;vmess:// (v2rayN flavor)"
+                        MaxWidth="400"
+                        PlaceholderText="每行粘贴一条节点链接&#x0d;&#x0a;支持anytls://、ss://、trojan://、socks5://、http://、vmess://（v2rayN）"
                         InputScope="Url"
                         IsSpellCheckEnabled="False"
                         AcceptsReturn="True"
@@ -459,8 +458,8 @@
             <ContentDialog
                 Grid.RowSpan="2"
                 x:Name="ProxyGroupProxyExportDialog"
-                Title="Export Proxy"
-                contract7NotPresent:SecondaryButtonText="Close"
+                Title="导出节点"
+                contract7NotPresent:SecondaryButtonText="关闭"
                 DefaultButton="Secondary"
             >
                 <contract7Present:ContentDialog.SecondaryButtonCommand>
@@ -470,7 +469,7 @@
                     <TextBox
                         x:Name="ProxyGroupProxyExportText"
                         MaxHeight="250"
-                        Width="400"
+                        MaxWidth="400"
                         IsSpellCheckEnabled="False"
                         IsReadOnly="True"
                         AcceptsReturn="True"
@@ -480,24 +479,24 @@
             <ContentDialog
                 Grid.RowSpan="2"
                 x:Name="ProxyGroupProxyCreateDialog"
-                Title="Create Proxy"
-                PrimaryButtonText="Create"
-                contract7NotPresent:SecondaryButtonText="Close"
+                Title="新建节点"
+                PrimaryButtonText="新建"
+                contract7NotPresent:SecondaryButtonText="关闭"
                 DefaultButton="Primary"
             >
                 <contract7Present:ContentDialog.SecondaryButtonCommand>
                     <contract7Present:StandardUICommand Kind="Close"/>
                 </contract7Present:ContentDialog.SecondaryButtonCommand>
-                <StackPanel Orientation="Vertical" Width="270">
+                <StackPanel Orientation="Vertical" MaxWidth="270">
                     <TextBox
                         x:Name="ProxyGroupProxyCreateNameTextBox"
-                        Header="Name"
+                        Header="名称"
                         HeaderTemplate="{StaticResource BoldTextHeaderTemplate}"
                         Margin="0, 0, 0, 12"
                     />
                     <ComboBox
                         x:Name="ProxyGroupProxyCreateTemplateComboBox"
-                        Header="Template"
+                        Header="模板"
                         HeaderTemplate="{StaticResource BoldTextHeaderTemplate}"
                         SelectedIndex="0"
                         HorizontalAlignment="Stretch"
