@@ -28,6 +28,16 @@ jobs:
         run: |
           python -m pip install cmake==3.29.6
           (python -c "import cmake; print(cmake.CMAKE_BIN_DIR)") >> $env:GITHUB_PATH
+      - name: Select Windows SDK with ARM32 libraries
+        run: |
+          $sdk = "C:\Program Files (x86)\Windows Kits\10\Lib\10.0.22621.0"
+          if (!(Test-Path "$sdk\um\arm\WindowsApp.lib")) { throw "SDK 22621 ARM32 not installed" }
+          $paths = "/LIBPATH:`"$sdk\um\arm`" /LIBPATH:`"$sdk\ucrt\arm`""
+          Add-Content vcpkg/triplets/community/arm-uwp.cmake ('set(VCPKG_LINKER_FLAGS [=[' + $paths + ']=])')
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          $vc = Get-ChildItem "$vs\VC\Tools\MSVC" -Directory | Sort-Object Name -Descending | Where-Object { Test-Path "$_\lib\arm\store" } | Select-Object -First 1
+          Get-ChildItem "$vs\VC\Tools\MSVC\*\lib\arm" -Directory
+          "ARM_LIB=$sdk\um\arm;$sdk\ucrt\arm;$vc\lib\arm\store;$vc\lib\arm" >> $env:GITHUB_ENV
       - name: Restore dependencies
         run: |
           nuget restore YtFlowApp.sln -NonInteractive
@@ -41,6 +51,7 @@ jobs:
       - name: Build native core
         run: |
           $env:THUMBV7A_UWP_WINDOWS_MSVC_OPENSSL_DIR = "$pwd\vcpkg\installed\arm-uwp"
+          $env:LIB = $env:ARM_LIB
           cargo build --locked --config .cargo/publish.config.toml --target thumbv7a-uwp-windows-msvc --release
       - name: Build application
         run: |
@@ -52,4 +63,5 @@ jobs:
             packages-out/**/*.appx
             packages-out/**/*.cer
           if-no-files-found: error
+
 
