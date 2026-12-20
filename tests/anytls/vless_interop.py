@@ -75,6 +75,7 @@ def run(tls):
                 raise AssertionError("mismatched hostname accepted")
         if sys.argv[2] == "--native":
             for (udp, _), dest in targets.items():
+                dest.settimeout(180)
                 threading.Thread(target=serve,args=(dest,udp),daemon=True).start()
             env = dict(os.environ, XRAY_PORT=str(address[1]), XRAY_TLS=str(int(tls)),
                        XRAY_TARGETS=",".join(str(s.getsockname()[1]) for s in targets.values()))

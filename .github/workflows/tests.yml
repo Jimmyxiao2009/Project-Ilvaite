@@ -39,6 +39,7 @@ jobs:
           chmod +x /tmp/xray
           mkdir -p ytflow/tests
           cp ../tests/anytls/native_vless.rs ytflow/tests/
+          cargo test --locked --target x86_64-unknown-linux-gnu -p ytflow --features plugins --test native_vless --no-run
           python3 -m venv /tmp/xray-tests
           /tmp/xray-tests/bin/pip install cryptography==46.0.3
           /tmp/xray-tests/bin/python ../tests/anytls/vless_interop.py /tmp/xray --native
