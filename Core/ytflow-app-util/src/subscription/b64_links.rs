@@ -31,6 +31,14 @@ mod tests {
     use super::*;
 
     #[test]
+    fn anytls_subscription() {
+        let data = base64.encode(b"anytls://pass@vpn.example:443?sni=vpn.example#Mobile\nanytls://invalid\n");
+        let s = decode_b64_links(data.as_bytes()).unwrap();
+        assert_eq!(s.proxies.len(), 1);
+        assert_eq!(s.proxies[0].name, "Mobile");
+        assert!(s.proxies[0].udp_supported);
+    }
+    #[test]
     fn test_decode_b64_links_invalid_utf8() {
         let res = decode_b64_links(b"\xff");
         assert_eq!(res, Err(DecodeError::InvalidEncoding));

@@ -57,6 +57,10 @@ namespace winrt::YtFlowApp::implementation
     {
         return obfsType == L"WebSocket" ? Visibility::Visible : Visibility::Collapsed;
     }
+    bool EditProxyPage::CanChangeTls(hstring const &protocolType, bool isReadonly) noexcept
+    {
+        return protocolType != L"AnyTLS" && !isReadonly;
+    }
     bool EditProxyPage::TlsParamsAllowed(bool enableTls, bool isReadonly) noexcept
     {
         return enableTls && !isReadonly;

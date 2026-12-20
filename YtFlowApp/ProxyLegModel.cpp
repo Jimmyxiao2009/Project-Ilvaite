@@ -160,7 +160,12 @@ namespace winrt::YtFlowApp::implementation
             return;
         }
         m_protocolType = value;
-        if (value == L"AnyTLS") EnableTls(true);
+        if (value == L"AnyTLS")
+        {
+            EnableTls(true);
+            SkipCertCheck(Windows::Foundation::IReference<bool>{false});
+            ObfsType(L"none");
+        }
         m_propertyChanged(*this, Windows::UI::Xaml::Data::PropertyChangedEventArgs{L"ProtocolType"});
         m_propertyChanged(*this, Windows::UI::Xaml::Data::PropertyChangedEventArgs{L"Summary"});
     }

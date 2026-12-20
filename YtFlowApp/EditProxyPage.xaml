@@ -522,7 +522,7 @@
                                 Grid.Row="0"
                                 Grid.Column="2"
                                 IsChecked="{x:Bind EnableTls, Mode=TwoWay}"
-                                IsEnabled="{x:Bind IsWritable}"
+                                IsEnabled="{x:Bind local:EditProxyPage.CanChangeTls(ProtocolType, IsReadonly), Mode=OneWay}"
                             >
                                 Enable TLS
                             </CheckBox>
@@ -562,7 +562,7 @@
                                 Grid.Column="2"
                                 IsThreeState="True"
                                 IsChecked="{x:Bind SkipCertCheck, Mode=TwoWay}"
-                                IsEnabled="{x:Bind local:EditProxyPage.TlsParamsAllowed(EnableTls, IsReadonly), Mode=OneWay}"
+                                IsEnabled="{x:Bind local:EditProxyPage.CanChangeTls(ProtocolType, IsReadonly), Mode=OneWay}"
                             >
                                 Skip certificate check (insecure)
                             </CheckBox>

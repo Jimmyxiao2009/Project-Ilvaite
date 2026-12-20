@@ -248,8 +248,13 @@ fn compose_multiple_legs(legs: &[ProxyLeg]) -> DynOutboundV1Proxy {
 pub fn compose_data_proxy(proxy: &Proxy) -> ComposeResult<Vec<u8>> {
     for leg in &proxy.legs {
         if let ProxyProtocolType::AnyTls(p) = &leg.protocol {
-            if p.password.is_empty() || leg.dest.port == 0 || leg.obfs.is_some()
-                || !matches!(&leg.tls, Some(t) if t.skip_cert_check != Some(true) && t.sni.as_deref() != Some("")) {
+            if p.password.is_empty()
+                || leg.dest.port == 0
+                || leg.obfs.is_some()
+                || !matches!(&leg.tls, Some(t) if t.skip_cert_check != Some(true) && t.sni.as_ref().map_or(true,|v| !v.is_empty() && v.len()<=253 && !v.contains('\0'))
+                    && t.alpn.iter().all(|v| !v.is_empty() && v.len()<=255)
+                    && t.alpn.iter().map(|v|v.len()+1).sum::<usize>()<=4096)
+            {
                 return Err(ComposeError::InvalidAnyTls);
             }
         }

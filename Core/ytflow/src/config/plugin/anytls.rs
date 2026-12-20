@@ -16,7 +16,10 @@ impl<'de> AnyTlsFactory<'de> {
         let Plugin { name, param, .. } = plugin;
         let config: Self = parse_param(name, param)?;
         if config.password.is_empty() {
-            return Err(ConfigError::InvalidParam { plugin: name.clone(), field: "password" });
+            return Err(ConfigError::InvalidParam {
+                plugin: name.clone(),
+                field: "password",
+            });
         }
         Ok(ParsedPlugin {
             factory: config.clone(),
@@ -42,13 +45,14 @@ impl<'de> AnyTlsFactory<'de> {
 impl<'de> Factory for AnyTlsFactory<'de> {
     #[cfg(feature = "plugins")]
     fn load(&mut self, plugin_name: String, set: &mut PartialPluginSet) -> LoadResult<()> {
-        use crate::plugin::null::Null;
         use crate::plugin::anytls;
+        use crate::plugin::null::Null;
 
         let factory = Arc::new_cyclic(|weak| {
             set.stream_outbounds
                 .insert(plugin_name.clone() + ".tcp", weak.clone() as _);
-            set.datagram_outbounds.insert(plugin_name.clone() + ".udp", weak.clone() as _);
+            set.datagram_outbounds
+                .insert(plugin_name.clone() + ".udp", weak.clone() as _);
             let tls_next =
                 match set.get_or_create_stream_outbound(plugin_name.clone(), self.tls_next) {
                     Ok(t) => t,
@@ -59,7 +63,9 @@ impl<'de> Factory for AnyTlsFactory<'de> {
                 };
             anytls::AnyTlsOutbound::new(self.password, tls_next)
         });
-        set.fully_constructed.datagram_outbounds.insert(plugin_name.clone() + ".udp", factory.clone());
+        set.fully_constructed
+            .datagram_outbounds
+            .insert(plugin_name.clone() + ".udp", factory.clone());
         set.fully_constructed
             .stream_outbounds
             .insert(plugin_name + ".tcp", factory);

@@ -105,6 +105,7 @@ namespace YtFlowApp
         static Windows.UI.Xaml.Visibility IsHttpObfs(String obfsType);
         static Windows.UI.Xaml.Visibility IsTlsObfs(String obfsType);
         static Windows.UI.Xaml.Visibility IsWebSocket(String obfsType);
+        static Boolean CanChangeTls(String protocolType, Boolean isReadonly);
         static Boolean TlsParamsAllowed(Boolean enableTls, Boolean isReadonly);
     }
 
