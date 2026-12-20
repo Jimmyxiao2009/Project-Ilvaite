@@ -1,14 +1,23 @@
 # Ilvaite · Windows 10 Mobile
 
-Ilvaite 是面向 Lumia 950 的 ARM32 UWP VPN 客户端。系统最低版本为 10.0.15063.0，主要验证目标为 10.0.15254 系列。R1 首个增量聚焦 AnyTLS v2。请以 [测试记录](docs/R1.md) 和 Release 附件为准。未完成手机验收。
+Ilvaite 是面向 Lumia 950 的 ARM32 UWP VPN 客户端。系统最低版本为 10.0.15063.0，主要验证目标为 10.0.15254 系列。R1 提供 AnyTLS v2、VLESS 和 VLESS + TLS。请以 [测试记录](docs/R1.md) 和 Release 附件为准。未完成手机验收。
+
+[下载 1.0.0.3 简体中文 ARM32 预览包](https://github.com/Jimmyxiao2009/Project-Ilvaite/releases/download/r1-vless.1/Ilvaite-1.0.0.3-VLESS-ZH-ARM32.zip) · [版本记录](https://github.com/Jimmyxiao2009/Project-Ilvaite/releases)
 
 ## 使用
 
 1. 仅在测试设备上使用签名包。先核对开发证书指纹及发布文件 SHA256，再按系统侧载流程安装依赖和主包。不要在手机上安装 CI 中的未签名中间包。
-2. 在系统 VPN 设置中将提供程序选为 Ilvaite，配置名填写 `Ilvaite Auto`。保留原生 VPN 插件，不需要 Interop Unlock。
-3. 在 Library 的节点组中导入 `anytls://password@vpn.example:443/?sni=vpn.example#Office`，或选择 AnyTLS 模板填写服务器和密码，再编辑端口、SNI 和 ALPN。示例域名须换成自己的服务器。密码中的特殊字符使用百分号编码。支持 Base64 链接订阅。
-4. 创建使用动态出站的配置，选定节点后从首页连接。AnyTLS 强制验证服务器证书。手机根证书库过旧时，先检查设备时间和服务端完整证书链。
-5. 将 Ilvaite 固定到开始屏幕。中、宽、大磁贴显示状态和前台采集的转发流量。流量更新间隔至少 30 秒，断开时清除，停止刷新两分钟后过期。磁贴不包含节点、密码或订阅地址。
+2. 首次启动点“打开系统 VPN 设置”，新建连接，提供程序选 Ilvaite，配置名填 `Ilvaite Auto`。无需 Interop Unlock。
+3. 系统服务器地址按示例填 `https://github.com/Jimmyxiao2009/Project-Ilvaite`。保存并返回，在首次配置页保持“全局代理”和“动态选择节点”，点“新建”。
+4. 在首页点“节点与订阅 → 新建 → 本地分组”，进入分组后用“导入”粘贴分享链接，或用“新建”录入单个节点。使用订阅时直接选“新建 → 订阅”。支持 Base64 链接、SIP008、Surge 节点列表。
+5. 回到首页点“连接”，在“选择节点”中搜索并点选节点。VPN 已连接仅表示系统隧道启动，请另外测试网页与 DNS。
+6. 将 Ilvaite 固定到开始屏幕。中、宽、大磁贴显示状态和前台采集的转发流量。流量更新间隔至少 30 秒，断开时清除，停止刷新两分钟后过期。磁贴不包含节点、密码或订阅地址。
+
+### 节点填写
+
+- AnyTLS 使用服务器、端口和密码。示例链接为 `anytls://password@vpn.example:443/?sni=vpn.example#Office`。密码中的特殊字符使用百分号编码。
+- VLESS 使用服务器、端口和 UUID。示例链接为 `vless://66df3775-487f-4011-bf3e-c05dbc81b2a8@vpn.example:443?type=tcp&encryption=none&security=tls&sni=vpn.example#Office`。手动添加默认开启 TLS。明文模式会暴露 UUID 和应用数据，仅适合隔离测试。暂不支持 REALITY、Vision、XUDP、VLESS WebSocket 或指纹模拟。
+- 示例参数须换成自己的节点。TLS 需要有效的证书和匹配的域名，遇到报错请检查手机日期、根证书和服务端证书链。请勿公开密码、UUID 或订阅地址。
 
 [构建与签名](docs/Build.md) · [兼容性、协议矩阵和测试](docs/R1.md) · [上游说明](docs/Upstream.md)
 

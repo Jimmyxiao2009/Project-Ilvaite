@@ -19,7 +19,9 @@ gh run download <Ilvaite运行编号> -n ARM32 -D staging
 $main = Get-ChildItem staging -Recurse -Filter *.appx | Where-Object { $_.FullName -notmatch 'Dependencies' }
 if (@($main).Count -ne 1) { throw 'Check main APPX' }
 ./scripts/Sign-Phone.ps1 -KeyDirectory "$pwd/../private" -OutputDirectory "$pwd/../release" -Appx $main.FullName
-Copy-Item -Recurse (Join-Path $main.DirectoryName Dependencies) "$pwd/../release/"
+New-Item -ItemType Directory -Force ../release/Dependencies
+Copy-Item (Join-Path $main.DirectoryName 'Dependencies/ARM/*.appx') ../release/Dependencies/
+./scripts/Verify-Phone.ps1 -Folder ../release
 python scripts/audit_appx.py ../release
 ```
 
@@ -64,3 +66,27 @@ New-Item -Type Directory ../release/Dependencies -Force
 Copy-Item staging/*/Dependencies/ARM/*.appx ../release/Dependencies/
 python scripts/audit_appx.py ../release
 ~~~
+
+## 中文版及 VLESS 预览版
+
+运行 gh 时显式指定 -R Jimmyxiao2009/Project-Ilvaite。两个版本均使用各自工作流中已通过 MakeAppx 重打包的 ARM32 构件。选择与版本对应的提交检出并按本页开头步骤签名。签名验证使用 Windows PowerShell 7.4 及以上版本，检查 CMS、签名中的块映射摘要、块哈希和主包证书。另用 audit_appx.py 检查体系结构、包清单和依赖。手机上的证书信任仍需实机验证。
+
+| 版本 | 源码 | ARM32 运行号 | 分发 ZIP SHA256 |
+| --- | --- | --- | --- |
+| 1.0.0.2 | 332e831 | 50691624211 | 0A6B75CE00183FC5E07392521AABB8B5A4B72CEB59E6260662F8F1CE4788C8FF |
+| 1.0.0.3 | fa21571 | 50692353380 | 2843520F25815177E1B6CFD9FAB6FCAFD7ACA0C601163B166E70DAB8A48D9426 |
+
+独立的验证工具、完整出站测试和本文档在后续提交中提供，请使用 ilvaite-r1 分支的测试脚本。测试工具不会打入手机包。桌面参考端为 Xray-core 26.11.9。Windows 脚本以 Python 提供 TCP 和 TLS 通道，测试生产代码中的 VLESS 编解码。使用独立虚拟环境，运行时仅对回环地址开放临时端口。固定服务端校验值后再解压执行。
+
+~~~powershell
+gh release download v26.11.9 -R XTLS/Xray-core -p Xray-windows-64.zip
+if ((Get-FileHash Xray-windows-64.zip).Hash -ne '1262522266337B824F07BEB8E1375786B437683B3890105469088F8E17E0A69D') { throw 'Xray checksum' }
+Expand-Archive Xray-windows-64.zip -DestinationPath xray-ref
+python -m venv test-env
+./test-env/Scripts/python.exe -m pip install cryptography==46.0.3
+$env:CARGO_TARGET_DIR = "$pwd/target"
+cargo +nightly-2024-02-10 build --locked --manifest-path "$repo/tests/anytls/Cargo.toml" --bin vless-probe
+./test-env/Scripts/python.exe -B "$repo/tests/anytls/vless_interop.py" ./xray-ref/xray.exe ./target/debug/vless-probe.exe
+~~~
+
+Linux 测试由 [Core tests](../.github/workflows/tests.yml) 驱动。测试先编译原生测试程序，再启动 Xray 和 TCP 回显、UDP DNS 端口。native_vless.rs 通过生产 VlessOutbound、SslStreamFactory 和 CompatStream 收发数据，底层测试套接字只能连接 127.0.0.1。临时测试根只在测试进程中指定。未调用 UWP VPN、WinRT 证书库、蜂窝调制解调器或手机电源管理。
