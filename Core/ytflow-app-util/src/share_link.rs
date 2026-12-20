@@ -4,6 +4,7 @@ mod http;
 pub mod shadowsocks;
 mod socks5;
 mod trojan;
+mod anytls;
 mod vmess;
 
 pub use decode::{decode_share_link, DecodeError, DecodeResult};

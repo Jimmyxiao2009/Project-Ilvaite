@@ -14,6 +14,7 @@ pub struct SslStreamFactory {
     ctx: ssl::SslConnector,
     sni: Option<String>,
     alpn_set: bool,
+    verified: bool,
     next: Weak<dyn StreamOutboundFactory>,
 }
 
@@ -50,6 +51,7 @@ impl SslStreamFactory {
             super::load_certs_windows::load(&mut builder);
         }
         Self {
+            verified: !skip_cert_check,
             ctx: builder.build(),
             sni,
             alpn_set,
@@ -67,6 +69,7 @@ impl StreamOutboundFactory for SslStreamFactory {
     ) -> FlowResult<(Box<dyn Stream>, Buffer)> {
         let Self {
             ctx,
+            verified,
             sni,
             alpn_set,
             next,
@@ -145,6 +148,8 @@ impl StreamOutboundFactory for SslStreamFactory {
 
         Pin::new(&mut ssl_stream).write_all(initial_data).await?;
 
-        Ok((Box::new(CompatFlow::new(ssl_stream, 4096)), Buffer::new()))
+        let mut flow = CompatFlow::new(ssl_stream, 4096);
+        flow.verified_tls = *verified;
+        Ok((Box::new(flow), Buffer::new()))
     }
 }

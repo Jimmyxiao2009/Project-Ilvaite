@@ -1,0 +1,21 @@
+name: Core tests
+on:
+  push:
+    paths: ['Core/**', 'tests/**', '.github/workflows/tests.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  core:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run core and proxy tests
+        working-directory: Core
+        run: |
+          cargo test --locked -p ytflow -p ytflow-app-util --features ytflow/plugins --lib
+      - name: Test wire format
+        working-directory: tests/anytls
+        run: cargo test --locked

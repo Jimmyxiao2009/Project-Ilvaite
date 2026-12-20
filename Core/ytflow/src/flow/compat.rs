@@ -14,6 +14,7 @@ pub struct CompatStream {
 }
 
 pub struct CompatFlow<S> {
+    pub(crate) verified_tls: bool,
     inner: S,
     rx_buf: Option<Buffer>,
     tx_buf: Option<(Buffer, usize)>,
@@ -35,6 +36,7 @@ impl<S: AsyncRead + AsyncWrite + Send + 'static> CompatFlow<S> {
     pub fn new(inner: S, tx_buf_size: usize) -> Self {
         Self {
             inner,
+            verified_tls: false,
             rx_buf: None,
             tx_buf: Some((Vec::with_capacity(tx_buf_size), 0)),
         }
@@ -100,6 +102,7 @@ impl AsyncWrite for CompatStream {
 
 impl<S: AsyncRead + AsyncWrite + Send + Unpin + 'static> Stream for CompatFlow<S> {
     // Read
+    fn verified_tls(&self) -> bool { self.verified_tls }
     fn poll_request_size(&mut self, _cx: &mut Context<'_>) -> Poll<FlowResult<SizeHint>> {
         Poll::Ready(Ok(SizeHint::Unknown { overhead: 0 }))
     }

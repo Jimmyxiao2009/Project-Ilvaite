@@ -34,6 +34,7 @@ impl Default for SizeHint {
 }
 
 pub trait Stream: Send {
+    fn verified_tls(&self) -> bool { false }
     // Read
     fn poll_request_size(&mut self, cx: &mut Context<'_>) -> Poll<FlowResult<SizeHint>>;
     fn commit_rx_buffer(&mut self, buffer: Buffer) -> Result<(), (Buffer, FlowError)>;

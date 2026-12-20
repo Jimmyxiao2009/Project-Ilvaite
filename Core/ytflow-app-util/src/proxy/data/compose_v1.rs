@@ -16,6 +16,8 @@ use crate::proxy::{Proxy, ProxyLeg};
 pub enum ComposeError {
     #[error("proxy contains no leg")]
     NoLeg,
+    #[error("AnyTLS requires a password, a valid port and verified TLS without obfuscation")]
+    InvalidAnyTls,
 }
 
 pub type ComposeResult<T> = Result<T, ComposeError>;
@@ -111,6 +113,15 @@ fn encode_protocol(
                 "password" => &ss.password,
                 "tcp_next" => tcp_next,
                 "udp_next" => udp_next,
+            })),
+        },
+        ProxyProtocolType::AnyTls(anytls) => DynOutboundV1Plugin {
+            name: plugin_name.into(),
+            plugin: "anytls-client".into(),
+            plugin_version: 0,
+            param: to_cbor(cbor!({
+                "password" => &anytls.password,
+                "tls_next" => tcp_next,
             })),
         },
         ProxyProtocolType::Trojan(trojan) => DynOutboundV1Plugin {
@@ -235,6 +246,14 @@ fn compose_multiple_legs(legs: &[ProxyLeg]) -> DynOutboundV1Proxy {
 }
 
 pub fn compose_data_proxy(proxy: &Proxy) -> ComposeResult<Vec<u8>> {
+    for leg in &proxy.legs {
+        if let ProxyProtocolType::AnyTls(p) = &leg.protocol {
+            if p.password.is_empty() || leg.dest.port == 0 || leg.obfs.is_some()
+                || !matches!(&leg.tls, Some(t) if t.skip_cert_check != Some(true) && t.sni.as_deref() != Some("")) {
+                return Err(ComposeError::InvalidAnyTls);
+            }
+        }
+    }
     let mut composed = match &*proxy.legs {
         [] => return Err(ComposeError::NoLeg),
         [leg] => compose_single_leg(leg),

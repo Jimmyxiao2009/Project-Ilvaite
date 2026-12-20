@@ -15,6 +15,7 @@ pub use vmess::VMessProxy;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ProxyProtocolType {
     Shadowsocks(shadowsocks::ShadowsocksProxy),
+    AnyTls(AnyTlsProxy),
     Trojan(trojan::TrojanProxy),
     Http(http::HttpProxy),
     Socks5(socks5::Socks5Proxy),
@@ -25,6 +26,7 @@ impl ProxyProtocolType {
     pub fn require_udp_next(&self) -> bool {
         match self {
             ProxyProtocolType::Shadowsocks(_) => true,
+            ProxyProtocolType::AnyTls(_) => false,
             ProxyProtocolType::Trojan(_) => false,
             ProxyProtocolType::Http(_) => false,
             ProxyProtocolType::Socks5(_) => true,
@@ -34,10 +36,16 @@ impl ProxyProtocolType {
     pub fn provide_udp(&self) -> bool {
         match self {
             ProxyProtocolType::Shadowsocks(_) => true,
+            ProxyProtocolType::AnyTls(_) => true,
             ProxyProtocolType::Trojan(_) => true,
             ProxyProtocolType::Http(_) => false,
             ProxyProtocolType::Socks5(_) => true,
             ProxyProtocolType::VMess(_) => true,
         }
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AnyTlsProxy {
+    pub password: serde_bytes::ByteBuf,
 }

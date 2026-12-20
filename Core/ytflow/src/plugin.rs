@@ -39,6 +39,8 @@ pub mod system_resolver;
 pub mod tls;
 #[cfg(feature = "plugins")]
 pub mod trojan;
+#[cfg(feature = "plugins")]
+pub mod anytls;
 pub mod vmess;
 #[cfg(feature = "plugins")]
 pub mod ws;
