@@ -115,7 +115,8 @@ jobs:
         with:
           name: ${{ inputs.baseline && 'upstream-ARM32' || 'ARM32' }}
           path: |
-            packages-out/**/*.appx
+            packages-out/**/YtFlowApp*ARM.appx
+            packages-out/**/Dependencies/ARM/*.appx
             packages-out/**/*.cer
           if-no-files-found: error
 
