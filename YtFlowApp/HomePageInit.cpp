@@ -30,8 +30,7 @@ namespace winrt::YtFlowApp::implementation
                 const auto &profile = co_await ConnectionState::GetInstalledVpnProfile();
                 if (profile == nullptr)
                 {
-                    co_await 400ms;
-                    co_await resume_foreground(Dispatcher());
+                    if (Frame() == nullptr || Frame().CurrentSourcePageType().Name != xaml_typename<YtFlowApp::HomePage>().Name) co_return;
                     Frame().Navigate(xaml_typename<FirstTimePage>());
                     co_return;
                 }

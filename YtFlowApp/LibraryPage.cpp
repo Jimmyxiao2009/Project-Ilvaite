@@ -129,6 +129,9 @@ namespace winrt::YtFlowApp::implementation
 
     void LibraryPage::Page_Loaded(IInspectable const &, RoutedEventArgs const &)
     {
+        // Required navigation cache: Loaded fires again on every visit.
+        if (m_watchingUpdates) return;
+        m_watchingUpdates = true;
         ProxySubscriptionUpdatesRunning$.get_observable()
             .scan(std::make_pair(0, 0),
                   [](auto prev, int curr) { return std::make_pair(prev.second, prev.second + curr); })
@@ -280,7 +283,9 @@ namespace winrt::YtFlowApp::implementation
             userinfo = DecodeSubscriptionUserInfoFromResponseHeaderValue(to_string(*userinfoHeader));
         }
 
-        auto const resStr = to_string(co_await res.Content().ReadAsStringAsync());
+        auto const body = co_await res.Content().ReadAsStringAsync();
+        co_await resume_background();
+        auto const resStr = to_string(body);
         auto proxies = DecodeSubscriptionProxies(resStr, format);
         if (!proxies.has_value() || format == nullptr)
         {
@@ -605,8 +610,8 @@ namespace winrt::YtFlowApp::implementation
             {
                 co_return;
             }
-            auto const input = ProxyGroupProxyImportText().Text();
-            if (input.empty())
+            auto const inputText = ProxyGroupProxyImportText().Text();
+            if (inputText.empty())
             {
                 co_return;
             }
@@ -616,8 +621,16 @@ namespace winrt::YtFlowApp::implementation
             co_await resume_background();
             auto conn = FfiDbInstance.Connect();
             int unrecognized = 0;
-            std::vector<uint32_t> newProxyIds;
-            for (auto const wline : std::ranges::views::split(input, L"\r"sv))
+            int duplicates = 0;
+            std::wstring input(inputText);
+            std::replace(input.begin(), input.end(), L'\r', L'\n');
+            uint32_t imported = 0;
+            std::set<std::vector<uint8_t>> known;
+            for (auto const &existing : conn.GetProxiesByProxyGroup(groupId))
+            {
+                if (existing.proxy_version == 0) known.emplace(existing.proxy.begin(), existing.proxy.end());
+            }
+            for (auto const wline : std::ranges::views::split(input, L"\n"sv))
             {
                 auto const line(to_string(std::wstring_view(wline.begin(), wline.end())));
                 std::string const trimmedLink(TrimSpaces(line));
@@ -633,36 +646,24 @@ namespace winrt::YtFlowApp::implementation
                 }
 
                 auto const [proxyName, proxyParam] = std::move(proxy).value();
-                auto const newProxyId =
-                    conn.CreateProxy(groupId, proxyName.c_str(), proxyParam.data(), proxyParam.size(), 0);
-                newProxyIds.push_back(newProxyId);
-            }
-
-            auto ffiProxies = conn.GetProxiesByProxyGroup(groupId);
-            std::map<uint32_t, FfiDataProxy> ffiProxySet;
-            std::ranges::transform(ffiProxies, std::inserter(ffiProxySet, ffiProxySet.end()), [](auto &&ffiProxy) {
-                auto const id = ffiProxy.id;
-                return std::make_pair(id, std::forward<FfiDataProxy>(ffiProxy));
-            });
-            auto newProxyModels =
-                std::views::transform(newProxyIds, [&](auto id) { return make<ProxyModel>(ffiProxySet[id]); });
-            co_await resume_foreground(lifetime->Dispatcher());
-
-            for (auto &&newProxyModel : newProxyModels)
-            {
-                currentGroup.Proxies().Append(std::forward<YtFlowApp::ProxyModel>(newProxyModel));
-            }
-            if (!newProxyIds.empty() || unrecognized > 0)
-            {
-                hstring unrecognizedMsg;
-                if (unrecognized > 0)
+                if (!known.emplace(proxyParam.begin(), proxyParam.end()).second)
                 {
-                    unrecognizedMsg =
-                        unrecognizedMsg + L"（已跳过 " + to_hstring(unrecognized) + L" 条无法识别的链接）";
+                    ++duplicates;
+                    continue;
                 }
-                NotifyUser(hstring{L"已导入 "} + to_hstring(newProxyIds.size()) + L" 个节点。" + unrecognizedMsg,
-                           L"导入节点");
+                conn.CreateProxy(groupId, proxyName.c_str(), proxyParam.data(), proxyParam.size(), 0);
+                ++imported;
             }
+
+            co_await resume_foreground(lifetime->Dispatcher());
+            if (imported > 0)
+            {
+                // Refresh with one collection replacement, not a layout pass per item.
+                currentGroup.as<ProxyGroupModel>()->Proxies(nullptr);
+                LoadProxiesForProxyGroup(currentGroup);
+            }
+            NotifyUser(hstring{L"已导入 "} + to_hstring(imported) + L" 个节点，跳过 " +
+                       to_hstring(duplicates) + L" 个重复节点和 " + to_hstring(unrecognized) + L" 条无效链接。", L"导入节点");
         }
         catch (...)
         {

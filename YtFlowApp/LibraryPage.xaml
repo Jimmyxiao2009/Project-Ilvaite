@@ -139,7 +139,6 @@
 
                 <ContentDialog
                     x:Name="ProxyGroupRenameDialog"
-                    Height="10"
                     Title="重命名节点组"
                     PrimaryButtonText="重命名"
                     contract7NotPresent:SecondaryButtonText="关闭"
@@ -498,7 +497,7 @@
                         x:Name="ProxyGroupProxyCreateTemplateComboBox"
                         Header="模板"
                         HeaderTemplate="{StaticResource BoldTextHeaderTemplate}"
-                        SelectedIndex="0"
+                        SelectedIndex="3"
                         HorizontalAlignment="Stretch"
                     >
                         <x:String>SOCKS5</x:String>

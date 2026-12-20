@@ -20,10 +20,29 @@ pub enum DecodeError {
 pub type DecodeResult<T> = Result<T, DecodeError>;
 
 impl Subscription {
-    pub fn ensure_proxies(self) -> DecodeResult<Subscription> {
+    pub fn ensure_proxies(mut self) -> DecodeResult<Subscription> {
         if self.proxies.is_empty() {
             Err(DecodeError::NoProxy)
         } else {
+            // Keep the first label and original order. Use the endpoint only as an
+            // index, then compare every leg (credentials, transport, TLS) and UDP.
+            // References avoid copying passwords on memory-constrained phones.
+            let mut by_endpoint = std::collections::HashMap::new();
+            let mut keep = Vec::with_capacity(self.proxies.len());
+            for proxy in &self.proxies {
+                let key = proxy.legs.first().map(|leg| (&leg.dest.host, leg.dest.port));
+                let bucket: &mut Vec<&crate::proxy::Proxy> = by_endpoint.entry(key).or_default();
+                let unique = !bucket.iter().any(|p| {
+                    p.udp_supported == proxy.udp_supported && p.legs == proxy.legs
+                });
+                if unique {
+                    bucket.push(proxy);
+                }
+                keep.push(unique);
+            }
+            drop(by_endpoint);
+            let mut flags = keep.into_iter();
+            self.proxies.retain(|_| flags.next().unwrap_or(true));
             Ok(self)
         }
     }
@@ -63,6 +82,23 @@ pub fn decode_subscription_with_format(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn subscription_keeps_first_label_and_distinct_credentials() {
+        use base64::Engine;
+        let data = base64::engine::general_purpose::STANDARD.encode(concat!(
+            "anytls://a@vpn.example:443?sni=a.example#First\n",
+            "anytls://b@vpn.example:443?sni=a.example#Second\n",
+            "anytls://a@vpn.example:443?sni=a.example#Alias\n",
+            "anytls://a@vpn.example:443?sni=b.example#Third\n",
+            "anytls://a@vpn.example:444?sni=a.example#Fourth\n",
+        ));
+        let (sub, fmt) = decode_subscription(data.as_bytes()).unwrap();
+        assert_eq!(fmt, SubscriptionFormat::B64_LINKS);
+        let names: Vec<_> = sub.proxies.iter().map(|p| p.name.as_str()).collect();
+        assert_eq!(names, ["First", "Second", "Third", "Fourth"]);
+        assert_eq!(decode_subscription_with_format(data.as_bytes(), fmt).unwrap(), sub);
+    }
 
     const SUBSCRIPTION_SIP008: &str = r#"{
         "version": 1,

@@ -4,7 +4,7 @@ use std::net::{IpAddr, SocketAddr};
 use serde::{de, Deserialize, Deserializer, Serialize};
 use smallvec::SmallVec;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum HostName {
     DomainName(String),
     Ip(IpAddr),

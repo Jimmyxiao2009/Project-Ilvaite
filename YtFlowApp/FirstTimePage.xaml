@@ -70,7 +70,7 @@
                     <StackPanel>
 
                         <TextBlock Style="{ThemeResource SubtitleTextBlockStyle}" Margin="{ThemeResource ContentDialogTitleMargin}" FontWeight="SemiLight">系统填写示例</TextBlock>
-                        <TextBlock Style="{StaticResource FakeSettingItemLabel}">VPN提供商</TextBlock>
+                        <TextBlock Style="{StaticResource FakeSettingItemLabel}">VPN 提供商</TextBlock>
                         <TextBlock Text="Ilvaite" FontWeight="SemiBold" />
                         <TextBlock Style="{StaticResource FakeSettingItemLabel}">连接名称</TextBlock>
                         <TextBox Style="{StaticResource FakeSettingItemInput}" Text="Ilvaite Auto" IsReadOnly="True" />
@@ -100,18 +100,18 @@
                     <TextBlock Style="{StaticResource InstructionText}">
                         <Run>1.打开</Run>
                         <Run FontWeight="Bold">系统设置</Run>
-                        <Run>-</Run>
+                        <Run> → </Run>
                         <Run FontWeight="Bold">
-                             网络和Internet
+                             网络和 Internet
                         </Run>
-                        <Run>-</Run>
+                        <Run> → </Run>
                         <Hyperlink NavigateUri="ms-settings:network-vpn" FontWeight="Bold">VPN</Hyperlink>
-                        <Run>.</Run>
+                        <Run>。</Run>
                     </TextBlock>
                     <TextBlock Style="{StaticResource InstructionText}">
                         <Run>2.选择</Run>
-                        <Run FontWeight="Bold">添加VPN连接</Run>
-                        <Run>.</Run>
+                        <Run FontWeight="Bold">添加 VPN 连接</Run>
+                        <Run>。</Run>
                     </TextBlock>
                     <TextBlock Style="{StaticResource InstructionText}">
                         <Run>3.按上面的示例填写，连接名称请保留空格。实际节点稍后在应用中添加。</Run>
