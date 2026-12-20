@@ -45,7 +45,7 @@ python "$repo/tests/anytls/interop.py" ./ref/anytls-server.exe ./target/debug/il
 
 ## r1-anytls.1 的打包记录
 
-预发布包使用 890130d 的 ARM32 构建产物，另从运行 50654616403 的 OpenSSL-ARM 构件获取同一缓存的两份 DLL 和 copyright。该运行导出依赖后主动取消。后续提交 aa47d70 已将两个 DLL 列入项目内容。若要从原始构件复现本次组包，在干净的独立目录中使用以下步骤。GitHub 构件有保留期限，到期后需重新运行工作流。签名私钥不公开，换用自己的开发身份重新签名会改变文件摘要。
+预发布包使用 890130d 的 ARM32 构建产物，另从运行 50654616403 的 OpenSSL-ARM 构件获取同一缓存的两份 DLL 和 copyright。该运行导出依赖后主动取消。aa47d70 尝试用项目条目引入 DLL，MSBuild 仍会遗漏文件。当前工作流调用 scripts/Pack-Phone.ps1 重新打包并校验载荷，直接调用 MSBuild 不足以生成完整包。若要从原始构件复现本次组包，在干净的独立目录中使用以下步骤。GitHub 构件有保留期限，到期后需重新运行工作流。签名私钥不公开，换用自己的开发身份重新签名会改变文件摘要。
 
 ~~~powershell
 gh run download 50652979499 -n ARM32 -D staging

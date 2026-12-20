@@ -284,18 +284,6 @@
     </Page>
   </ItemGroup>
   <ItemGroup>
-    <Content Include="..\vcpkg\installed\arm-uwp\bin\libcrypto-3-arm.dll" Condition="'$(Platform)'=='ARM'">
-      <Link>libcrypto-3-arm.dll</Link>
-      <DeploymentContent>true</DeploymentContent>
-    </Content>
-    <Content Include="..\vcpkg\installed\arm-uwp\bin\libssl-3-arm.dll" Condition="'$(Platform)'=='ARM'">
-      <Link>libssl-3-arm.dll</Link>
-      <DeploymentContent>true</DeploymentContent>
-    </Content>
-    <Content Include="..\vcpkg\installed\arm-uwp\share\openssl\copyright" Condition="'$(Platform)'=='ARM'">
-      <Link>OpenSSL-LICENSE.txt</Link>
-      <DeploymentContent>true</DeploymentContent>
-    </Content>
     <AppxManifest Include="Package.appxmanifest">
       <SubType>Designer</SubType>
     </AppxManifest>

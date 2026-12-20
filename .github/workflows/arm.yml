@@ -107,6 +107,8 @@ jobs:
         if: ${{ !inputs.baseline }}
         run: |
           $main = Get-ChildItem packages-out -Recurse -Filter *ARM.appx | Where-Object Name -like 'YtFlowApp*' | Select-Object -First 1
+          $packed = ./scripts/Pack-Phone.ps1 -Appx $main.FullName -RuntimeDirectory runtime -Stage "$pwd/repack"
+          Copy-Item -LiteralPath $packed -Destination $main.FullName -Force
           $files = tar -tf $main.FullName
           foreach ($dll in 'libcrypto-3-arm.dll','libssl-3-arm.dll') {
             if ($files -notcontains $dll) { throw "Missing runtime $dll" }
