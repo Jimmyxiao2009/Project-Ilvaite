@@ -83,11 +83,11 @@
     <AppxAutoIncrementPackageRevision>False</AppxAutoIncrementPackageRevision>
     <GenerateTestArtifacts>True</GenerateTestArtifacts>
     <AppxBundle>Always</AppxBundle>
-    <AppxBundlePlatforms>x86|x64|arm|arm64</AppxBundlePlatforms>
-    <GenerateTemporaryStoreCertificate>True</GenerateTemporaryStoreCertificate>
+    <AppxBundlePlatforms>arm</AppxBundlePlatforms>
+    <GenerateTemporaryStoreCertificate>False</GenerateTemporaryStoreCertificate>
     <HoursBetweenUpdateChecks>0</HoursBetweenUpdateChecks>
     <AppxPackageSigningEnabled>True</AppxPackageSigningEnabled>
-    <PackageCertificateKeyFile>YtFlowApp_TemporaryKey.pfx</PackageCertificateKeyFile>
+    <PackageCertificateKeyFile>Ilvaite_Development.pfx</PackageCertificateKeyFile>
     <AppxPackageSigningTimestampDigestAlgorithm>SHA256</AppxPackageSigningTimestampDigestAlgorithm>
   </PropertyGroup>
   <PropertyGroup>
@@ -202,6 +202,7 @@
     </ClInclude>
     <ClInclude Include="RawEditorParam.h" />
     <ClInclude Include="CoreProxy.h" />
+    <ClInclude Include="LiveTile.h" />
     <ClInclude Include="ResourceManageControl.h">
       <DependentUpon>ResourceManageControl.xaml</DependentUpon>
       <SubType>Code</SubType>
@@ -463,7 +464,7 @@
     <None Include="Directory.Build.targets" />
     <None Include="packages.config" />
     <None Include="PropertySheet.props" />
-    <None Include="YtFlowApp_TemporaryKey.pfx" />
+    <None Include="Ilvaite_Development.pfx" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\YtFlowVpnTask\YtFlowVpnTask.vcxproj">
@@ -471,7 +472,6 @@
     </ProjectReference>
   </ItemGroup>
   <ItemGroup>
-    <None Include="Package.StoreAssociation.xml" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

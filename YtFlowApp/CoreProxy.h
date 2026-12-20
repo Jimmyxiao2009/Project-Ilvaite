@@ -16,6 +16,11 @@ namespace winrt::YtFlowApp::implementation
         nlohmann::json::binary_t password;
     };
     NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(FfiProxyProtocolShadowsocks, cipher, password);
+    struct FfiProxyProtocolAnyTls
+    {
+        nlohmann::json::binary_t password;
+    };
+    NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(FfiProxyProtocolAnyTls, password);
     struct FfiProxyProtocolTrojan
     {
         nlohmann::json::binary_t password;
@@ -125,7 +130,7 @@ namespace winrt::YtFlowApp::implementation
 
     struct FfiProxyLeg
     {
-        std::variant<FfiProxyProtocolShadowsocks, FfiProxyProtocolTrojan, FfiProxyProtocolHttp, FfiProxyProtocolSocks5,
+        std::variant<FfiProxyProtocolShadowsocks, FfiProxyProtocolAnyTls, FfiProxyProtocolTrojan, FfiProxyProtocolHttp, FfiProxyProtocolSocks5,
                      FfiProxyProtocolVMess>
             protocol;
         FfiProxyDest dest;

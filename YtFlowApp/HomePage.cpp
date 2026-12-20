@@ -195,7 +195,7 @@ namespace winrt::YtFlowApp::implementation
             auto coreError = localSettings.TryLookup(YTFLOW_CORE_ERROR_LOAD).try_as<hstring>();
             if (!coreError.has_value())
             {
-                NotifyUser(hstring{std::format(L"Failed to connect VPN. Please connect YtFlow Auto using system "
+                NotifyUser(hstring{std::format(L"Failed to connect VPN. Please connect Ilvaite Auto using system "
                                                L"settings for detailed error messages..")},
                            L"VPN Error");
             }

@@ -108,6 +108,7 @@
                                 Style="{StaticResource ProxyLegInfoColumnComboBoxContent}"
                             >
                                 <x:String>Shadowsocks</x:String>
+                                <x:String>AnyTLS</x:String>
                                 <x:String>Trojan</x:String>
                                 <x:String>HTTP</x:String>
                                 <x:String>SOCKS5</x:String>

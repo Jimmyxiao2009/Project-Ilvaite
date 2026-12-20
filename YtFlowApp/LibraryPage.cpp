@@ -844,6 +844,30 @@ namespace winrt::YtFlowApp::implementation
             auto const selectedTemplate =
                 lifetime->ProxyGroupProxyCreateTemplateComboBox().SelectedItem().try_as<hstring>().value_or(hstring());
 
+            std::string anyPassword, anyHost;
+            if (selectedTemplate == L"AnyTLS")
+            {
+                Windows::UI::Xaml::Controls::ContentDialog dialog;
+                Windows::UI::Xaml::Controls::StackPanel panel;
+                Windows::UI::Xaml::Controls::TextBox host;
+                Windows::UI::Xaml::Controls::PasswordBox password;
+                host.PlaceholderText(L"Server name or IP");
+                password.PlaceholderText(L"Password");
+                panel.Children().Append(host);
+                panel.Children().Append(password);
+                dialog.Title(box_value(L"AnyTLS"));
+                dialog.Content(panel);
+                dialog.PrimaryButtonText(L"Continue");
+                dialog.SecondaryButtonText(L"Cancel");
+                if (co_await dialog.ShowAsync() != ContentDialogResult::Primary) co_return;
+                anyHost = to_string(host.Text());
+                anyPassword = to_string(password.Password());
+                if (anyHost.empty() || anyPassword.empty())
+                {
+                    NotifyUser(L"Server and password are required.", L"AnyTLS");
+                    co_return;
+                }
+            }
             co_await resume_background();
             FfiProxy newProxy{};
             FfiProxyDest dest{.host = "example.com", .port = 1080};
@@ -861,6 +885,16 @@ namespace winrt::YtFlowApp::implementation
                 newProxy.legs = {FfiProxyLeg{
                     .protocol = FfiProxyProtocolShadowsocks{.cipher = "aes-128-gcm", .password = std::move(password)},
                     .dest = std::move(dest)}};
+                newProxy.udp_supported = true;
+            }
+            else if (selectedTemplate == L"AnyTLS")
+            {
+                dest.host = std::move(anyHost);
+                dest.port = 443;
+                nlohmann::json::binary_t secret(std::vector<uint8_t>(anyPassword.begin(), anyPassword.end()));
+                newProxy.legs = {FfiProxyLeg{.protocol = FfiProxyProtocolAnyTls{.password = std::move(secret)},
+                                             .dest = std::move(dest),
+                                             .tls = FfiProxyTls{.skip_cert_check = false}}};
                 newProxy.udp_supported = true;
             }
             else if (selectedTemplate == L"Trojan-GFW")

@@ -1,5 +1,6 @@
 ﻿#include "pch.h"
 #include "ForwardHomeWidget.h"
+#include "LiveTile.h"
 #if __has_include("ForwardHomeWidget.g.cpp")
 #include "ForwardHomeWidget.g.cpp"
 #endif
@@ -105,6 +106,7 @@ namespace winrt::YtFlowApp::implementation
                             }
                             self->UplinkText().Text(uplinkText);
                             self->DownlinkText().Text(downlinkText);
+                            IlvaiteTile::Traffic(stat.uplink_written, stat.downlink_written);
                             *lastStat = stat;
                             *lastTimestamp = now;
                         }

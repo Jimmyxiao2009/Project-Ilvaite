@@ -448,7 +448,7 @@
                         x:Name="ProxyGroupProxyImportText"
                         MaxHeight="250"
                         Width="400"
-                        PlaceholderText="Enter proxy sharing URIs, one per line.&#x0d;&#x0a;Supported formats: ss:// trojan:// socks5:// http://&#x0d;&#x0a;vmess:// (v2rayN flavor)"
+                        PlaceholderText="Enter proxy sharing URIs, one per line.&#x0d;&#x0a;Supported formats: anytls:// ss:// trojan:// socks5:// http://&#x0d;&#x0a;vmess:// (v2rayN flavor)"
                         InputScope="Url"
                         IsSpellCheckEnabled="False"
                         AcceptsReturn="True"
@@ -505,6 +505,7 @@
                         <x:String>SOCKS5</x:String>
                         <x:String>HTTP</x:String>
                         <x:String>Shadowsocks</x:String>
+                        <x:String>AnyTLS</x:String>
                         <x:String>Trojan-GFW</x:String>
                         <x:String>Trojan-Go</x:String>
                         <x:String>VMess + WebSocket + TLS</x:String>

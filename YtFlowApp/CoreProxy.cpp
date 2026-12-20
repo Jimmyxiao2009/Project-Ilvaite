@@ -31,6 +31,10 @@ namespace winrt::YtFlowApp::implementation
         {
             r.protocol = protocolIt.value().get<FfiProxyProtocolShadowsocks>();
         }
+        else if (protocolIt.key() == "AnyTls")
+        {
+            r.protocol = protocolIt.value().get<FfiProxyProtocolAnyTls>();
+        }
         else if (protocolIt.key() == "Trojan")
         {
             r.protocol = protocolIt.value().get<FfiProxyProtocolTrojan>();
@@ -81,6 +85,9 @@ namespace winrt::YtFlowApp::implementation
         json["protocol"] = std::visit(overloaded{
                                           [](FfiProxyProtocolShadowsocks const &v) {
                                               return nlohmann::json({{"Shadowsocks", v}});
+                                          },
+                                          [](FfiProxyProtocolAnyTls const &v) {
+                                              return nlohmann::json({{"AnyTls", v}});
                                           },
                                           [](FfiProxyProtocolTrojan const &v) {
                                               return nlohmann::json({{"Trojan", v}});

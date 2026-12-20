@@ -250,7 +250,7 @@
                         outbound
                     </Run>
                     <Run>
-                        section while YtFlow VPN is connected.
+                        section while Ilvaite VPN is connected.
                     </Run>
                 </TextBlock>
                 <TextBlock x:Name="DynOutboundDisabledText" Margin="0, 4, 0, 8" Visibility="Collapsed" TextWrapping="Wrap" Foreground="{ThemeResource SystemControlPageTextBaseMediumBrush}">

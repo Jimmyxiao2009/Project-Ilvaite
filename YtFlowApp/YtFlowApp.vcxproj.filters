@@ -471,6 +471,6 @@
     <None Include="Package.StoreAssociation.xml" />
     <None Include="Directory.Build.props" />
     <None Include="Directory.Build.targets" />
-    <None Include="YtFlowApp_TemporaryKey.pfx" />
+    <None Include="Ilvaite_Development.pfx" />
   </ItemGroup>
 </Project>

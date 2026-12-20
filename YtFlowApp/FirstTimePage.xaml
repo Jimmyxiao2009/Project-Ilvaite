@@ -80,12 +80,12 @@
                         <TextBlock Style="{ThemeResource SubtitleTextBlockStyle}" Margin="{ThemeResource ContentDialogTitleMargin}" FontWeight="SemiLight">Add VPN Connection</TextBlock>
                         <TextBlock Style="{StaticResource FakeSettingItemLabel}">VPN provider</TextBlock>
                         <ComboBox SelectedIndex="0" Style="{StaticResource FakeSettingItemInput}">
-                            <ComboBoxItem>YtFlow</ComboBoxItem>
+                            <ComboBoxItem>Ilvaite</ComboBoxItem>
                         </ComboBox>
                         <TextBlock Style="{StaticResource FakeSettingItemLabel}">Connection name</TextBlock>
-                        <TextBox Style="{StaticResource FakeSettingItemInput}" Text="YtFlow Auto" IsReadOnly="True" />
+                        <TextBox Style="{StaticResource FakeSettingItemInput}" Text="Ilvaite Auto" IsReadOnly="True" />
                         <TextBlock Style="{StaticResource FakeSettingItemLabel}">Server name or address</TextBlock>
-                        <TextBox Style="{StaticResource FakeSettingItemInput}" Text="https://github.com/YtFlow" IsReadOnly="True" />
+                        <TextBox Style="{StaticResource FakeSettingItemInput}" Text="https://github.com/Jimmyxiao2009/Project-Ilvaite" IsReadOnly="True" />
                         <TextBlock
                             x:Name="FakeOtherOptions"
                             Style="{StaticResource FakeSettingItemLabel}"

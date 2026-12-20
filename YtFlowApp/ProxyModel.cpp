@@ -76,6 +76,7 @@ namespace winrt::YtFlowApp::implementation
             ret = std::move(ret) +
                   std::visit(overloaded{
                                  [](FfiProxyProtocolShadowsocks const &) { return L"Shadowsocks("; },
+                                 [](FfiProxyProtocolAnyTls const &) { return L"AnyTLS("; },
                                  [](FfiProxyProtocolTrojan const &) { return L"Trojan("; },
                                  [](FfiProxyProtocolSocks5 const &) { return L"SOCKS5("; },
                                  [](FfiProxyProtocolHttp const &) { return L"HTTP("; },

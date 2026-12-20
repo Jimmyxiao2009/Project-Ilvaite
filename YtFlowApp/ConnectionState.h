@@ -16,7 +16,7 @@ namespace winrt::YtFlowApp::implementation
         Disconnecting,
     };
     // Use small cases for easier comparisons.
-    constexpr std::wstring_view PROFILE_NAME = L"ytflow auto";
+    constexpr std::wstring_view PROFILE_NAME = L"ilvaite auto";
     struct ConnectionState
     {
         ConnectionState(VpnPlugInProfile profile);

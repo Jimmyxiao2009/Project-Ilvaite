@@ -1,5 +1,6 @@
 ﻿#include "pch.h"
 #include "HomePage.h"
+#include "LiveTile.h"
 
 #include "ConnectionState.h"
 #include "CoreFfi.h"
@@ -73,6 +74,7 @@ namespace winrt::YtFlowApp::implementation
                                     NotifyUser(hstring{std::format(L"YtFlow Core failed to start. {}", *coreError)},
                                                L"Core Error");
                                 }
+                                IlvaiteTile::State(state);
                                 switch (state)
                                 {
                                 case VpnManagementConnectionStatus::Disconnected:

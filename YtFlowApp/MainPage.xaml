@@ -77,7 +77,7 @@
                             <TextBlock x:Name="AppTitle"
                                 VerticalAlignment="Center"
                                 Margin="8,0,0,0"
-                                Text="YtFlow"
+                                Text="Ilvaite"
                                 Style="{StaticResource CaptionTextBlockStyle}"
                             />
                             <ContentControl 

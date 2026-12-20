@@ -31,7 +31,7 @@ namespace winrt::YtFlowApp::implementation
     }
     Visibility EditProxyPage::IsTrojan(hstring const &protocolType) noexcept
     {
-        return protocolType == L"Trojan" ? Visibility::Visible : Visibility::Collapsed;
+        return (protocolType == L"Trojan" || protocolType == L"AnyTLS") ? Visibility::Visible : Visibility::Collapsed;
     }
     Visibility EditProxyPage::IsHttp(hstring const &protocolType) noexcept
     {

@@ -68,7 +68,7 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
 
-                    <TextBlock Grid.Row="0" Grid.Column="0" Text="YtFlow Connected" FontWeight="SemiBold" FontSize="16" />
+                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Ilvaite Connected" FontWeight="SemiBold" FontSize="16" />
                     <TextBlock Grid.Row="1" Grid.Column="0" Foreground="{ThemeResource SystemControlForegroundAccentBrush}">
                         <Run>Running Profile: </Run>
                         <Run x:Name="CurrentProfileNameRun"></Run>

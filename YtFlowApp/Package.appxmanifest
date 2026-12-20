@@ -6,17 +6,17 @@
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
   IgnorableNamespaces="uap mp rescap">
   <Identity
-    Name="56263bdbai.YtFlow"
-    Publisher="CN=bdbai"
-    Version="1.7.4.0" />
-  <mp:PhoneIdentity PhoneProductId="285da7b3-dece-431d-8d7d-c6b16d5bfb7b" PhonePublisherId="00000000-0000-0000-0000-000000000000"/>
+    Name="MobileCore.Ilvaite"
+    Publisher="CN=Ilvaite Development"
+    Version="1.0.0.1" />
+  <mp:PhoneIdentity PhoneProductId="56af954f-d761-435c-8897-592c7d5e8968" PhonePublisherId="00000000-0000-0000-0000-000000000000"/>
   <Properties>
-    <DisplayName>YtFlow</DisplayName>
-    <PublisherDisplayName>bdbai</PublisherDisplayName>
+    <DisplayName>Ilvaite</DisplayName>
+    <PublisherDisplayName>MobileCore</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
   </Properties>
   <Dependencies>
-    <TargetDeviceFamily Name="Windows.Universal" MinVersion="10.0.0.0" MaxVersionTested="10.0.0.0" />
+    <TargetDeviceFamily Name="Windows.Mobile" MinVersion="10.0.15063.0" MaxVersionTested="10.0.15254.0" />
   </Dependencies>
   <Resources>
     <Resource Language="x-generate" />
@@ -24,16 +24,16 @@
   <Applications>
     <Application Id="App" Executable="$targetnametoken$.exe" EntryPoint="YtFlowApp.App">
       <uap:VisualElements
-        DisplayName="YtFlow"
-        Description="A network tunnel"
+        DisplayName="Ilvaite"
+        Description="Ilvaite VPN for Windows 10 Mobile"
         Square150x150Logo="Assets\Square150x150Logo.png"
         Square44x44Logo="Assets\Square44x44Logo.png"
-        BackgroundColor="#007FD7"
+        BackgroundColor="transparent"
       >
         <uap:DefaultTile
           Wide310x150Logo="Assets\Wide310x150Logo.png"
           Square310x310Logo="Assets\LargeTile.png"
-          ShortName="YtFlow"
+          ShortName="Ilvaite"
           Square71x71Logo="Assets\SmallTile.png"
         >
           <uap:ShowNameOnTiles>
