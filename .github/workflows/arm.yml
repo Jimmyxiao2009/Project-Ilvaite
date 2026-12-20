@@ -82,6 +82,18 @@ jobs:
         with:
           path: vcpkg/installed
           key: vcpkg-arm32-release-321
+      - name: Export exact ARM OpenSSL runtime and notices
+        if: ${{ !inputs.baseline }}
+        run: |
+          $base = 'vcpkg/installed/arm-uwp'
+          New-Item -ItemType Directory runtime
+          Copy-Item "$base/bin/libcrypto-3-arm.dll","$base/bin/libssl-3-arm.dll","$base/share/openssl/copyright" runtime
+      - uses: actions/upload-artifact@v4
+        if: ${{ !inputs.baseline }}
+        with:
+          name: OpenSSL-ARM
+          path: runtime/*
+          if-no-files-found: error
       - name: Build native core
         run: |
           $env:THUMBV7A_UWP_WINDOWS_MSVC_OPENSSL_DIR = "$pwd\vcpkg\installed\arm-uwp"
@@ -90,6 +102,15 @@ jobs:
       - name: Build application
         run: |
           msbuild YtFlowApp.sln /m /p:Configuration=Release /p:Platform=ARM /p:VcpkgEnableManifest=false /p:VcpkgEnabled=true /p:VcpkgTriplet=arm-uwp /p:PlatformToolset=v143 /p:PreferredToolArchitecture=x64 /p:AppxBundle=Never /p:AppxPackageSigningEnabled=false /p:UapAppxPackageBuildMode=SideloadOnly "/p:AppxPackageDir=$pwd\packages-out\"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Verify native runtime is in the phone package
+        if: ${{ !inputs.baseline }}
+        run: |
+          $main = Get-ChildItem packages-out -Recurse -Filter *ARM.appx | Where-Object Name -like 'YtFlowApp*' | Select-Object -First 1
+          $files = tar -tf $main.FullName
+          foreach ($dll in 'libcrypto-3-arm.dll','libssl-3-arm.dll') {
+            if ($files -notcontains $dll) { throw "Missing runtime $dll" }
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ inputs.baseline && 'upstream-ARM32' || 'ARM32' }}
