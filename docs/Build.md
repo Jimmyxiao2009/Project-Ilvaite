@@ -1,0 +1,43 @@
+# ARM32 构建和本地签名
+
+从干净目录获取项目并保留两个外部子模块的锁定版本。应用与内核一起提交。
+
+```powershell
+git clone --recurse-submodules https://github.com/Jimmyxiao2009/Project-Ilvaite.git
+Set-Location Project-Ilvaite
+git submodule status
+gh workflow run arm.yml -f baseline=true
+gh workflow run arm.yml -f baseline=false
+```
+
+首次运行构建未修改的 v1.7.4 应用和当时的内核。第二次运行构建 Ilvaite。需要对应仓库的工作流权限。自行构建可在自己的仓库运行相同的工作流。只有第二次的 ARM32 构件用于本地签名。不要混用基线文件。
+
+[工作流](../.github/workflows/arm.yml) 是逐步构建脚本。环境为 Windows Server 2022、VS 2022 v143 C++ UWP ARM、SDK 22621、NuGet、CMake 3.29.6、Rust nightly-2024-02-10 和 rust-src。依赖由 Cargo.lock、packages.config、vcpkg 8d3649ba 及 RxCpp 761b932a 固定。脚本在临时托管机补齐 SDK 26100 缺失的 ARM 库目录映射。实体开发机应直接选择 22621。MSYS2 的 pkgconf 是构建工具。托管镜像和宿主工具更新可能改变二进制，未验证逐字节复现。
+
+```powershell
+gh run download <Ilvaite运行编号> -n ARM32 -D staging
+$main = Get-ChildItem staging -Recurse -Filter *.appx | Where-Object { $_.FullName -notmatch 'Dependencies' }
+if (@($main).Count -ne 1) { throw 'Check main APPX' }
+./scripts/Sign-Phone.ps1 -KeyDirectory "$pwd/../private" -OutputDirectory "$pwd/../release" -Appx $main.FullName
+Copy-Item -Recurse (Join-Path $main.DirectoryName Dependencies) "$pwd/../release/"
+python scripts/audit_appx.py ../release
+```
+
+签名脚本使用 Windows PowerShell 7 和 Windows SDK SignTool。开发证书仅用于本机侧载测试，私钥使用当前 Windows 用户的 DPAPI 保护。更新时必须保留同一密钥目录和 Windows 用户，不上传密钥目录。脚本不安装证书或修改信任。Store 上架需使用正式发布身份和平台批准的 VPN 能力。
+
+## 复测
+
+在应用根目录以外的空目录运行独立测试，避免应用的 build-std 配置影响测试。使用 Windows x64 Rust 1.78 nightly 和 Python 3.10 以上。将 $repo 设为源码绝对路径。
+
+```powershell
+gh release download v0.0.13 -R anytls/anytls-go -p '*windows_amd64.zip'
+$zip = 'anytls_0.0.13_windows_amd64.zip'
+if ((Get-FileHash $zip).Hash -ne 'D64996E745AC00F4BBA0058163777E5DC70BC38224D836AE445CA493A2FB6C77') { throw 'Reference checksum' }
+Expand-Archive $zip -DestinationPath ref
+$env:CARGO_TARGET_DIR = "$pwd/target"
+cargo +nightly-2024-02-10 test --locked --manifest-path "$repo/tests/anytls/Cargo.toml"
+cargo +nightly-2024-02-10 build --locked --manifest-path "$repo/tests/anytls/Cargo.toml"
+python "$repo/tests/anytls/interop.py" ./ref/anytls-server.exe ./target/debug/ilvaite-interop.exe
+```
+
+脚本只在本机回环地址开端口。错误密码场景预期 Rust 子进程返回 1，上层脚本会检查其退出状态。内核和配置单测见 [Core tests](../.github/workflows/tests.yml)。
