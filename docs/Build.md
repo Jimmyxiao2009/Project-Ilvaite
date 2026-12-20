@@ -41,3 +41,26 @@ python "$repo/tests/anytls/interop.py" ./ref/anytls-server.exe ./target/debug/il
 ```
 
 脚本只在本机回环地址开端口。错误密码场景预期 Rust 子进程返回 1，上层脚本会检查其退出状态。内核和配置单测见 [Core tests](../.github/workflows/tests.yml)。
+
+
+## r1-anytls.1 的打包记录
+
+预发布包使用 890130d 的 ARM32 构建产物，另从运行 50654616403 的 OpenSSL-ARM 构件获取同一缓存的两份 DLL 和 copyright。该运行导出依赖后主动取消。后续提交 aa47d70 已将两个 DLL 列入项目内容。若要从原始构件复现本次组包，在干净的独立目录中使用以下步骤。GitHub 构件有保留期限，到期后需重新运行工作流。签名私钥不公开，换用自己的开发身份重新签名会改变文件摘要。
+
+~~~powershell
+gh run download 50652979499 -n ARM32 -D staging
+gh run download 50654616403 -n OpenSSL-ARM -D runtime
+$original = Get-ChildItem staging/*/*.appx
+New-Item -Type Directory layout
+tar -xf $original.FullName -C layout
+Remove-Item -LiteralPath 'layout/AppxBlockMap.xml','layout/[Content_Types].xml'
+Copy-Item runtime/*.dll layout
+Copy-Item runtime/copyright layout/OpenSSL-LICENSE.txt
+Copy-Item LICENSE.txt layout/GPL-3.0.txt
+Copy-Item Core/LICENSE layout/Apache-2.0.txt
+MakeAppx.exe pack /d layout /p Ilvaite.appx
+./scripts/Sign-Phone.ps1 -KeyDirectory "$pwd/../private" -OutputDirectory "$pwd/../release" -Appx "$pwd/Ilvaite.appx"
+New-Item -Type Directory ../release/Dependencies -Force
+Copy-Item staging/*/Dependencies/ARM/*.appx ../release/Dependencies/
+python scripts/audit_appx.py ../release
+~~~
