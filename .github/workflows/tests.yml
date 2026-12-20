@@ -15,7 +15,8 @@ jobs:
       - name: Run core and proxy tests
         working-directory: Core
         run: |
-          cargo test --locked -p ytflow -p ytflow-app-util --features ytflow/plugins --lib
+          cargo test --locked --target x86_64-unknown-linux-gnu -p ytflow -p ytflow-app-util --features ytflow/plugins --lib
       - name: Test wire format
         working-directory: tests/anytls
-        run: cargo test --locked
+        run: cargo test --locked --target x86_64-unknown-linux-gnu
+
