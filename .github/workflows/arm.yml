@@ -3,6 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [ilvaite-r1]
+    paths-ignore: ['tests/**', '**.md', '.github/workflows/tests.yml', 'docs/**']
 permissions:
   contents: read
 jobs:
@@ -45,8 +46,23 @@ jobs:
           $vc = Get-ChildItem "$vs\VC\Tools\MSVC" -Directory | Sort-Object Name -Descending | Where-Object { Test-Path "$_\lib\arm\store" } | Select-Object -First 1
           Get-ChildItem "$vs\VC\Tools\MSVC\*\lib\arm" -Directory
           "ARM_LIB=$sdk\um\arm;$sdk\ucrt\arm;$vc\lib\arm\store;$vc\lib\arm" >> $env:GITHUB_ENV
+      - uses: actions/cache/restore@v4
+        id: native-cache
+        with:
+          path: vcpkg/installed
+          key: vcpkg-arm32-release-321
+      - uses: msys2/setup-msys2@v2
+        id: msys
+        with:
+          msystem: MINGW64
+          install: mingw-w64-x86_64-pkgconf
+          path-type: inherit
       - name: Restore dependencies
         run: |
+          $pkg = "${{ steps.msys.outputs.msys2-location }}/mingw64/bin/pkg-config.exe".Replace('\','/')
+          if (!(Test-Path $pkg)) { throw "pkg-config unavailable at $pkg" }
+          Add-Content vcpkg/triplets/community/arm-uwp.cmake ('set(PKGCONFIG "' + $pkg + '")')
+          Add-Content vcpkg/triplets/community/arm-uwp.cmake 'set(VCPKG_BUILD_TYPE release)'
           nuget restore YtFlowApp.sln -NonInteractive
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           ./vcpkg/bootstrap-vcpkg.bat -disableMetrics
@@ -55,6 +71,11 @@ jobs:
             Get-Content vcpkg/buildtrees/detect_compiler/*out.log -Tail 40
             exit 1
           }
+      - uses: actions/cache/save@v4
+        if: steps.native-cache.outputs.cache-hit != 'true'
+        with:
+          path: vcpkg/installed
+          key: vcpkg-arm32-release-321
       - name: Build native core
         run: |
           $env:THUMBV7A_UWP_WINDOWS_MSVC_OPENSSL_DIR = "$pwd\vcpkg\installed\arm-uwp"
@@ -62,7 +83,7 @@ jobs:
           cargo build --locked --config .cargo/publish.config.toml --target thumbv7a-uwp-windows-msvc --release
       - name: Build application
         run: |
-          msbuild YtFlowApp.sln /m /p:Configuration=Release /p:Platform=ARM /p:PlatformToolset=v143 /p:PreferredToolArchitecture=x64 /p:AppxBundle=Never /p:AppxPackageSigningEnabled=false /p:UapAppxPackageBuildMode=SideloadOnly "/p:AppxPackageDir=$pwd\packages-out\"
+          msbuild YtFlowApp.sln /m /p:Configuration=Release /p:Platform=ARM /p:VcpkgEnableManifest=false /p:VcpkgEnabled=true /p:VcpkgTriplet=arm-uwp /p:PlatformToolset=v143 /p:PreferredToolArchitecture=x64 /p:AppxBundle=Never /p:AppxPackageSigningEnabled=false /p:UapAppxPackageBuildMode=SideloadOnly "/p:AppxPackageDir=$pwd\packages-out\"
       - uses: actions/upload-artifact@v4
         with:
           name: ARM32
@@ -70,5 +91,6 @@ jobs:
             packages-out/**/*.appx
             packages-out/**/*.cer
           if-no-files-found: error
+
 
 
