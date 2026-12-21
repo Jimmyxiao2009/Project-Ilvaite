@@ -37,7 +37,7 @@ pub(super) fn local_leaf(key: &str) -> Result<Option<Vec<u8>>, ()> {
         .map_err(|_| ())?
         .map(|v| {
             base64::engine::general_purpose::STANDARD
-                .decode(v.to_string_lossy())
+                .decode(String::from_utf16_lossy(v.as_wide()))
                 .map_err(|_| ())
         })
         .transpose()
@@ -222,7 +222,7 @@ impl super::DynOutbound {
         {
             return Err(SelectError::BadPluginName);
         }
-        let leaf_key = leaf_key(group.0, &plugins);
+        let leaf_key = leaf_key(group, &plugins);
         let leaf = leaf_key
             .as_deref()
             .map(self.read_leaf)
