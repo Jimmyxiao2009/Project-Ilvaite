@@ -120,7 +120,7 @@ impl<'f, I1: IntoIterator<Item = &'f str> + 'f, I2: IntoIterator<Item = &'f str>
         self,
         rt_handle: &tokio::runtime::Handle,
         db: Option<&crate::data::Database>,
-        leaf: Option<openssl::x509::X509>,
+        leaf: Option<crate::plugin::tls::NodeLeaf>,
     ) -> ProxyLoadResult<'f> {
         use std::mem::ManuallyDrop;
 

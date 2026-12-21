@@ -4,3 +4,4 @@ mod load_certs_windows;
 mod stream;
 
 pub use stream::SslStreamFactory;
+pub(crate) use stream::{NodeLeaf, ObservedLeaf};

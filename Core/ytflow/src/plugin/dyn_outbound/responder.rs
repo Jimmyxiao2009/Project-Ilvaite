@@ -69,6 +69,18 @@ impl PluginResponder for Responder {
 
     fn on_request(&self, func: &str, params: &[u8]) -> PluginRequestResult<Vec<u8>> {
         Ok(match func {
+            "observed_leaf" => {
+                let key: String = from_slice(params)?;
+                let current = self.dyn_outbound.current.load_full();
+                let result = current
+                    .as_ref()
+                    .as_ref()
+                    .filter(|s| s.leaf_key.as_deref() == Some(key.as_str()))
+                    .and_then(|s| s.observed.as_ref())
+                    .map(|o| o.snapshot())
+                    .unwrap_or_else(|| ("unavailable", String::new()));
+                to_vec(vec![], &result).unwrap()
+            }
             "reload_leaf" => {
                 let key: String = from_slice(params)?;
                 let mut monitor = self.monitor.lock().unwrap();

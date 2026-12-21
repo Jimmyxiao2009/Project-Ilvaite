@@ -36,10 +36,12 @@
             <Button x:Name="LeafButton" MinHeight="44" HorizontalAlignment="Stretch" Content="节点证书"
                 Click="Leaf_Click" />
             <StackPanel x:Name="LeafTools" Visibility="Collapsed" Margin="0,6,0,0">
-                <TextBlock Text="仅用于 AnyTLS 自签名证书。请从服务商可信渠道取得服务器公钥证书，并独立核对 SHA-256。不要使用安装证书、根证书或私钥。"
+                <TextBlock Text="遇到自签名错误 [18] 时，关闭自动切换和测速，用当前节点打开网页，再查看收到的证书。请独立核对 SHA-256，勿使用安装证书或私钥。"
                     TextWrapping="Wrap" FontSize="14"/>
                 <TextBlock Text="同组相同地址、端口和 TLS 配置共用绑定。更改后请断开重连以结束旧连接。"
                     TextWrapping="Wrap" FontSize="13" Margin="0,4,0,0"/>
+                <Button x:Name="ReviewLeafButton" MinHeight="44" HorizontalAlignment="Stretch" Margin="0,8,0,0"
+                    Content="查看收到的证书" Click="ReviewLeaf_Click"/>
                 <Grid Margin="0,8,0,0">
                     <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
                     <Button MinHeight="44" Margin="0,0,4,0" HorizontalAlignment="Stretch"

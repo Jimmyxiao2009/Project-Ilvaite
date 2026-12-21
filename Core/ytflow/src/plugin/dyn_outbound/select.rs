@@ -20,6 +20,7 @@ fn identity(group: u32, version: u16, config: &[u8]) -> [u8; 32] {
 use crate::config::PluginSet;
 use crate::flow::{DatagramSessionFactory, StreamOutboundFactory};
 use crate::plugin::null::Null;
+use crate::plugin::tls::{NodeLeaf, ObservedLeaf};
 
 #[cfg(windows)]
 pub(super) fn local_leaf(key: &str) -> Result<Option<Vec<u8>>, ()> {
@@ -71,6 +72,7 @@ fn leaf_key(group: u32, plugins: &[v1::Plugin]) -> Option<String> {
 pub(super) struct Selection {
     pub(super) leaf_key: Option<String>,
     pub(super) pinned: bool,
+    pub(super) observed: Option<ObservedLeaf>,
     pub(super) idx: usize,
     identity: Option<[u8; 32]>,
     pub(super) name: String,
@@ -194,6 +196,7 @@ impl super::DynOutbound {
             identity: None,
             leaf_key: None,
             pinned: false,
+            observed: None,
             name: outbound.name.to_owned(),
             tcp,
             udp,
@@ -239,6 +242,10 @@ impl super::DynOutbound {
             })
             .transpose()?;
         let pinned = leaf.is_some();
+        let observed = (leaf_key.is_some() && !pinned).then(ObservedLeaf::default);
+        let leaf = leaf
+            .map(NodeLeaf::Trusted)
+            .or_else(|| observed.clone().map(NodeLeaf::Observe));
         let plugins = plugins.into_iter().map(|p| p.into()).collect_vec();
 
         let mut preset_stream_outbounds = BTreeMap::new();
@@ -294,6 +301,7 @@ impl super::DynOutbound {
             udp,
             identity: Some(identity(group, version, &proxy)),
             leaf_key,
+            observed,
             pinned,
             _plugin_set: Some(load_res.plugin_set),
         })

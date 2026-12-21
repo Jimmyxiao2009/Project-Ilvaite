@@ -3,8 +3,10 @@ use base64::Engine;
 use std::{env, future::poll_fn, sync::Arc, time::Duration};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use ytflow::{
+    control::PluginResponder,
     data::*,
     flow::*,
+    plugin::dyn_outbound::Responder,
     plugin::{diagnostics, dyn_outbound::DynOutbound, null::Null, socket::SocketOutboundFactory},
     tokio,
 };
@@ -80,6 +82,34 @@ async fn run() {
                         .any(|line| line.contains("自签名证书不受信任") && line.ends_with("[18]")),
                     "{rejected}"
                 );
+                let shared = Arc::new(outbound);
+                let rpc = Responder::new(shared.clone());
+                let info = rpc.collect_info(&mut 0).unwrap();
+                let info: serde_json::Value = cbor4ii::serde::from_slice(&info).unwrap();
+                let key = info["leaf_key"].as_str().unwrap();
+                let read = |key: &str| -> (String, String) {
+                    let params = cbor4ii::serde::to_vec(vec![], &key).unwrap();
+                    let reply = rpc.on_request("observed_leaf", &params).unwrap();
+                    cbor4ii::serde::from_slice(&reply).unwrap()
+                };
+                assert_eq!(read("different").0, "unavailable");
+                let (state, encoded) = read(key);
+                assert_eq!(state, "ready");
+                assert!(!rejected.contains(&encoded));
+                let observed = base64::engine::general_purpose::STANDARD
+                    .decode(encoded)
+                    .unwrap();
+                let fixture = env::var("LEAF").unwrap();
+                assert_eq!(observed, std::fs::read(&fixture).unwrap());
+                // Persist the actual RPC output as the local trust fixture.
+                std::fs::write(format!("{fixture}.reviewed"), observed).unwrap();
+                shared.manual_select(1).unwrap();
+                assert_eq!(read(key).0, "unavailable");
+                shared.manual_select(0).unwrap();
+                assert_eq!(read(key).0, "empty");
+                drop(rpc);
+                outbound = Arc::try_unwrap(shared).ok().unwrap();
+                println!("PASS rejected certificate review RPC, selection isolation and capture");
                 outbound = outbound.with_leaf_reader(|_| Ok(Some(vec![0; 8])));
                 assert!(outbound.manual_select(0).is_err());
                 outbound = outbound.with_leaf_reader(|_| {
@@ -91,7 +121,9 @@ async fn run() {
                 assert!(!diagnostics::snapshot().contains("认证数据已发出"));
                 outbound = outbound.with_leaf_reader(|key| {
                     assert_eq!(key.len(), 64);
-                    Ok(Some(std::fs::read(env::var("LEAF").unwrap()).unwrap()))
+                    Ok(Some(
+                        std::fs::read(format!("{}.reviewed", env::var("LEAF").unwrap())).unwrap(),
+                    ))
                 });
                 println!("PASS AnyTLS error 18, malformed and wrong local certificates fail before authentication");
             }

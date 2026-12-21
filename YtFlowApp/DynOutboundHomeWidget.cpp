@@ -68,6 +68,7 @@ namespace winrt::YtFlowApp::implementation
             if (!leafKey.empty() && m_leafPinned != pinned)
             {
                 m_leafPinned = pinned;
+                ReviewLeafButton().Visibility(pinned ? Visibility::Collapsed : Visibility::Visible);
                 LeafButton().Content(box_value(pinned ? hstring{L"节点证书 · 已绑定"} : hstring{L"节点证书"}));
             }
             auto const &probe = doc.at("probe");
@@ -129,6 +130,16 @@ namespace winrt::YtFlowApp::implementation
         LeafTools().Visibility(LeafTools().Visibility() == Visibility::Visible ? Visibility::Collapsed : Visibility::Visible);
     }
 
+    void DynOutboundHomeWidget::ReviewLeaf_Click(IInspectable const &, RoutedEventArgs const &)
+    {
+        ChangeLeaf(false, true);
+    }
+
+    concurrency::task<std::vector<uint8_t>> DynOutboundHomeWidget::ReadCandidate(hstring const &key)
+    {
+        return m_sendRequest("observed_leaf", nlohmann::json::to_cbor(to_string(key)));
+    }
+
     void DynOutboundHomeWidget::ImportLeaf_Click(IInspectable const &, RoutedEventArgs const &)
     {
         ChangeLeaf(false);
@@ -139,7 +150,7 @@ namespace winrt::YtFlowApp::implementation
         ChangeLeaf(true);
     }
 
-    fire_and_forget DynOutboundHomeWidget::ChangeLeaf(bool remove)
+    fire_and_forget DynOutboundHomeWidget::ChangeLeaf(bool remove, bool review)
     {
         using namespace Windows::Security::Cryptography;
         using namespace Windows::Storage;
@@ -159,35 +170,58 @@ namespace winrt::YtFlowApp::implementation
         try
         {
             hstring encoded;
+            std::vector<uint8_t> candidate;
             hstring details = L"移除该节点的绑定，恢复系统证书校验？";
             bool ready = remove;
             if (!remove)
             {
-                Pickers::FileOpenPicker picker;
-                picker.SuggestedStartLocation(Pickers::PickerLocationId::Downloads);
-                for (auto suffix : {L".cer", L".der", L".crt", L".pem"})
-                    picker.FileTypeFilter().Append(suffix);
-                auto file = co_await picker.PickSingleFileAsync();
-                if (file)
+                Windows::Storage::Streams::IBuffer der{nullptr};
+                if (review)
                 {
-                    auto properties = co_await file.GetBasicPropertiesAsync();
-                    if (!properties.Size() || properties.Size() > 8192) throw hresult_invalid_argument();
-                    auto der = co_await FileIO::ReadBufferAsync(file);
-                    if (!der.Length() || der.Length() > 8192) throw hresult_invalid_argument();
-                    if (der.data()[0] != 0x30)
+                    candidate = co_await lifetime->ReadCandidate(key);
+                    auto const doc = nlohmann::json::from_cbor(candidate);
+                    auto const state = doc.at(0).get<std::string>();
+                    if (state == "ready")
                     {
-                        auto pem = to_string(CryptographicBuffer::ConvertBinaryToString(BinaryStringEncoding::Utf8, der));
-                        constexpr std::string_view begin = "-----BEGIN CERTIFICATE-----";
-                        constexpr std::string_view end = "-----END CERTIFICATE-----";
-                        auto const a = pem.find(begin);
-                        auto const b = pem.find(end);
-                        if (a == std::string::npos || b == std::string::npos || b <= a + begin.size() ||
-                            pem.find("-----BEGIN ", a + 1) != std::string::npos || pem.find("PRIVATE KEY") != std::string::npos)
-                            throw hresult_invalid_argument();
-                        auto body = pem.substr(a + begin.size(), b - a - begin.size());
-                        std::erase_if(body, [](char c) { return c == '\n' || c == '\r' || c == ' ' || c == '\t'; });
-                        der = CryptographicBuffer::DecodeFromBase64String(to_hstring(body));
+                        der = CryptographicBuffer::DecodeFromBase64String(to_hstring(doc.at(1).get<std::string>()));
                     }
+                    else if (state == "conflict") message = L"此节点返回了不同证书，已停止绑定，请联系服务商。";
+                    else if (state == "large") message = L"证书超过 3000 字节，无法在本机绑定。";
+                    else if (state == "empty") message = L"尚未收到自签名证书。请用当前节点访问网页，日志出现代理连接错误 [18] 后再试。全部测速不计入。";
+                    else message = L"请重新选择未绑定的单跳 AnyTLS 节点。";
+                    co_await resume_foreground(lifetime->Dispatcher());
+                }
+                else
+                {
+                    Pickers::FileOpenPicker picker;
+                    picker.SuggestedStartLocation(Pickers::PickerLocationId::Downloads);
+                    for (auto suffix : {L".cer", L".der", L".crt", L".pem"})
+                        picker.FileTypeFilter().Append(suffix);
+                    auto file = co_await picker.PickSingleFileAsync();
+                    if (file)
+                    {
+                        auto properties = co_await file.GetBasicPropertiesAsync();
+                        if (!properties.Size() || properties.Size() > 8192) throw hresult_invalid_argument();
+                        der = co_await FileIO::ReadBufferAsync(file);
+                        if (!der.Length() || der.Length() > 8192) throw hresult_invalid_argument();
+                        if (der.data()[0] != 0x30)
+                        {
+                            auto pem = to_string(CryptographicBuffer::ConvertBinaryToString(BinaryStringEncoding::Utf8, der));
+                            constexpr std::string_view begin = "-----BEGIN CERTIFICATE-----";
+                            constexpr std::string_view end = "-----END CERTIFICATE-----";
+                            auto const a = pem.find(begin);
+                            auto const b = pem.find(end);
+                            if (a == std::string::npos || b == std::string::npos || b <= a + begin.size() ||
+                                pem.find("-----BEGIN ", a + 1) != std::string::npos || pem.find("PRIVATE KEY") != std::string::npos)
+                                throw hresult_invalid_argument();
+                            auto body = pem.substr(a + begin.size(), b - a - begin.size());
+                            std::erase_if(body, [](char c) { return c == '\n' || c == '\r' || c == ' ' || c == '\t'; });
+                            der = CryptographicBuffer::DecodeFromBase64String(to_hstring(body));
+                        }
+                    }
+                }
+                if (der)
+                {
                     if (!der.Length() || der.Length() > 3000) throw hresult_invalid_argument();
                     Certificates::Certificate cert{der};
                     if (!CryptographicBuffer::Compare(der, cert.GetCertificateBlob())) throw hresult_invalid_argument();
@@ -200,7 +234,10 @@ namespace winrt::YtFlowApp::implementation
                         if (i) digest += L" ";
                         digest.append(hex.c_str() + i, 8);
                     }
-                    details = hstring{L"请向服务商独立核对服务器证书 SHA-256。若不一致请取消。\n\n"} + hstring{digest};
+                    auto const prompt = review
+                        ? L"这张证书来自未通过验证的连接。首次绑定可能信任冒充者，导致凭据或流量泄露。请独立核对 SHA-256，无法确认请取消。\n\n"
+                        : L"请向服务商独立核对服务器证书 SHA-256。若不一致请取消。\n\n";
+                    details = hstring{prompt} + hstring{digest};
                     encoded = CryptographicBuffer::EncodeToBase64String(der);
                     ready = true;
                 }
@@ -211,14 +248,24 @@ namespace winrt::YtFlowApp::implementation
                 Controls::TextBlock body;
                 body.TextWrapping(Windows::UI::Xaml::TextWrapping::Wrap);
                 body.Text(name + L"\n\n" + details);
+                Controls::ScrollViewer scroll;
+                scroll.MaxHeight(260);
+                scroll.Content(body);
                 dialog.Title(box_value(L"AnyTLS 节点证书"));
-                dialog.Content(body);
+                dialog.Content(scroll);
                 dialog.PrimaryButtonText(remove ? L"移除" : L"核对后绑定");
                 dialog.SecondaryButtonText(L"取消");
                 if (co_await dialog.ShowAsync() == Controls::ContentDialogResult::Primary)
                 {
+                    if (review)
+                    {
+                        auto latest = co_await lifetime->ReadCandidate(key);
+                        co_await resume_foreground(lifetime->Dispatcher());
+                        if (latest != candidate || m_leafPinned) throw hresult_invalid_argument();
+                    }
                     if (key != m_leafKey || m_running || AutoSwitch().IsOn()) throw hresult_invalid_argument();
                     auto values = ApplicationData::Current().LocalSettings().Values();
+                    if (review && values.HasKey(setting)) throw hresult_invalid_argument();
                     if (remove)
                     {
                         if (values.HasKey(setting)) values.Remove(setting);
@@ -233,7 +280,9 @@ namespace winrt::YtFlowApp::implementation
         }
         catch (...)
         {
-            message = saved ? L"已保存，请断开并重新连接。" : L"未更改。请确认节点未切换，文件为单张公钥证书（DER 最多 3000 字节）。";
+            if (saved) message = L"已保存，请断开并重新连接。";
+            else if (review) message = L"未绑定。节点或证书发生变化，或系统无法读取该证书。请重新检查。";
+            else message = L"未更改。请确认节点未切换，文件为单张公钥证书（DER 最多 3000 字节）。";
         }
         co_await resume_foreground(lifetime->Dispatcher());
         m_changingLeaf = false;

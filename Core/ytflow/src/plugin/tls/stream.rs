@@ -14,6 +14,68 @@ use super::initial_data_extract_stream::InitialDataExtractStream;
 use crate::flow::*;
 use crate::plugin::diagnostics as log;
 
+// Untrusted, scoped to one selection. Never substitute a second candidate.
+#[derive(Default, Clone)]
+pub(crate) struct ObservedLeaf(Arc<Mutex<Observation>>);
+
+#[derive(Default)]
+enum Observation {
+    #[default]
+    Empty,
+    Single(Vec<u8>),
+    Conflict,
+    TooLarge,
+}
+
+impl ObservedLeaf {
+    fn record(&self, der: Vec<u8>) {
+        let Ok(mut state) = self.0.lock() else { return };
+        match &*state {
+            Observation::Empty if der.len() > 3000 => *state = Observation::TooLarge,
+            Observation::Empty => *state = Observation::Single(der),
+            Observation::Single(previous) if previous != &der => *state = Observation::Conflict,
+            _ => (),
+        }
+    }
+
+    pub(crate) fn snapshot(&self) -> (&'static str, String) {
+        use base64::Engine;
+        let Ok(state) = self.0.lock() else {
+            return ("unavailable", String::new());
+        };
+        match &*state {
+            Observation::Single(der) => (
+                "ready",
+                base64::engine::general_purpose::STANDARD.encode(der),
+            ),
+            Observation::Conflict => ("conflict", String::new()),
+            Observation::TooLarge => ("large", String::new()),
+            Observation::Empty => ("empty", String::new()),
+        }
+    }
+}
+
+#[derive(Clone)]
+pub(crate) enum NodeLeaf {
+    Trusted(X509),
+    Observe(ObservedLeaf),
+}
+
+#[test]
+fn observed_certificate_cannot_be_silently_replaced() {
+    let a = ObservedLeaf::default();
+    assert_eq!(a.snapshot().0, "empty");
+    a.record(vec![1]);
+    a.record(vec![1]);
+    assert_eq!(a.snapshot(), ("ready", "AQ==".to_string()));
+    a.record(vec![2]);
+    a.record(vec![1]);
+    assert_eq!(a.snapshot(), ("conflict", String::new()));
+    let b = ObservedLeaf::default();
+    b.record(vec![0; 3001]);
+    assert_eq!(b.snapshot(), ("large", String::new()));
+}
+
 pub struct SslStreamFactory {
     ctx: ssl::SslConnector,
     leaf: Option<X509>,
@@ -48,9 +110,14 @@ impl SslStreamFactory {
         alpn: Vec<&str>,
         skip_cert_check: bool,
         sni: Option<String>,
-        leaf: Option<X509>,
+        node: Option<NodeLeaf>,
     ) -> Self {
-        let skip_cert_check = skip_cert_check && leaf.is_none();
+        let skip_cert_check = skip_cert_check && node.is_none();
+        let (leaf, observation) = match node {
+            Some(NodeLeaf::Trusted(cert)) => (Some(cert), None),
+            Some(NodeLeaf::Observe(candidate)) => (None, Some(candidate)),
+            None => (None, None),
+        };
         let alpn = encode_alpn(&alpn);
         let mut alpn_set = false;
         let mut builder = ssl::SslConnector::builder(ssl::SslMethod::tls())
@@ -73,6 +140,17 @@ impl SslStreamFactory {
         } else if !skip_cert_check {
             #[cfg(windows)]
             super::load_certs_windows::load(&mut builder);
+            if let Some(candidate) = observation {
+                // Preserve OpenSSL's verdict. Never send credentials on a rejected handshake.
+                builder.set_verify_callback(ssl::SslVerifyMode::PEER, move |ok, ctx| {
+                    if !ok && ctx.error_depth() == 0 && ctx.error().as_raw() == 18 {
+                        if let Some(der) = ctx.current_cert().and_then(|cert| cert.to_der().ok()) {
+                            candidate.record(der);
+                        }
+                    }
+                    ok
+                });
+            }
         }
         Self {
             leaf,
