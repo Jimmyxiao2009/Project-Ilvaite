@@ -12,6 +12,8 @@
         <TextBlock Text="当前节点" Foreground="{ThemeResource SystemControlForegroundAccentBrush}" />
         <TextBlock x:Name="ProxyNameText" Text="尚未选择" FontSize="22" FontWeight="SemiLight"
             TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" Margin="0,3,0,12" />
+        <TextBlock x:Name="NodeStatus" Margin="0,0,0,8" FontSize="14" TextWrapping="Wrap"
+            Foreground="{ThemeResource SystemControlPageTextBaseMediumBrush}" />
         <Grid>
             <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
             <Button x:Name="SelectProxyButton" HorizontalAlignment="Stretch" Margin="0,0,4,0"
@@ -30,6 +32,21 @@
         </Grid>
         <TextBlock Text="通过各节点访问 Google 204，测量 HTTPS 延迟。自动模式每两分钟检查当前节点，连续失败时重新择优。"
             Foreground="{ThemeResource SystemControlPageTextBaseMediumBrush}" TextWrapping="Wrap" FontSize="13" />
+        <Button x:Name="LogButton" Click="Log_Click" Margin="0,12,0,0" MinHeight="44" HorizontalAlignment="Stretch"
+            Content="连接日志" />
+        <StackPanel x:Name="LogPanel" Visibility="Collapsed" Margin="0,8,0,0">
+            <TextBlock Text="仅保留最近 96 条，按连接编号查看。清空后打开网页，再回来点刷新。" TextWrapping="Wrap" FontSize="13"/>
+            <TextBox x:Name="LogText" IsReadOnly="True" IsSpellCheckEnabled="False" AcceptsReturn="True" TextWrapping="Wrap"
+                ScrollViewer.VerticalScrollBarVisibility="Auto" MinHeight="132" MaxHeight="260" Margin="0,8,0,8"
+                FontSize="13" PlaceholderText="还没有记录" />
+            <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+                <Button MinHeight="44" HorizontalAlignment="Stretch" Margin="0,0,4,0" Content="刷新" Click="RefreshLog_Click"/>
+                <Button MinHeight="44" HorizontalAlignment="Stretch" Grid.Column="1" Margin="4,0" Content="复制" Click="CopyLog_Click"/>
+                <Button MinHeight="44" HorizontalAlignment="Stretch" Grid.Column="2" Margin="4,0,0,0" Content="清空" Click="ClearLog_Click"/>
+            </Grid>
+            <TextBlock x:Name="LogHint" FontSize="13" TextWrapping="Wrap" Margin="0,4,0,0" />
+        </StackPanel>
         <StackPanel x:Name="ProxySelectionView" Visibility="Collapsed" Margin="0,12,0,0">
             <Grid>
                 <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>

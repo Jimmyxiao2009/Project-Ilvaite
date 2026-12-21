@@ -46,3 +46,7 @@ assert any(n.get("Tag") == "ilvaite-geoip" for n in pages["NewProfilePage"].iter
 for width in (320, 360, 384, 414):
     assert (width - 2 * 16 - 8) / 2 >= 136
 print("PASS: offline mode, node check controls and phone layout constraints")
+
+assert control("DynOutboundHomeWidget", "LogButton").get("Click") == "Log_Click"
+assert control("DynOutboundHomeWidget", "LogText").get("IsReadOnly") == "True"
+control("DynOutboundHomeWidget", "NodeStatus")

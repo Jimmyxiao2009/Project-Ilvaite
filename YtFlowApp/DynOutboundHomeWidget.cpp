@@ -7,6 +7,7 @@
 #include "DynOutboundProxyModel.h"
 #include "UI.h"
 #include "PhoneUi.h"
+#include <winrt/Windows.ApplicationModel.DataTransfer.h>
 
 using namespace winrt;
 using namespace Windows::UI::Xaml;
@@ -45,6 +46,10 @@ namespace winrt::YtFlowApp::implementation
             auto const &name = doc.at("current_proxy_name");
             auto const label = name.is_string() ? to_hstring(name.get<std::string>()) : hstring{L"尚未选择"};
             if (ProxyNameText().Text() != label) ProxyNameText().Text(label);
+            auto const &idx = doc.at("current_proxy_idx");
+            hstring state = L"未加载节点，点“选择节点”后再试";
+            if (idx.is_number()) state = hstring{L"已加载节点 #"} + to_hstring(idx.get<uint32_t>() + 1) + L" · 连接结果请查看日志";
+            if (NodeStatus().Text() != state) NodeStatus().Text(state);
             auto const &probe = doc.at("probe");
             auto const running = probe.at("running").get<bool>();
             auto const automatic = probe.at("automatic").get<bool>();
@@ -96,6 +101,69 @@ namespace winrt::YtFlowApp::implementation
         catch (...)
         {
             ProbeStatus().Text(L"暂时无法读取测速状态");
+        }
+    }
+
+    void DynOutboundHomeWidget::Log_Click(IInspectable const &, RoutedEventArgs const &)
+    {
+        bool const open = LogPanel().Visibility() != Visibility::Visible;
+        LogPanel().Visibility(open ? Visibility::Visible : Visibility::Collapsed);
+        LogButton().Content(box_value(open ? hstring{L"收起日志"} : hstring{L"连接日志"}));
+        if (open) ReadLog(false);
+    }
+
+    void DynOutboundHomeWidget::RefreshLog_Click(IInspectable const &, RoutedEventArgs const &)
+    {
+        ReadLog(false);
+    }
+
+    void DynOutboundHomeWidget::ClearLog_Click(IInspectable const &, RoutedEventArgs const &)
+    {
+        ReadLog(true);
+    }
+
+    fire_and_forget DynOutboundHomeWidget::ReadLog(bool clear)
+    {
+        if (m_reading) co_return;
+        auto const lifetime = get_strong();
+        m_reading = true;
+        LogHint().Text(L"正在读取…");
+        bool ok = false;
+        hstring text;
+        try
+        {
+            auto bytes = co_await lifetime->m_sendRequest(clear ? "clear_diagnostics" : "diagnostics",
+                                                          nlohmann::json::to_cbor(nullptr));
+            if (!clear) text = to_hstring(nlohmann::json::from_cbor(bytes).get<std::string>());
+            ok = true;
+        }
+        catch (...) {}
+        co_await resume_foreground(lifetime->Dispatcher());
+        m_reading = false;
+        if (ok)
+        {
+            LogText().Text(text);
+            LogText().Select(static_cast<int32_t>(text.size()), 0);
+            LogHint().Text(clear ? L"日志已清空" : L"最新记录在底部，时间为相对毫秒");
+        }
+        else LogHint().Text(L"无法读取内核日志，请检查 VPN 连接");
+    }
+
+    void DynOutboundHomeWidget::CopyLog_Click(IInspectable const &, RoutedEventArgs const &)
+    {
+        try
+        {
+            using namespace Windows::ApplicationModel::DataTransfer;
+            auto const text = LogText().Text();
+            if (text.empty()) return;
+            DataPackage package;
+            package.SetText(text);
+            Clipboard::SetContent(package);
+            LogHint().Text(L"已复制当前日志");
+        }
+        catch (...)
+        {
+            LogHint().Text(L"复制失败，请选中日志文字手动复制");
         }
     }
 
