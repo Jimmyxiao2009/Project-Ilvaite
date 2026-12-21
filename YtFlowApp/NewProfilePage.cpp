@@ -181,7 +181,7 @@ namespace winrt::YtFlowApp::implementation
             co_return;
         }
         auto const selectedMode = selected.Tag().as<hstring>();
-        static int32_t lastSelectedIndex = 0; // Workaround for e.RemovedItems().First() -> nullptr
+        auto &lastSelectedIndex = m_lastRoutingIndex;
         auto const idx = SplitRoutingModeButtons().SelectedIndex();
         if (lastSelectedIndex == idx)
         {
@@ -189,6 +189,13 @@ namespace winrt::YtFlowApp::implementation
         }
 
         bool const splitRoutingEnabled = selectedMode != L"all";
+        if (selectedMode == L"ilvaite-geoip")
+        {
+            RulesetListView().Items().Clear();
+            AddRuleRuleset(selectedMode, L"cn", SplitRoutingRuleDecision::Direct);
+            lastSelectedIndex = idx;
+            co_return;
+        }
         if (splitRoutingEnabled)
         {
             if (co_await DownloadRulesetConsentDialog().ShowAsync() != ContentDialogResult::Primary)

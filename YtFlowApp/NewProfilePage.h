@@ -35,6 +35,7 @@ namespace winrt::YtFlowApp::implementation
 
         event_token m_dynOutboundCheckedToken, m_ssCheckedToken, m_trojanCheckedToken, m_vmessWsTlsCheckedToken,
             m_httpCheckedToken;
+        int32_t m_lastRoutingIndex{};
         hstring m_selectedOutboundType{L"dyn"};
     };
 }

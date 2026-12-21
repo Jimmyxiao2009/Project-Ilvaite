@@ -62,6 +62,9 @@
                 />
             </StackPanel>
             <StackPanel x:Name="MainPanel" Grid.Row="1">
+                <TextBlock TextWrapping="Wrap" Margin="0,0,0,4">离线 GeoIP · IP to Country Lite 2026-12（原始数据）</TextBlock>
+                <HyperlinkButton Content="IP Geolocation by DB-IP.com" NavigateUri="https://db-ip.com/" />
+                <HyperlinkButton Margin="0,0,0,12" Content="CC BY 4.0" NavigateUri="https://creativecommons.org/licenses/by/4.0/" />
                 <Grid Style="{StaticResource AboutItemContainerStyle}">
                     <Grid.RowDefinitions>
                         <RowDefinition />

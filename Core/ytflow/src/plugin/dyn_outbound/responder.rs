@@ -1,4 +1,5 @@
-use std::sync::Arc;
+use super::probe::{Monitor, Report};
+use std::sync::{Arc, Mutex};
 
 use cbor4ii::serde::{from_slice, to_vec};
 use serde::Serialize;
@@ -7,16 +8,21 @@ use crate::control::{PluginRequestError, PluginRequestResult, PluginResponder};
 
 pub struct Responder {
     dyn_outbound: Arc<super::DynOutbound>,
+    monitor: Mutex<Monitor>,
 }
 
 impl Responder {
     pub fn new(dyn_outbound: Arc<super::DynOutbound>) -> Self {
-        Self { dyn_outbound }
+        Self {
+            dyn_outbound,
+            monitor: Mutex::default(),
+        }
     }
 }
 
 #[derive(Serialize)]
-struct Info {
+struct Info<'a> {
+    probe: &'a Report,
     current_proxy_idx: Option<u32>,
     current_proxy_name: Option<String>,
 }
@@ -45,7 +51,10 @@ impl PluginResponder for Responder {
             .as_ref()
             .map(|c| (c.idx as u32, c.name.clone()))
             .unzip();
+        let monitor = self.monitor.lock().unwrap();
+        let report = monitor.report.lock().unwrap();
         let info = Info {
+            probe: &report,
             current_proxy_idx,
             current_proxy_name,
         };
@@ -54,8 +63,22 @@ impl PluginResponder for Responder {
 
     fn on_request(&self, func: &str, params: &[u8]) -> PluginRequestResult<Vec<u8>> {
         Ok(match func {
+            "probe" => {
+                let automatic: bool = from_slice(params)?;
+                self.monitor
+                    .lock()
+                    .unwrap()
+                    .start(self.dyn_outbound.clone(), automatic);
+                to_vec(vec![], &()).unwrap()
+            }
+            "stop_probe" => {
+                self.monitor.lock().unwrap().stop();
+                to_vec(vec![], &()).unwrap()
+            }
             "select" => {
                 let idx: u32 = from_slice(params)?;
+                let mut monitor = self.monitor.lock().unwrap();
+                monitor.stop();
                 let err = self
                     .dyn_outbound
                     .manual_select(idx as usize)
@@ -64,8 +87,7 @@ impl PluginResponder for Responder {
                 to_vec(vec![], &err).unwrap()
             }
             "list_proxies" => {
-                // TODO: log errors
-                let _ = self.dyn_outbound.load_proxies();
+                self.monitor.lock().unwrap().refresh(&self.dyn_outbound);
                 let fixed_outbounds = self
                     .dyn_outbound
                     .fixed_outbounds

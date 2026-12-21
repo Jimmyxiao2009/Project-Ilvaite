@@ -135,7 +135,8 @@
                         </ControlTemplate>
                     </muxc:RadioButtons.Template>
                     <RadioButton Tag="all" IsChecked="True">全局代理</RadioButton>
-                    <RadioButton Tag="whitelist">中国大陆直连，其余代理</RadioButton>
+                    <RadioButton Tag="ilvaite-geoip">离线 GeoIP · 大陆直连</RadioButton>
+                    <RadioButton Tag="whitelist">在线规则 · 大陆直连</RadioButton>
                     <RadioButton Tag="blacklist">仅代理非中国大陆流量</RadioButton>
                     <RadioButton Tag="overseas">仅代理中国大陆流量</RadioButton>
                 </muxc:RadioButtons>

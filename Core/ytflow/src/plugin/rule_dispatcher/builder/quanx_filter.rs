@@ -200,7 +200,7 @@ impl RuleSet {
         let geoip_rules = match geoip_db {
             Some(geoip_db) => Some(GeoIpSet {
                 iso_code_rule: geoip_rule_it.collect(),
-                geoip_reader: maxminddb::Reader::from_source(geoip_db).ok()?,
+                geoip_reader: maxminddb::Reader::from_source(super::super::rules::geoip::CountryData::Shared(geoip_db)).ok()?,
             }),
             None => {
                 // Make sure side-effects (e.g. updating first_resolving_rule_id) are applied

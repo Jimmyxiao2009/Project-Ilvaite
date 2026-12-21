@@ -8,8 +8,23 @@ use crate::plugin::rule_dispatcher::RuleHandle;
 
 pub(crate) type GeoIpRuleMap = SmallVec<[(String, RuleHandle); 2]>;
 
+pub(crate) enum CountryData {
+    Shared(Arc<[u8]>),
+    Embedded,
+}
+
+impl AsRef<[u8]> for CountryData {
+    fn as_ref(&self) -> &[u8] {
+        match self {
+            Self::Shared(bytes) => bytes,
+            // DB-IP.com IP to Country Lite, CC BY 4.0. See assets/country.md.
+            Self::Embedded => include_bytes!("../../../../assets/country.mmdb"),
+        }
+    }
+}
+
 pub struct GeoIpSet {
-    pub(crate) geoip_reader: maxminddb::Reader<Arc<[u8]>>,
+    pub(crate) geoip_reader: maxminddb::Reader<CountryData>,
     pub(crate) iso_code_rule: GeoIpRuleMap,
 }
 

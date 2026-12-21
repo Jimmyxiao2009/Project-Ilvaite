@@ -2,6 +2,8 @@ pub mod config;
 #[cfg(feature = "plugins")]
 mod dyn_outbound;
 #[cfg(feature = "plugins")]
+mod probe;
+#[cfg(feature = "plugins")]
 mod responder;
 #[cfg(feature = "plugins")]
 mod select;

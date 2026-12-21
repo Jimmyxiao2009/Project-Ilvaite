@@ -14,6 +14,7 @@ use crate::plugin::rule_dispatcher as rd;
 use crate::resource::ResourceError;
 use crate::resource::{RESOURCE_TYPE_GEOIP_COUNTRY, RESOURCE_TYPE_QUANX_FILTER};
 
+const EMBEDDED_COUNTRY: &str = "ilvaite-geoip";
 static RULE_DISPATCHER_ALLOWED_RESOURCE_TYPES: [&str; 2] =
     [RESOURCE_TYPE_GEOIP_COUNTRY, RESOURCE_TYPE_QUANX_FILTER];
 static RULE_DISPATCHER_ALLOWED_LITERAL_RESOURCE_TYPES: [&str; 1] = [RESOURCE_TYPE_QUANX_FILTER];
@@ -125,6 +126,7 @@ impl<'de> RuleDispatcherFactory<'de> {
             .collect();
         Ok(ParsedPlugin {
             resources: match config.source {
+                ResourceSource::Key(EMBEDDED_COUNTRY) => None,
                 ResourceSource::Key(key) => Some(RequiredResource {
                     key,
                     allowed_types: &RULE_DISPATCHER_ALLOWED_RESOURCE_TYPES,
@@ -296,6 +298,17 @@ fn load_rule_set(
     let resource_key;
     let resource_type;
     match source {
+        ResourceSource::Key(EMBEDDED_COUNTRY) => {
+            return rd::RuleSet::embedded_country(
+                rules.iter().map(|(rule, action)| (rule.to_string(), action_map[action])),
+            ).unwrap_or_else(|| {
+                set.errors.push(LoadError::Resource {
+                    plugin: plugin_name.into(),
+                    error: ResourceError::InvalidData,
+                });
+                Default::default()
+            });
+        }
         // TODO: more resource types
         ResourceSource::Key(key) => {
             resource_key = key;
