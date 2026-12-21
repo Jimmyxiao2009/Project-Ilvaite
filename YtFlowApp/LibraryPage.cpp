@@ -275,7 +275,20 @@ namespace winrt::YtFlowApp::implementation
     {
         auto format = formatInput;
 
-        auto const res = (co_await client.GetAsync(uri)).EnsureSuccessStatusCode();
+        using namespace Windows::Web::Http;
+        auto res = co_await client.GetAsync(uri);
+        if (res.StatusCode() == HttpStatusCode::NotAcceptable)
+        {
+            // Some subscription services select Base64 links by User-Agent.
+            // Keep the original request for existing providers, and retry only 406.
+            HttpRequestMessage request{HttpMethod::Get(), uri};
+            request.Headers().UserAgent().ParseAdd(L"Ilvaite/1.0 (v2rayN compatible)");
+            res = co_await client.SendRequestAsync(request);
+        }
+        if (!res.IsSuccessStatusCode())
+        {
+            throw hresult_error(E_FAIL, L"下载订阅失败，HTTP " + to_hstring(static_cast<int32_t>(res.StatusCode())));
+        }
         auto const userinfoHeader = res.Headers().TryLookup(L"subscription-userinfo");
         DecodedSubscriptionUserInfo userinfo{};
         if (userinfoHeader.has_value())
@@ -350,10 +363,11 @@ namespace winrt::YtFlowApp::implementation
                     break;
                 }
             }
+            ProxyGroupAddSubscriptionUrlText().Text(L"");
         }
         catch (...)
         {
-            NotifyException(L"Import Subscription");
+            NotifyException(L"导入订阅");
         }
     }
 
@@ -426,7 +440,7 @@ namespace winrt::YtFlowApp::implementation
         }
         catch (...)
         {
-            NotifyException(L"Updating Subscription");
+            NotifyException(L"更新订阅");
         }
         co_await resume_foreground(lifetime->Dispatcher());
         for (auto &&model : proxyGroups)

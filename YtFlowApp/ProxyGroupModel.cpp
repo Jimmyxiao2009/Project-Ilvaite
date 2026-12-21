@@ -68,11 +68,11 @@ namespace winrt::YtFlowApp::implementation
     {
         if (IsManualGroup())
         {
-            return m_name + L" (Local)";
+            return m_name + L"（本地）";
         }
         else if (IsSubscription())
         {
-            return m_name + L" (Subscription)";
+            return m_name + L"（订阅）";
         }
         return m_name + L" (" + m_type + L")";
     }
@@ -114,7 +114,15 @@ namespace winrt::YtFlowApp::implementation
     }
     void ProxyGroupModel::AttachSubscriptionInfo(FfiProxyGroupSubscription const &subscription)
     {
-        m_subscriptionUrl = to_hstring(subscription.url);
+        // Refresh reads the original URL from the database. Keep tokens out of the view.
+        try
+        {
+            m_subscriptionUrl = Windows::Foundation::Uri{to_hstring(subscription.url)}.Host();
+        }
+        catch (hresult_error const &)
+        {
+            m_subscriptionUrl = L"地址已隐藏";
+        }
         m_subscriptionUploadUsed = m_subscriptionDownloadUsed = m_subscriptionBytesTotal = m_subscriptionRetrievedAt =
             L"";
         if (subscription.upload_bytes_used.has_value())

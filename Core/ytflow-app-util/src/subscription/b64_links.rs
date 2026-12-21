@@ -4,7 +4,7 @@ use base64::engine::general_purpose::STANDARD as base64;
 use base64::prelude::*;
 
 use super::decode::{DecodeError, DecodeResult};
-use crate::share_link::decode_share_link;
+use crate::share_link::decode_subscription_link;
 use crate::subscription::{Subscription, SubscriptionFormat};
 
 impl SubscriptionFormat<'static> {
@@ -15,11 +15,11 @@ pub fn decode_b64_links(data: &[u8]) -> DecodeResult<Subscription> {
     let data = str::from_utf8(data).map_err(|_| DecodeError::InvalidEncoding)?;
     let proxies = data
         .lines()
-        .filter_map(|l| base64.decode(l).ok())
+        .filter_map(|l| base64.decode(l.trim().trim_start_matches('\u{feff}')).ok())
         .map(|l| String::from_utf8(l).unwrap_or_default())
         .flat_map(|l| {
             l.lines()
-                .filter_map(|l| decode_share_link(l).ok())
+                .filter_map(|l| decode_subscription_link(l).ok())
                 .collect::<Vec<_>>()
         })
         .collect();

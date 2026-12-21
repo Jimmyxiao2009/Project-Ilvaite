@@ -100,6 +100,59 @@ mod tests {
         assert_eq!(decode_subscription_with_format(data.as_bytes(), fmt).unwrap(), sub);
     }
 
+    #[test]
+    fn mixed_subscription_import_and_refresh_use_verified_anytls() {
+        use crate::proxy::data::{analyze_data_proxy, compose_data_proxy_v1};
+        use crate::proxy::protocol::ProxyProtocolType;
+        use crate::share_link::encode_share_link;
+        use base64::engine::general_purpose::STANDARD;
+        use base64::Engine;
+
+        let mut links = String::new();
+        for port in 8000..8040 {
+            links.push_str(&format!(
+                "anytls://p%40ss@vpn.example:{port}/?fp=chrome&insecure=1&sni=cdn.example&type=tcp#%E8%8A%82%E7%82%B9{port}\r\n"
+            ));
+        }
+        links.push_str("anytls://p%40ss@vpn.example:8000?sni=cdn.example#alias\n");
+        links.push_str("ss://YWVzLTEyOC1nY206YWJjZA@ss.example:8388#SS");
+        let data = format!("\u{feff}{}  \n", STANDARD.encode(links));
+        let (sub, fmt) = decode_subscription(data.as_bytes()).unwrap();
+        assert_eq!(fmt, SubscriptionFormat::B64_LINKS);
+        assert_eq!(sub.proxies.len(), 41);
+        assert_eq!(sub.proxies[0].name, "节点8000");
+        assert_eq!(decode_subscription_with_format(data.as_bytes(), fmt).unwrap(), sub);
+        for (i, proxy) in sub.proxies.iter().enumerate() {
+            let leg = &proxy.legs[0];
+            assert!(proxy.udp_supported);
+            if i < 40 {
+                assert!(matches!(leg.protocol, ProxyProtocolType::AnyTls(_)));
+                let tls = leg.tls.as_ref().unwrap();
+                assert_eq!(tls.sni.as_deref(), Some("cdn.example"));
+                assert_eq!(tls.skip_cert_check, Some(false));
+                let link = encode_share_link(proxy).unwrap();
+                assert!(!link.contains("insecure") && !link.contains("fp="));
+            } else {
+                assert!(matches!(leg.protocol, ProxyProtocolType::Shadowsocks(_)));
+            }
+            let buf = compose_data_proxy_v1(proxy).unwrap();
+            assert_eq!(&analyze_data_proxy(proxy.name.clone(), &buf, 0).unwrap(), proxy);
+        }
+    }
+
+    #[test]
+    fn anytls_subscription_rejects_ambiguous_or_unsupported_options() {
+        use base64::Engine;
+        for query in [
+            "type=ws", "type=ws&type=tcp", "security=reality", "fp=unknown",
+            "insecure=maybe", "sni=a.example&sni=b.example", "skip-cert-verify=1",
+        ] {
+            let data = base64::engine::general_purpose::STANDARD
+                .encode(format!("anytls://p@vpn.example?{query}"));
+            assert_eq!(decode_subscription(data.as_bytes()), Err(DecodeError::NoProxy));
+        }
+    }
+
     const SUBSCRIPTION_SIP008: &str = r#"{
         "version": 1,
         "servers": [

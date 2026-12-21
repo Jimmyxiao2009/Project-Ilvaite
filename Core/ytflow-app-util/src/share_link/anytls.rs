@@ -13,7 +13,25 @@ use crate::proxy::tls::ProxyTlsLayer;
 use crate::proxy::{Proxy, ProxyLeg};
 
 impl AnyTlsProxy {
-    pub(super) fn decode_share_link(url: &Url, queries: &mut QueryMap) -> DecodeResult<Proxy> {
+    pub(super) fn decode_share_link(
+        url: &Url,
+        queries: &mut QueryMap,
+        subscription: bool,
+    ) -> DecodeResult<Proxy> {
+        if !matches!(queries.remove("type").as_deref(), None | Some("" | "tcp")) {
+            return Err(DecodeError::UnknownValue("type"));
+        }
+        // Some feeds include browser hints and an opt-out of verification.
+        // Accept the metadata only on subscription import. The outbound must
+        // still use verified TLS, even when the feed requests otherwise.
+        if subscription {
+            if queries.get("fp").map(|s| s.as_ref()) == Some("chrome") {
+                queries.remove("fp");
+            }
+            if matches!(queries.get("insecure").map(|s| s.as_ref()), Some("1" | "true")) {
+                queries.remove("insecure");
+            }
+        }
         if !matches!(&*queries.remove("security").unwrap_or_default(), "" | "tls") {
             return Err(DecodeError::UnknownValue("security"));
         }

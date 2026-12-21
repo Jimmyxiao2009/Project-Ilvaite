@@ -189,7 +189,7 @@
                         <TextBlock Style="{ThemeResource BaseTextBlockStyle}" Margin="4, 8, 0, 4">订阅地址</TextBlock>
                         <TextBox x:Name="ProxyGroupAddSubscriptionUrlText" PlaceholderText="https://" MaxWidth="400" InputScope="Url" />
                         <TextBlock Foreground="{ThemeResource SystemControlPageTextBaseMediumBrush}" TextWrapping="Wrap" Margin="4, 0, 0, 0">
-                            支持Base64、SIP008和Surge节点列表
+                            支持 Base64、SIP008 和 Surge。AnyTLS 始终校验证书，不模拟浏览器指纹。
                         </TextBlock>
                         <TextBlock
                             x:Name="ProxyGroupAddSubscriptionError"
@@ -329,8 +329,8 @@
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Row="0" Grid.Column="0" Text="订阅地址" Foreground="{ThemeResource SystemControlPageTextBaseMediumBrush}" />
-                            <TextBlock Grid.Row="0" Grid.Column="1" Text="{x:Bind SubscriptionUrl}" IsTextSelectionEnabled="True" />
+                            <TextBlock Grid.Row="0" Grid.Column="0" Text="订阅主机" Foreground="{ThemeResource SystemControlPageTextBaseMediumBrush}" />
+                            <TextBlock Grid.Row="0" Grid.Column="1" Text="{x:Bind SubscriptionUrl}" TextTrimming="CharacterEllipsis" />
                             <TextBlock
                                 Grid.Row="1"
                                 Grid.Column="0"

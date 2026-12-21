@@ -37,13 +37,26 @@ pub type DecodeResult<T> = Result<T, DecodeError>;
 pub(super) type QueryMap<'a> = BTreeMap<Cow<'a, str>, Cow<'a, str>>;
 
 pub fn decode_share_link(link: &str) -> Result<Proxy, DecodeError> {
+    decode_link(link, false)
+}
+
+pub(crate) fn decode_subscription_link(link: &str) -> DecodeResult<Proxy> {
+    decode_link(link, true)
+}
+
+fn decode_link(link: &str, subscription: bool) -> DecodeResult<Proxy> {
     let url = url::Url::parse(link.trim()).map_err(|_| DecodeError::InvalidUrl)?;
-    let mut queries = url.query_pairs().collect::<QueryMap>();
+    let mut queries = QueryMap::new();
+    for (key, value) in url.query_pairs() {
+        if queries.insert(key, value).is_some() && url.scheme() == "anytls" {
+            return Err(DecodeError::InvalidUrl);
+        }
+    }
 
     let proxy = match url.scheme() {
         "ss" => ShadowsocksProxy::decode_share_link(&url, &mut queries)?,
         "vless" => VlessProxy::decode_share_link(&url, &mut queries)?,
-        "anytls" => AnyTlsProxy::decode_share_link(&url, &mut queries)?,
+        "anytls" => AnyTlsProxy::decode_share_link(&url, &mut queries, subscription)?,
         "trojan" => TrojanProxy::decode_share_link(&url, &mut queries)?,
         "http" | "https"
             if url
