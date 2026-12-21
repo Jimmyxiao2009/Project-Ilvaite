@@ -73,7 +73,13 @@ async fn run() {
                 outbound.manual_select(0).unwrap();
                 let mut dial = FlowContext::new(([127, 0, 0, 1], 0).into(), dest.clone());
                 assert!(outbound.create_outbound(&mut dial, b"").await.is_err());
-                assert!(diagnostics::snapshot().contains("自签名证书不受信任 [18]"));
+                let rejected = diagnostics::snapshot();
+                assert!(
+                    rejected
+                        .lines()
+                        .any(|line| line.contains("自签名证书不受信任") && line.ends_with("[18]")),
+                    "{rejected}"
+                );
                 outbound = outbound.with_leaf_reader(|_| Ok(Some(vec![0; 8])));
                 assert!(outbound.manual_select(0).is_err());
                 outbound = outbound.with_leaf_reader(|_| {

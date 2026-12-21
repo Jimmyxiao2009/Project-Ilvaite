@@ -263,8 +263,12 @@ impl super::DynOutbound {
             return Err(SelectError::ConfigParseError(errs));
         }
 
-        let mut load_res =
-            loader.load_with_leaf(&tokio::runtime::Handle::current(), Some(&self.db), leaf);
+        let handle = tokio::runtime::Handle::current();
+        let mut load_res = if leaf.is_some() {
+            loader.load_with_leaf(&handle, Some(&self.db), leaf)
+        } else {
+            loader.load_all(&handle, Some(&self.db))
+        };
         if !load_res.errors.is_empty() {
             return Err(SelectError::PluginLoadError(load_res.errors));
         }

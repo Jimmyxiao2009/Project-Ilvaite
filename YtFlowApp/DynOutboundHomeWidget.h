@@ -27,6 +27,9 @@ namespace winrt::YtFlowApp::implementation
         void NodeSearch_TextChanged(Windows::Foundation::IInspectable const &,
                                      Windows::UI::Xaml::Controls::TextChangedEventArgs const &);
         void UpdateInfo();
+        void Leaf_Click(Windows::Foundation::IInspectable const &, Windows::UI::Xaml::RoutedEventArgs const &);
+        void ImportLeaf_Click(Windows::Foundation::IInspectable const &, Windows::UI::Xaml::RoutedEventArgs const &);
+        void RemoveLeaf_Click(Windows::Foundation::IInspectable const &, Windows::UI::Xaml::RoutedEventArgs const &);
         void Log_Click(Windows::Foundation::IInspectable const &, Windows::UI::Xaml::RoutedEventArgs const &);
         void RefreshLog_Click(Windows::Foundation::IInspectable const &, Windows::UI::Xaml::RoutedEventArgs const &);
         void ClearLog_Click(Windows::Foundation::IInspectable const &, Windows::UI::Xaml::RoutedEventArgs const &);
@@ -35,6 +38,9 @@ namespace winrt::YtFlowApp::implementation
       private:
         fire_and_forget ReadLog(bool clear);
         bool m_reading{};
+        hstring m_leafKey;
+        bool m_changingLeaf{}, m_leafPinned{};
+        fire_and_forget ChangeLeaf(bool remove);
         void ShowMatches();
         Windows::Foundation::IAsyncAction LoadNodes();
         fire_and_forget RunProbe(bool stop, bool automatic);
