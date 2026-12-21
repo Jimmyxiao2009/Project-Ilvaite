@@ -78,6 +78,7 @@ python scripts/audit_appx.py ../release
 | 1.0.0.4 | 08721da | 50731570840 | 565D68D1F2AD49E26500464FFF7EB02EB2F7E56D5C8C0B1157326EBE6DCB9577 |
 | 1.0.0.5 | d56e98c | 50740231519 | 00112188D61DE6E5A80FF788B81F56041190F343378C677D772407B52DD7E7F1 |
 | 1.0.0.6 | bc4dbad | 50798250668 | D5A39CD66A18C977B52B526375CAA2C3830E59C6E04F7A3E06667C9C5BBB1B56 |
+| 1.0.0.7 | 495cb5f | 50810752831 | EE265B7044C38792DF3BE3C51AC942C06B0E5A6091F1F7CEABE31B683040A33A |
 
 独立的验证工具、完整出站测试和本文档在后续提交中提供，请使用 ilvaite-r1 分支的测试脚本。测试工具不会打入手机包。桌面参考端为 Xray-core 26.11.9。Windows 脚本以 Python 提供 TCP 和 TLS 通道，测试生产代码中的 VLESS 编解码。使用独立虚拟环境，运行时仅对回环地址开放临时端口。固定服务端校验值后再解压执行。
 
@@ -105,6 +106,20 @@ gh workflow run tests.yml -R Jimmyxiao2009/Project-Ilvaite --ref ilvaite-r1
 参照 [tests.yml](../.github/workflows/tests.yml) 的最后两步可在 Linux x64 重现。预先编译两个集成测试，创建 Python 测试环境。参考服务端 anytls-go 固定到 `9666872946857b50a74fdb692896d77b53773cb2`，仅将默认空 SAN 证书的生成替换为加载临时 localhost 证书，未改协议逻辑。Python 只负责测试进程、证书、TCP 回显和 UDP DNS。Rust 测试进程通过 SSL_CERT_FILE 使用临时测试信任，系统信任库保持不变。仅使用回环地址和合成订阅。
 
 构建前可用 `Get-FileHash Core/ytflow/assets/country.mmdb` 核对 [GeoIP 数据摘要](../Core/ytflow/assets/country.md)。手机不需要另外下载国家数据库。
+
+## 1.0.0.7 无文件绑定复测
+
+应用源码提交为 `495cb5f`。解压发行包后，可在包含本节说明的分支上用 Python 3.10 或以上执行以下检查。最后一条脚本读取 PE 导入、延迟导入和导出目录，核对随包 OpenSSL 的符号名称。它不检查系统 API 是否可运行。
+
+~~~powershell
+python scripts/audit_appx.py ../Ilvaite-1.0.0.7
+./scripts/Verify-Phone.ps1 -Folder ../Ilvaite-1.0.0.7
+python tests/phone_openssl.py ../Ilvaite-1.0.0.7/Ilvaite_1.0.0.7_ARM.appx
+~~~
+
+按 tests.yml 执行协议测试。检查第二轮 anytls-go 测试输出是否包含 `PASS rejected certificate review RPC, selection isolation and capture`。客户端从 OpenSSL 拒绝的连接通过 observed_leaf 取出 DER，和参考服务端文件比较后写入临时目录。后续用这份 DER 模拟手机本机设置，验证实际出站。下方桌面测试可单独检查 WinRT API。
+
+手机测试需用可核对指纹的自签名服务端。按 README 操作，分别测试取消、核对绑定、重启后读取和移除。确认未授权时没有 AnyTLS 认证数据发出，确认绑定后服务端换证会被拒绝。未在真机验证。
 
 ## 1.0.0.6 自签名证书复测
 
