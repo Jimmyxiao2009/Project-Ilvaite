@@ -16,8 +16,8 @@ namespace winrt::YtFlowApp::implementation
         }
         DynOutboundHomeWidget(hstring pluginName, std::shared_ptr<std::vector<uint8_t>> sharedInfo,
                               RequestSender sendRequest);
-        void UserControl_Loaded(Windows::Foundation::IInspectable const &sender,
-                                Windows::UI::Xaml::RoutedEventArgs const &e);
+        void Probe_Click(Windows::Foundation::IInspectable const &, Windows::UI::Xaml::RoutedEventArgs const &);
+        void AutoSwitch_Toggled(Windows::Foundation::IInspectable const &, Windows::UI::Xaml::RoutedEventArgs const &);
         fire_and_forget SelectProxyButton_Click(Windows::Foundation::IInspectable const &sender,
                                                 Windows::UI::Xaml::RoutedEventArgs const &e);
         void ProxySelectionBackButton_Click(Windows::Foundation::IInspectable const &sender,
@@ -30,6 +30,9 @@ namespace winrt::YtFlowApp::implementation
 
       private:
         void ShowMatches();
+        Windows::Foundation::IAsyncAction LoadNodes();
+        fire_and_forget RunProbe(bool stop, bool automatic);
+        bool m_busy{}, m_running{}, m_syncing{};
         void ClosePicker();
         std::vector<YtFlowApp::DynOutboundProxyModel> m_nodes;
         std::vector<std::wstring> m_keys;

@@ -10,19 +10,9 @@
     mc:Ignorable="d"
     NavigationCacheMode="Required">
 
-    <ScrollViewer x:Name="MainContainer">
+    <ScrollViewer x:Name="MainContainer" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Orientation="Vertical">
-            <ContentControl
-                x:Name="HeaderControl"
-                Grid.Row="0"
-                Grid.ColumnSpan="2"
-                Margin="16, 0, 0, 0"
-                Height="60"
-                Style="{StaticResource NavigationViewTitleHeaderContentControlTextStyle}"
-            >
-                连接
-            </ContentControl>
-
+            <TextBlock x:Name="HeaderControl" Margin="16,4,16,16" FontSize="30" FontWeight="SemiLight" Text="Ilvaite" />
             <StackPanel
                 x:Name="ConnectingView"
                 Visibility="Collapsed"
@@ -38,69 +28,28 @@
             <Grid
                 x:Name="ConnectedView"
                 Visibility="Collapsed"
-                Margin="12,0,12,20"
+                Margin="16,0,16,24"
             >
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="4*" />
-                    <ColumnDefinition x:Name="ConnectedViewSideCol" Width="0" />
-                </Grid.ColumnDefinitions>
-                <Grid
-                    Grid.Row="0"
-                    Grid.Column="0"
-                    Grid.ColumnSpan="2"
-                    Padding="12"
-                    Background="{ThemeResource LayerFillColorDefaultBrush}"
-                    CornerRadius="{StaticResource AppControlCornerRadius}"
-                    BorderThickness="1"
-                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                >
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="*" />
-                        <RowDefinition Height="*" />
-                    </Grid.RowDefinitions>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-
-                    <TextBlock Grid.Row="0" Grid.Column="0" Text="VPN 已连接" FontWeight="SemiBold" FontSize="16" />
-                    <TextBlock Grid.Row="1" Grid.Column="0" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource SystemControlForegroundAccentBrush}">
-                        <Run>当前配置 </Run>
-                        <Run x:Name="CurrentProfileNameRun"></Run>
-                    </TextBlock>
-
-                    <Button Grid.RowSpan="2" Grid.Column="1" Click="DisconnectButton_Click">
-                        断开
-                    </Button>
+                <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center" Margin="0,0,8,0">
+                        <TextBlock FontSize="20" Text="VPN 已连接" Foreground="{ThemeResource SystemControlForegroundAccentBrush}" TextWrapping="Wrap"/>
+                        <TextBlock TextTrimming="CharacterEllipsis" Margin="0,3,0,0">
+                            <Run x:Name="CurrentProfileNameRun" />
+                        </TextBlock>
+                    </StackPanel>
+                    <Button Grid.Column="1" MinHeight="44" Click="DisconnectButton_Click" Content="断开"/>
                 </Grid>
-
-                <StackPanel
-                    x:Name="PluginWidgetPanel"
-                    Grid.Column="0"
-                    Grid.Row="2"
-                    Margin="0, 20, 0, 0"
-                    Orientation="Vertical"
-                >
-
-                </StackPanel>
-                <StackPanel x:Name="ConnectedViewSidePanel" Grid.Row="1" Grid.Column="0" Margin="0, 20, 0, 0" />
+                <StackPanel x:Name="PluginWidgetPanel" Grid.Row="1" Margin="0,16,0,0" />
+                <StackPanel x:Name="ConnectedViewSidePanel" Grid.Row="2" Margin="0,4,0,0" />
             </Grid>
-
-
             <Grid x:Name="DisconnectedView" Visibility="Collapsed">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition x:Name="SideCol" Width="0" />
-                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                 <ListView
                     x:Name="ProfileListView"
                     Grid.Row="0"
@@ -135,36 +84,16 @@
                     x:Name="SidePanel"
                     Grid.Row="1"
                     Grid.Column="0"
-                    Margin="14, 8, 16, 0"
+                    Margin="16,12,16,0"
                 >
-                    <TextBlock
-                        x:Name="AddProfileLabel"
-                        Style="{ThemeResource SubtitleTextBlockStyle}"
-                        Margin="4, 0, 0, 16"
-                    >
-                        配置管理
-                    </TextBlock>
-                    <Button HorizontalAlignment="Stretch" Click="OpenNodes_Click" Height="48" Margin="0,0,0,10"
-                        Content="节点与订阅" Style="{ThemeResource AccentButtonStyle}" />
-                    <Button HorizontalAlignment="Stretch" Click="CreateProfileButton_Click" Height="48">
-                        <StackPanel Orientation="Horizontal">
-                            <FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE7B8;" />
-                            <TextBlock Margin="8, 0, 0, 0">
-                                新建配置
-                            </TextBlock>
-                        </StackPanel>
-                    </Button>
-                    <Button HorizontalAlignment="Stretch" Height="48" Margin="0, 10, 0, 0" Click="ImportProfileButton_Click">
-                        <StackPanel Orientation="Horizontal">
-                            <FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE7B8;" />
-                            <TextBlock Margin="8, 0, 0, 0">
-                                导入配置
-                            </TextBlock>
-                        </StackPanel>
-                    </Button>
-
-                    <TextBlock TextWrapping="Wrap" Margin="4,16,4,24" Foreground="{ThemeResource SystemControlPageTextBaseMediumBrush}"
-                        Text="首次使用时，请先导入节点。连接后可在首页搜索和切换节点。" />
+                    <Button HorizontalAlignment="Stretch" Click="OpenNodes_Click" MinHeight="48" Content="节点与订阅" />
+                    <Grid Margin="0,8,0,0">
+                        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+                        <Button Margin="0,0,4,0" HorizontalAlignment="Stretch" Click="CreateProfileButton_Click" MinHeight="48" Content="新建配置" />
+                        <Button Margin="4,0,0,0" Grid.Column="1" HorizontalAlignment="Stretch" Click="ImportProfileButton_Click" MinHeight="48" Content="导入配置" />
+                    </Grid>
+                    <TextBlock TextWrapping="Wrap" Margin="0,12,0,24" Foreground="{ThemeResource SystemControlPageTextBaseMediumBrush}"
+                        Text="先导入节点。连接动态配置后，可在首页测速和切换节点。" />
                 </StackPanel>
             </Grid>
 
@@ -218,28 +147,6 @@
         </StackPanel>
 
         <VisualStateManager.VisualStateGroups>
-            <VisualStateGroup>
-                <VisualState>
-                    <VisualState.StateTriggers>
-                        <AdaptiveTrigger MinWindowWidth="{StaticResource MediumAdaptiveWidth}" />
-                    </VisualState.StateTriggers>
-                    <VisualState.Setters>
-                        <Setter Target="HeaderControl.Margin" Value="{ThemeResource NavigationViewHeaderMargin}" />
-                        <Setter Target="HeaderControl.Height" Value="80" />
-                        <Setter Target="SideCol.Width" Value="200" />
-                        <Setter Target="SidePanel.(Grid.Row)" Value="0" />
-                        <Setter Target="SidePanel.(Grid.Column)" Value="1" />
-                        <Setter Target="SidePanel.Margin" Value="0, 0, 16, 0" />
-                        <Setter Target="ProfileListView.Margin" Value="28, 0, 20, 0" />
-                        <Setter Target="ConnectedView.Margin" Value="40, 0, 40, 0" />
-                        <Setter Target="ConnectedViewSideCol.Width" Value="3*" />
-                        <Setter Target="PluginWidgetPanel.(Grid.Row)" Value="1" />
-                        <Setter Target="ConnectedViewSidePanel.(Grid.Row)" Value="1" />
-                        <Setter Target="ConnectedViewSidePanel.(Grid.Column)" Value="1" />
-                        <Setter Target="ConnectedViewSidePanel.Margin" Value="8, 20, 0, 0" />
-                    </VisualState.Setters>
-                </VisualState>
-            </VisualStateGroup>
             <VisualStateGroup>
                 <VisualState x:Name="Disconnected">
                     <VisualState.Setters>

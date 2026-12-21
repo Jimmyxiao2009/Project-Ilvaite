@@ -46,9 +46,8 @@ namespace winrt::YtFlowApp::implementation
     {
         if (Windows::System::Profile::AnalyticsInfo::VersionInfo().DeviceFamily() == L"Windows.Mobile")
         {
-            Thickness margin{};
-            margin.Top = -80;
-            ContentFrame().Margin(margin);
+            ApplicationView::GetForCurrentView().SetDesiredBoundsMode(
+                Windows::UI::ViewManagement::ApplicationViewBoundsMode::UseVisible);
         }
     }
 

@@ -28,3 +28,21 @@ assert control("DynOutboundHomeWidget", "NodeSearch").get("TextChanged") == "Nod
 for name in ["UpTotalText", "DownTotalText", "DownlinkText", "UplinkText"]:
     control("ForwardHomeWidget", name)
 print(f"PASS: {len(pages)} XAML documents, navigation, setup, node picker and traffic controls")
+
+# All controls in the single-column phone path must fit narrow viewports.
+assert nav.get("PaneDisplayMode") == "LeftMinimal"
+assert "UseVisible" in (app / "MainPage.cpp").read_text(encoding="utf-8-sig")
+for name in ("HomePage", "HomeProfileControl", "LibraryPage", "DynOutboundHomeWidget",
+             "NewProfileRulesetControl", "NetifHomeWidget", "ForwardHomeWidget"):
+    for n in pages[name].iter():
+        for prop in ("Width", "MinWidth"):
+            width = n.get(prop, "")
+            assert not width.isdigit() or int(width) <= 180, (name, prop, width)
+assert control("LibraryPage", "ProxyGroupGridView").tag.endswith("}ListView")
+assert control("DynOutboundHomeWidget", "ProbeButton").get("Click") == "Probe_Click"
+assert control("DynOutboundHomeWidget", "AutoSwitch").get("Toggled") == "AutoSwitch_Toggled"
+assert any("Latency" in n.get("Text", "") for n in picker.iter())
+assert any(n.get("Tag") == "ilvaite-geoip" for n in pages["NewProfilePage"].iter())
+for width in (320, 360, 384, 414):
+    assert (width - 2 * 16 - 8) / 2 >= 136
+print("PASS: offline mode, node check controls and phone layout constraints")

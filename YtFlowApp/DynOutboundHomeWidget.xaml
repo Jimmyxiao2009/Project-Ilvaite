@@ -6,126 +6,63 @@
     xmlns:muxc="using:Microsoft.UI.Xaml.Controls"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-    mc:Ignorable="d"
-    Loaded="UserControl_Loaded">
+    mc:Ignorable="d">
 
-    <muxc:Expander
-        x:Name="MainExpander" IsExpanded="True"
-        Margin="{StaticResource PluginWidgetMargin}"
-        HorizontalAlignment="Stretch"
-        HorizontalContentAlignment="Stretch"
-    >
-        <muxc:Expander.Header>
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="*" />
-                    <RowDefinition Height="*" />
-                </Grid.RowDefinitions>
-                <FontIcon
-                    Grid.Column="0"
-                    Grid.Row="0"
-                    Grid.RowSpan="2"
-                    Margin="{StaticResource PluginWidgetIconMargin}"
-                    Glyph="&#xE7F2;"
-                />
-                <TextBlock
-                    x:Name="PluginNameText"
-                    Grid.Column="1"
-                    Grid.Row="0"
-                    Style="{StaticResource PluginWidgetPluginNameStyle}"
-                />
-                <TextBlock
-                    Grid.Column="1"
-                    Grid.Row="1"
-                    Style="{StaticResource PluginWidgetPluginDescStyle}"
-                >
-                    节点切换
-                </TextBlock>
-                <TextBlock
-                    x:Name="PreviewProxyNameText" MaxWidth="96" TextTrimming="CharacterEllipsis"
-                    Grid.Column="2"
-                    Grid.Row="0"
-                    Grid.RowSpan="2"
-                    HorizontalAlignment="Right"
-                    VerticalAlignment="Center"
-                />
-
-            </Grid>
-        </muxc:Expander.Header>
-
+    <StackPanel Margin="0,4,0,16">
+        <TextBlock Text="当前节点" Foreground="{ThemeResource SystemControlForegroundAccentBrush}" />
+        <TextBlock x:Name="ProxyNameText" Text="尚未选择" FontSize="22" FontWeight="SemiLight"
+            TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" Margin="0,3,0,12" />
         <Grid>
-            <Grid x:Name="InfoView" HorizontalAlignment="Stretch">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="1*" />
-                    <ColumnDefinition Width="10" />
-                    <ColumnDefinition Width="2*" />
-                </Grid.ColumnDefinitions>
-                <Grid.RowDefinitions>
-                    <RowDefinition />
-                    <RowDefinition />
-                </Grid.RowDefinitions>
-
-                <TextBlock Grid.Row="0" Grid.Column="0" Style="{StaticResource PluginWidgetInfoColumnName}" Text="当前节点" />
-                <TextBlock
-                    x:Name="ProxyNameText" TextTrimming="CharacterEllipsis"
-                    Grid.Row="0"
-                    Grid.Column="2"
-                    Style="{StaticResource PluginWidgetInfoColumnContent}"
-                />
-                <Button
-                    x:Name="SelectProxyButton"
-                    Grid.Row="1"
-                    Grid.Column="2"
-                    Click="SelectProxyButton_Click"
-                >
-                    选择节点
-                </Button>
-            </Grid>
-
-            <Grid x:Name="ProxySelectionView" Visibility="Collapsed">
-                <Grid.RowDefinitions>
-                    <RowDefinition />
-                    <RowDefinition />
-                </Grid.RowDefinitions>
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <Button Content="返回" Click="ProxySelectionBackButton_Click" />
-                    <TextBox x:Name="NodeSearch" Grid.Column="1" Margin="8,0,0,0" PlaceholderText="搜索节点或分组"
-                        TextChanged="NodeSearch_TextChanged" IsSpellCheckEnabled="False" IsTextPredictionEnabled="False" />
-                </Grid>
-                <TextBlock x:Name="NoNodes" Grid.Row="1" Margin="0,12" TextWrapping="Wrap" Visibility="Collapsed" />
-                <ListView x:Name="ProxyItemGridView" Grid.Row="1" MaxHeight="272" Margin="0,8,0,0"
-                    SelectionMode="None" IsItemClickEnabled="True" ItemClick="ProxyItem_Click">
-                    <ListView.ItemTemplate>
-                        <DataTemplate x:DataType="local:DynOutboundProxyModel">
-                            <StackPanel Margin="0,6">
-                                <TextBlock Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" />
-                                <TextBlock Foreground="{ThemeResource SystemControlPageTextBaseMediumBrush}"
-                                    FontSize="13" Text="{x:Bind GroupName}" TextTrimming="CharacterEllipsis" />
-                            </StackPanel>
-                        </DataTemplate>
-                    </ListView.ItemTemplate>
-                </ListView>
-            </Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+            <Button x:Name="SelectProxyButton" HorizontalAlignment="Stretch" Margin="0,0,4,0"
+                MinHeight="44" Click="SelectProxyButton_Click" Content="选择节点" />
+            <Button x:Name="ProbeButton" Grid.Column="1" HorizontalAlignment="Stretch" Margin="4,0,0,0"
+                MinHeight="44" Click="Probe_Click" Content="全部测速" Style="{ThemeResource AccentButtonStyle}" />
         </Grid>
-        <VisualStateManager.VisualStateGroups>
-            <VisualStateGroup>
-                <VisualState x:Name="DisplayInfoView" />
-                <VisualState x:Name="DisplayProxySelectionView">
-                    <VisualState.Setters>
-                        <Setter Target="InfoView.Visibility" Value="Collapsed" />
-                        <Setter Target="ProxySelectionView.Visibility" Value="Visible" />
-                    </VisualState.Setters>
-                </VisualState>
-            </VisualStateGroup>
-        </VisualStateManager.VisualStateGroups>
-    </muxc:Expander>
+        <ProgressBar x:Name="ProbeProgress" Visibility="Collapsed" Margin="0,10,0,0" />
+        <TextBlock x:Name="ProbeStatus" TextWrapping="Wrap" FontSize="14" Margin="0,8,0,4"
+            Foreground="{ThemeResource SystemControlPageTextBaseMediumBrush}" />
+        <Grid MinHeight="48">
+            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <TextBlock Text="自动切换" VerticalAlignment="Center" TextWrapping="Wrap" />
+            <ToggleSwitch x:Name="AutoSwitch" Grid.Column="1" MinWidth="0" OffContent="" OnContent=""
+                AutomationProperties.Name="自动切换" Toggled="AutoSwitch_Toggled" />
+        </Grid>
+        <TextBlock Text="通过各节点访问 Google 204，测量 HTTPS 延迟。自动模式每两分钟检查当前节点，连续失败时重新择优。"
+            Foreground="{ThemeResource SystemControlPageTextBaseMediumBrush}" TextWrapping="Wrap" FontSize="13" />
+        <StackPanel x:Name="ProxySelectionView" Visibility="Collapsed" Margin="0,12,0,0">
+            <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <TextBox x:Name="NodeSearch" PlaceholderText="搜索节点或分组" MinWidth="0" MinHeight="44"
+                    TextChanged="NodeSearch_TextChanged" IsSpellCheckEnabled="False" IsTextPredictionEnabled="False" />
+                <Button Grid.Column="1" Content="收起" Margin="8,0,0,0" MinHeight="44" Click="ProxySelectionBackButton_Click" />
+            </Grid>
+            <TextBlock x:Name="NoNodes" Margin="0,12" TextWrapping="Wrap" Visibility="Collapsed" />
+            <ListView x:Name="ProxyItemGridView" MaxHeight="280" Margin="0,6,0,0"
+                ScrollViewer.HorizontalScrollMode="Disabled" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                SelectionMode="None" IsItemClickEnabled="True" ItemClick="ProxyItem_Click">
+                <ListView.ItemContainerStyle>
+                    <Style TargetType="ListViewItem">
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                        <Setter Property="Padding" Value="0,6" />
+                    </Style>
+                </ListView.ItemContainerStyle>
+                <ListView.ItemTemplate>
+                    <DataTemplate x:DataType="local:DynOutboundProxyModel">
+                        <Grid MinHeight="48">
+                            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,8,0">
+                                <TextBlock Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock FontSize="13" Text="{x:Bind GroupName}" TextTrimming="CharacterEllipsis"
+                                    Foreground="{ThemeResource SystemControlPageTextBaseMediumBrush}" />
+                            </StackPanel>
+                            <TextBlock Text="{x:Bind Latency, Mode=OneWay}" Grid.Column="1" FontSize="14" MaxWidth="100"
+                                TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                                Foreground="{ThemeResource SystemControlForegroundAccentBrush}" />
+                        </Grid>
+                    </DataTemplate>
+                </ListView.ItemTemplate>
+            </ListView>
+        </StackPanel>
+    </StackPanel>
 </UserControl>

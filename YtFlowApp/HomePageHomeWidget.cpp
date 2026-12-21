@@ -29,7 +29,7 @@ namespace winrt::YtFlowApp::implementation
             auto widget =
                 winrt::make<DynOutboundHomeWidget>(to_hstring(info.name), handle.info, MakeRequestSender(info.id));
             handle.widget = widget;
-            PluginWidgetPanel().Children().Append(std::move(widget));
+            PluginWidgetPanel().Children().InsertAt(0, std::move(widget));
         }
         else if (info.plugin == "forward")
         {

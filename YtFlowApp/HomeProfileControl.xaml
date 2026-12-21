@@ -9,83 +9,22 @@
     mc:Ignorable="d"
     Loaded="UserControl_Loaded">
 
-    <Grid
-        Background="{ThemeResource LayerFillColorDefaultBrush}"
-        CornerRadius="{StaticResource AppControlCornerRadius}"
-        BorderThickness="1"
-        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-    >
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="38" />
-            <ColumnDefinition Width="*" />
-            <ColumnDefinition Width="108" />
-        </Grid.ColumnDefinitions>
-        <Grid.RowDefinitions>
-            <RowDefinition Height="*" />
-            <RowDefinition Height="*" />
-        </Grid.RowDefinitions>
-        <FontIcon Grid.Column="0" Grid.RowSpan="2" FontFamily="Segoe MDL2 Assets" Glyph="&#xE7B8;" />
-        <TextBlock
-            Grid.Column="1"
-            Grid.Row="0"
-            VerticalAlignment="Bottom"
-            FontSize="17" TextTrimming="CharacterEllipsis"
-            Text="{x:Bind Profile.Name}"
-        />
-        <TextBlock
-            Grid.Column="1"
-            Grid.Row="1"
-            VerticalAlignment="Top"
-            Text="本地配置"
-            Foreground="{ThemeResource SystemControlPageTextBaseMediumBrush}"
-        />
-        <Button
-            Grid.Column="2"
-            Grid.Row="0"
-            Margin="4, 8, 4, 2"
-            HorizontalAlignment="Stretch"
-            FontWeight="SemiBold"
-            Click="ConnectButton_Click"
-        >
-            <Button.Resources>
-                <ResourceDictionary>
-                    <ResourceDictionary.ThemeDictionaries>
-                        <ResourceDictionary x:Key="Light">
-                            <SolidColorBrush x:Key="ButtonBackground" Color="{ThemeResource SystemAccentColorLight3}" />
-                            <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="{ThemeResource SystemAccentColorLight2}" />
-                            <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="{ThemeResource SystemAccentColorLight2}" Opacity=".5" />
-                            <SolidColorBrush x:Key="ButtonForeground" Color="Black" Opacity=".7" />
-                            <SolidColorBrush x:Key="ButtonBorderBrush" Color="Transparent" />
-                        </ResourceDictionary>
-                        <ResourceDictionary x:Key="Dark">
-                            <SolidColorBrush x:Key="ButtonBackground" Color="{ThemeResource SystemAccentColorDark2}" />
-                            <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="{ThemeResource SystemAccentColorDark1}" />
-                            <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="{ThemeResource SystemAccentColorDark3}" />
-                        </ResourceDictionary>
-                    </ResourceDictionary.ThemeDictionaries>
-                </ResourceDictionary>
-            </Button.Resources>
-            连接
-        </Button>
-        <muxc:SplitButton
-            Grid.Column="2"
-            Grid.Row="1"
-            Margin="4, 2, 4, 8"
-            HorizontalAlignment="Stretch"
-            Click="EditButton_Click"
-            ContextFlyout="{x:Bind MoreActionsFlyout}"
-        >
-            <StackPanel Orientation="Horizontal">
-                <FontIcon Margin="0, 0, 8, 0" FontFamily="Segoe MDL2 Assets" Glyph="&#xE70F;" FontSize="14" />
-                <TextBlock>编辑</TextBlock>
-            </StackPanel>
-            <muxc:SplitButton.Flyout>
+    <Grid Padding="0,12" BorderThickness="0,0,0,1" BorderBrush="{ThemeResource SystemControlForegroundBaseLowBrush}">
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+        <TextBlock Grid.ColumnSpan="2" FontSize="20" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"
+            Text="{x:Bind Profile.Name}" Margin="0,0,0,10"/>
+        <Button Grid.Row="1" MinHeight="46" HorizontalAlignment="Stretch" Style="{ThemeResource AccentButtonStyle}"
+            Content="连接" Click="ConnectButton_Click"/>
+        <Button Grid.Row="1" Grid.Column="1" Margin="8,0,0,0" MinHeight="46" MinWidth="52" AutomationProperties.Name="配置选项">
+            <Button.Content><SymbolIcon Symbol="More" /></Button.Content>
+            <Button.Flyout>
                 <MenuFlyout x:Name="MoreActionsFlyout" Placement="Bottom">
                     <MenuFlyoutItem Icon="Edit" Text="编辑" Click="EditButton_Click" />
                     <MenuFlyoutItem x:Name="ExportButton" Text="导出" Click="ExportButton_Click" />
                     <MenuFlyoutItem Icon="Delete" Text="删除" Click="DeleteButton_Click" />
                 </MenuFlyout>
-            </muxc:SplitButton.Flyout>
-        </muxc:SplitButton>
+            </Button.Flyout>
+        </Button>
     </Grid>
 </UserControl>

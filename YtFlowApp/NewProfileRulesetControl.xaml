@@ -22,7 +22,7 @@
     </contract7Present:ContentDialog.SecondaryButtonCommand>
 
     <StackPanel>
-        <ComboBox x:Name="SelectionComboBox" SelectedIndex="0" Width="300">
+        <ComboBox x:Name="SelectionComboBox" SelectedIndex="0" HorizontalAlignment="Stretch" MinWidth="0">
             <ComboBoxItem Tag="dreamacro-geoip">GeoIP Country (Dreamacro/maxmind-geoip)</ComboBoxItem>
             <ComboBoxItem Tag="loyalsoldier-country-only-cn-private">Enhanced GeoIP (only CN, private) (Loyalsoldier/geoip)</ComboBoxItem>
             <ComboBoxItem Tag="loyalsoldier-surge-proxy">Surge Domain List - Proxy (Loyalsoldier/surge-rules)</ComboBoxItem>
@@ -43,7 +43,7 @@
         <TextBlock
             x:Name="UpdateErrorText"
             MaxHeight="50"
-            Width="300"
+            HorizontalAlignment="Stretch" MinWidth="0"
             IsTextSelectionEnabled="True"
             Foreground="{ThemeResource SystemControlErrorTextForegroundBrush}"
         />

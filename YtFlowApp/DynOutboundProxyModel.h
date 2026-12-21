@@ -12,6 +12,8 @@ namespace winrt::YtFlowApp::implementation
         }
 
         hstring Name() const;
+        hstring Latency() const { return m_latency; }
+        void SetLatency(int ms, bool running);
         hstring GroupName() const;
         uint32_t Idx() const;
         event_token PropertyChanged(Windows::UI::Xaml::Data::PropertyChangedEventHandler const &handler);
@@ -20,6 +22,9 @@ namespace winrt::YtFlowApp::implementation
       private:
         uint32_t m_idx;
         hstring m_name;
+        hstring m_latency;
+        int m_ms{};
+        bool m_pending{};
         hstring m_groupName;
         event<Windows::UI::Xaml::Data::PropertyChangedEventHandler> m_propertyChanged;
     };

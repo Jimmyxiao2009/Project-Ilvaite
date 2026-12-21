@@ -28,17 +28,12 @@
             Margin="16, 0, 0, 0"
         >
             <StackPanel Margin="0,0,16,16">
-                <ContentControl
-                    x:Name="HeaderControl"
-                    Margin="0,0,0,16"
-                    Style="{ThemeResource NavigationViewTitleHeaderContentControlTextStyle}"
-                >
-                    节点与订阅
-                </ContentControl>
-                <Grid Margin="0, 0, 0, 20">
-                    <TextBlock Style="{ThemeResource SubtitleTextBlockStyle}">节点组</TextBlock>
-                    <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
-                        <Button Margin="0, 0, 8, 0" Click="SyncSubscriptionButton_Click" ToolTipService.ToolTip="更新全部订阅">
+                <TextBlock x:Name="HeaderControl" Text="节点与订阅" Margin="0,4,0,16" FontSize="28" FontWeight="SemiLight" TextWrapping="Wrap" />
+                <Grid Margin="0,0,0,12">
+                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <TextBlock Text="节点组" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    <StackPanel Grid.Column="1" Orientation="Horizontal">
+                        <Button MinHeight="44" MinWidth="44" Margin="0,0,8,0" Click="SyncSubscriptionButton_Click" ToolTipService.ToolTip="更新全部订阅">
                             <Button.Resources>
                                 <Storyboard x:Name="SyncSubscriptionButtonRunStoryboard" RepeatBehavior="Forever">
                                     <DoubleAnimation
@@ -62,30 +57,28 @@
                                 </FontIcon.RenderTransform>
                             </FontIcon>
                         </Button>
-                        <muxc:DropDownButton Style="{ThemeResource AccentButtonStyle}">
+                        <muxc:DropDownButton MinHeight="44" Style="{ThemeResource AccentButtonStyle}">
                             <muxc:DropDownButton.Flyout>
                                 <MenuFlyout>
                                     <MenuFlyoutItem Click="CreateProxyGroupButton_Click">本地分组</MenuFlyoutItem>
                                     <MenuFlyoutItem Click="CreateSubscriptionButton_Click">订阅</MenuFlyoutItem>
                                 </MenuFlyout>
                             </muxc:DropDownButton.Flyout>
-                            <StackPanel Orientation="Horizontal" Margin="8, 0">
-                                <FontIcon
-                                    FontFamily="Segoe MDL2 Assets"
-                                    Glyph="&#xE8F4;"
-                                    Margin="0, 2, 8, 0"
-                                    FontSize="16"
-                                />
-                                <TextBlock FontWeight="SemiBold">新建</TextBlock>
-                            </StackPanel>
+                            <TextBlock>新建</TextBlock>
                         </muxc:DropDownButton>
                     </StackPanel>
                 </Grid>
-                <GridView
-                    x:Name="ProxyGroupGridView"
+                <ListView
+                    x:Name="ProxyGroupGridView" SelectionMode="None" ScrollViewer.VerticalScrollMode="Disabled"
                     ItemsSource="{x:Bind Model.ProxyGroups, Mode=OneWay}"
                 >
-                    <GridView.Resources>
+                    <ListView.ItemContainerStyle>
+                        <Style TargetType="ListViewItem">
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                            <Setter Property="Padding" Value="0"/>
+                        </Style>
+                    </ListView.ItemContainerStyle>
+                    <ListView.Resources>
                         <MenuFlyout x:Name="ManualProxyGroupMenuFlyout" x:Key="ManualProxyGroupMenuFlyout">
                             <MenuFlyoutItem Text="重命名" Click="ProxyGroupItemRename_Click">
                                 <MenuFlyoutItem.Icon>
@@ -105,28 +98,30 @@
                                 </contract7Present:MenuFlyoutItem.Command>
                             </MenuFlyoutItem>
                         </MenuFlyout>
-                    </GridView.Resources>
-                    <GridView.ItemTemplate>
+                    </ListView.Resources>
+                    <ListView.ItemTemplate>
                         <DataTemplate x:DataType="local:ProxyGroupModel">
                             <Button
-                                Width="224"
-                                Height="50"
+                                HorizontalAlignment="Stretch" MinHeight="60" Padding="0,8"
+                                Background="Transparent" BorderThickness="0,0,0,1" BorderBrush="{ThemeResource SystemControlForegroundBaseLowBrush}"
                                 HorizontalContentAlignment="Stretch"
                                 ContextFlyout="{StaticResource ManualProxyGroupMenuFlyout}"
                                 ToolTipService.ToolTip="{x:Bind TooltipText, Mode=OneWay}"
                                 Click="ProxyGroupItem_Click"
                             >
-                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
-                                    <FontIcon FontFamily="Segoe MDL2 Assets" Glyph="{x:Bind DisplayTypeIcon}" Margin="0, 0, 8, 0" />
-                                    <StackPanel>
-                                        <TextBlock Text="{x:Bind Name, Mode=OneWay}" />
-                                        <TextBlock Foreground="{ThemeResource SystemControlPageTextBaseMediumBrush}" Text="{x:Bind DisplayType}" />
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="36"/><ColumnDefinition/><ColumnDefinition Width="24"/></Grid.ColumnDefinitions>
+                                    <FontIcon Glyph="{x:Bind DisplayTypeIcon}" Foreground="{ThemeResource SystemControlForegroundAccentBrush}"/>
+                                    <StackPanel Grid.Column="1" Margin="6,0">
+                                        <TextBlock Text="{x:Bind Name, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock FontSize="13" Foreground="{ThemeResource SystemControlPageTextBaseMediumBrush}" Text="{x:Bind DisplayType}" />
                                     </StackPanel>
-                                </StackPanel>
+                                    <FontIcon Grid.Column="2" Glyph="&#xE76C;" FontSize="13"/>
+                                </Grid>
                             </Button>
                         </DataTemplate>
-                    </GridView.ItemTemplate>
-                </GridView>
+                    </ListView.ItemTemplate>
+                </ListView>
                 <TextBlock
                     Style="{ThemeResource SubtitleTextBlockStyle}"
                     Foreground="{ThemeResource SystemControlPageTextBaseMediumBrush}"
@@ -206,11 +201,8 @@
             </StackPanel>
         </ScrollViewer>
         <Grid
-            x:Name="ProxyGroupView" 
-            Background="{ThemeResource LayerFillColorDefaultBrush}"
-            CornerRadius="8, 0, 0, 0"
-            BorderThickness="1"
-            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+            x:Name="ProxyGroupView"
+            Background="{ThemeResource ApplicationPageBackgroundThemeBrush}"
             Visibility="Collapsed"
         >
             <Grid.RowDefinitions>
@@ -220,7 +212,7 @@
 
             <CommandBar
                 Grid.Row="0"
-                DefaultLabelPosition="Right"
+                DefaultLabelPosition="Bottom"
                 VerticalContentAlignment="Center"
             >
                 <CommandBar.Resources>
@@ -235,14 +227,14 @@
                     <AppBarButton
                         x:Name="ProxyGroupEditProxyButton"
                         Label="编辑"
-                        contract7Present:Icon="Edit"
+                        Icon="Edit"
                         IsEnabled="{x:Bind local:LibraryPage.IsProxyGroupProxyEditEnabled(ProxyGroupProxySelectedCount), Mode=OneWay}"
                         Click="ProxyGroupEditProxyButton_Click"
                     />
                     <AppBarButton
                         x:Name="ProxyGroupDeleteProxyButton"
                         Label="删除"
-                        contract7Present:Icon="Delete"
+                        Icon="Delete"
                         IsEnabled="{x:Bind local:LibraryPage.IsProxyGroupProxyDeleteEnabled(Model.CurrentProxyGroupModel.IsSubscription, IsProxyGroupLocked, ProxyGroupProxySelectedCount), Mode=OneWay, FallbackValue=true}"
                         Click="ProxyGroupDeleteProxyButton_Click"
                     />
@@ -290,11 +282,8 @@
                     </AppBarButton>
                 </CommandBar.SecondaryCommands>
                 <CommandBar.Content>
-                    <TextBlock
-                        Style="{ThemeResource SubtitleTextBlockStyle}"
-                        Text="{x:Bind Model.CurrentProxyGroupModel.TooltipText, Mode=OneWay}"
-                        Margin="20, 0, 0, 0"
-                    />
+                    <TextBlock Text="{x:Bind Model.CurrentProxyGroupModel.Name, Mode=OneWay}" TextTrimming="CharacterEllipsis"
+                        VerticalAlignment="Center" Margin="12,0,4,0" FontSize="16" />
                 </CommandBar.Content>
             </CommandBar>
             <ListView
@@ -320,10 +309,10 @@
                             BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                         >
                             <Grid.RowDefinitions>
-                                <RowDefinition Height="24" />
                                 <RowDefinition Height="Auto" />
-                                <RowDefinition Height="24" />
-                                <RowDefinition Height="24" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
@@ -361,32 +350,20 @@
                                 </StackPanel>
                             </Grid>
                             <TextBlock Grid.Row="2" Grid.Column="0" Text="到期时间" Foreground="{ThemeResource SystemControlPageTextBaseMediumBrush}" Margin="0, 0, 20, 0" />
-                            <TextBlock Grid.Row="2" Grid.Column="1" Text="{x:Bind SubscriptionExpireAt, Mode=OneWay}" />
+                            <TextBlock Grid.Row="2" Grid.Column="1" TextWrapping="Wrap" Text="{x:Bind SubscriptionExpireAt, Mode=OneWay}" />
                             <TextBlock Grid.Row="3" Grid.Column="0" Text="上次更新" Foreground="{ThemeResource SystemControlPageTextBaseMediumBrush}" Margin="0, 0, 20, 0" />
-                            <TextBlock Grid.Row="3" Grid.Column="1" Text="{x:Bind SubscriptionRetrievedAt, Mode=OneWay}" />
+                            <TextBlock Grid.Row="3" Grid.Column="1" TextWrapping="Wrap" Text="{x:Bind SubscriptionRetrievedAt, Mode=OneWay}" />
                         </Grid>
                     </DataTemplate>
                 </ListView.HeaderTemplate>
                 <ListView.ItemTemplate>
                     <DataTemplate x:DataType="local:ProxyModel">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="1*" />
-                                <ColumnDefinition Width="2*" />
-                            </Grid.ColumnDefinitions>
-
-                            <TextBlock
-                                Grid.Column="0"
-                                Text="{x:Bind Name, Mode=OneWay}"
-                                ToolTipService.ToolTip="{x:Bind Tooltip, Mode=OneWay}"
-                            />
-                            <TextBlock
-                                Grid.Column="1"
-                                Text="{x:Bind Summary, Mode=OneWay}"
-                                Foreground="{ThemeResource SystemControlPageTextBaseMediumBrush}"
-                                ToolTipService.ToolTip="{x:Bind Summary, Mode=OneWay}"
-                            />
-                        </Grid>
+                        <StackPanel Margin="0,8" MinHeight="44">
+                            <TextBlock Text="{x:Bind Name, Mode=OneWay}" TextTrimming="CharacterEllipsis"
+                                ToolTipService.ToolTip="{x:Bind Tooltip, Mode=OneWay}" />
+                            <TextBlock Text="{x:Bind Summary, Mode=OneWay}" FontSize="13" TextTrimming="CharacterEllipsis"
+                                Foreground="{ThemeResource SystemControlPageTextBaseMediumBrush}" />
+                        </StackPanel>
                     </DataTemplate>
                 </ListView.ItemTemplate>
             </ListView>
@@ -530,21 +507,13 @@
             </VisualStateGroup>
             <VisualStateGroup>
                 <VisualState x:Name="DisplayAssetView">
-                    <VisualState.Storyboard>
-                        <Storyboard>
-                            <DrillOutThemeAnimation EntranceTargetName="AssetView" ExitTargetName="ProxyGroupView" />
-                        </Storyboard>
-                    </VisualState.Storyboard>
+                    <VisualState.Setters><Setter Target="AssetView.Visibility" Value="Visible"/></VisualState.Setters>
                 </VisualState>
                 <VisualState x:Name="DisplayProxyGroupView">
                     <VisualState.Setters>
                         <Setter Target="ProxyGroupView.Visibility" Value="Visible" />
+                        <Setter Target="AssetView.Visibility" Value="Collapsed" />
                     </VisualState.Setters>
-                    <VisualState.Storyboard>
-                        <Storyboard>
-                            <DrillInThemeAnimation EntranceTargetName="ProxyGroupView" ExitTargetName="AssetView" />
-                        </Storyboard>
-                    </VisualState.Storyboard>
                 </VisualState>
             </VisualStateGroup>
         </VisualStateManager.VisualStateGroups>

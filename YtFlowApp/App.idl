@@ -616,6 +616,7 @@ namespace YtFlowApp
     {
         DynOutboundProxyModel();
 
+        String Latency { get; };
         String Name
         {
             get;

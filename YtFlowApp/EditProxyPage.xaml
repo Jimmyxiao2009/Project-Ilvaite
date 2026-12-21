@@ -48,7 +48,7 @@
                 <Setter Property="Margin" Value="0, 0, 0, 4" />
             </Style>
             <DataTemplate x:DataType="local:ProxyLegModel" x:Key="ProxyLegPanelTemplate">
-                <StackPanel Margin="40">
+                <StackPanel Margin="12,8,12,16">
                     <StackPanel.ChildrenTransitions>
                         <TransitionCollection>
                             <RepositionThemeTransition />
@@ -162,7 +162,7 @@
                                 Text="{x:Bind Password, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                 Style="{StaticResource ProxyLegInfoColumnTextBoxContent}"
                                 IsReadOnly="{x:Bind IsReadonly}"
-                                MinWidth="100"
+                                MinWidth="0"
                                 Visibility="{x:Bind local:EditProxyPage.IsShadowsocks(ProtocolType), Mode=OneWay}"
                             />
                             <TextBlock
@@ -178,7 +178,7 @@
                                 Text="{x:Bind Password, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                 IsReadOnly="{x:Bind IsReadonly}"
                                 Style="{StaticResource ProxyLegInfoColumnTextBoxContent}"
-                                MinWidth="100"
+                                MinWidth="0"
                                 Visibility="{x:Bind local:EditProxyPage.IsTrojan(ProtocolType), Mode=OneWay}"
                             />
                             <TextBlock
@@ -194,7 +194,7 @@
                                 Text="{x:Bind Username, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                 IsReadOnly="{x:Bind IsReadonly}"
                                 Style="{StaticResource ProxyLegInfoColumnTextBoxContent}"
-                                MinWidth="100"
+                                MinWidth="0"
                                 Visibility="{x:Bind local:EditProxyPage.IsHttp(ProtocolType), Mode=OneWay}"
                             />
                             <TextBlock
@@ -210,7 +210,7 @@
                                 Text="{x:Bind Password, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                 IsReadOnly="{x:Bind IsReadonly}"
                                 Style="{StaticResource ProxyLegInfoColumnTextBoxContent}"
-                                MinWidth="100"
+                                MinWidth="0"
                                 Visibility="{x:Bind local:EditProxyPage.IsHttp(ProtocolType), Mode=OneWay}"
                             />
                             <TextBlock
@@ -226,7 +226,7 @@
                                 Text="{x:Bind Username, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                 IsReadOnly="{x:Bind IsReadonly}"
                                 Style="{StaticResource ProxyLegInfoColumnTextBoxContent}"
-                                MinWidth="100"
+                                MinWidth="0"
                                 Visibility="{x:Bind local:EditProxyPage.IsSocks5(ProtocolType), Mode=OneWay}"
                             />
                             <TextBlock
@@ -242,7 +242,7 @@
                                 Text="{x:Bind Password, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                 IsReadOnly="{x:Bind IsReadonly}"
                                 Style="{StaticResource ProxyLegInfoColumnTextBoxContent}"
-                                MinWidth="100"
+                                MinWidth="0"
                                 Visibility="{x:Bind local:EditProxyPage.IsSocks5(ProtocolType), Mode=OneWay}"
                             />
                             <TextBlock
@@ -258,7 +258,7 @@
                                 Text="{x:Bind Password, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                 IsReadOnly="{x:Bind IsReadonly}"
                                 Style="{StaticResource ProxyLegInfoColumnTextBoxContent}"
-                                MinWidth="100"
+                                MinWidth="0"
                                 Visibility="{x:Bind local:EditProxyPage.UsesUuid(ProtocolType), Mode=OneWay}"
                             />
                             <TextBlock
@@ -408,7 +408,7 @@
                                 Text="{x:Bind ObfsHost, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                 IsReadOnly="{x:Bind IsReadonly}"
                                 Style="{StaticResource ProxyLegInfoColumnTextBoxContent}"
-                                MinWidth="100"
+                                MinWidth="0"
                                 Visibility="{x:Bind local:EditProxyPage.IsHttpObfs(ObfsType), Mode=OneWay}"
                             />
                             <TextBlock
@@ -425,7 +425,7 @@
                                 PlaceholderText="示例：/"
                                 IsReadOnly="{x:Bind IsReadonly}"
                                 Style="{StaticResource ProxyLegInfoColumnTextBoxContent}"
-                                MinWidth="100"
+                                MinWidth="0"
                                 Visibility="{x:Bind local:EditProxyPage.IsHttpObfs(ObfsType), Mode=OneWay}"
                             />
                             <TextBlock
@@ -441,7 +441,7 @@
                                 Text="{x:Bind ObfsHost, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                 IsReadOnly="{x:Bind IsReadonly}"
                                 Style="{StaticResource ProxyLegInfoColumnTextBoxContent}"
-                                MinWidth="100"
+                                MinWidth="0"
                                 Visibility="{x:Bind local:EditProxyPage.IsTlsObfs(ObfsType), Mode=OneWay}"
                             />
                             <TextBlock
@@ -458,7 +458,7 @@
                                 PlaceholderText="默认使用服务器主机名"
                                 IsReadOnly="{x:Bind IsReadonly}"
                                 Style="{StaticResource ProxyLegInfoColumnTextBoxContent}"
-                                MinWidth="100"
+                                MinWidth="0"
                                 Visibility="{x:Bind local:EditProxyPage.IsWebSocket(ObfsType), Mode=OneWay}"
                             />
                             <TextBlock
@@ -475,7 +475,7 @@
                                 PlaceholderText="示例：/"
                                 IsReadOnly="{x:Bind IsReadonly}"
                                 Style="{StaticResource ProxyLegInfoColumnTextBoxContent}"
-                                MinWidth="100"
+                                MinWidth="0"
                                 Visibility="{x:Bind local:EditProxyPage.IsWebSocket(ObfsType), Mode=OneWay}"
                             />
                             <TextBlock
@@ -541,7 +541,7 @@
                                 PlaceholderText="输入auto或指定服务器名称"
                                 IsEnabled="{x:Bind local:EditProxyPage.TlsParamsAllowed(EnableTls, IsReadonly), Mode=OneWay}"
                                 Margin="0, 0, 0, 4"
-                                MinWidth="100"
+                                MinWidth="0"
                             />
                             <TextBlock
                                 Grid.Row="2"
@@ -556,7 +556,7 @@
                                 TextChanged="AlpnAutoSuggestBox_TextChanged"
                                 PlaceholderText="用逗号分隔，留空自动检测"
                                 IsEnabled="{x:Bind local:EditProxyPage.TlsParamsAllowed(EnableTls, IsReadonly), Mode=OneWay}"
-                                MinWidth="100"
+                                MinWidth="0"
                             />
                             <CheckBox
                                 Grid.Row="3"

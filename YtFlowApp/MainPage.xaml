@@ -10,8 +10,6 @@
     Background="{ThemeResource ApplicationPageBackgroundThemeBrush}"
     Loaded="Page_Loaded">
     <Page.Resources>
-        <!--This top margin is the height of the custom TitleBar-->
-        <Thickness x:Key="NavigationViewContentMargin">0,48,0,0</Thickness>
         <Thickness x:Key="NavigationViewContentGridBorderThickness">0</Thickness>
         <SolidColorBrush x:Key="NavigationViewContentBackground" Color="Transparent"></SolidColorBrush>
 
@@ -28,7 +26,7 @@
             IsTitleBarAutoPaddingEnabled="False" 
             IsBackButtonVisible="Visible"
             IsBackEnabled="{x:Bind ContentFrame.CanGoBack, Mode=OneWay}"
-            PaneDisplayMode="LeftCompact"
+            PaneDisplayMode="LeftMinimal" IsPaneOpen="False"
             IsSettingsVisible="False"
             DisplayModeChanged="NavigationViewControl_DisplayModeChanged"
             Loaded="NavigationViewControl_Loaded"
@@ -44,17 +42,6 @@
             </muxc:NavigationView.MenuItems>
             <Grid>
                 <Frame x:Name="ContentFrame" CacheSize="3" Navigated="ContentFrame_Navigated">
-                    <!-- StackPanel Orientation="Vertical" Margin="40,16,0,0">
-                        <Border Width="600" Height="200" Background="{ThemeResource LayerFillColorDefaultBrush}"
-                                VerticalAlignment="Top" 
-                                HorizontalAlignment="Left" 
-                                Margin="16"
-                                CornerRadius="{StaticResource AppControlCornerRadius}"
-                                BorderThickness="1"
-                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
-                            <TextBlock VerticalAlignment="Center" HorizontalAlignment="Center">Content here!</TextBlock>
-                        </Border>
-                    </StackPanel -->
                 </Frame>
             </Grid>
             <muxc:NavigationView.PaneHeader>
@@ -98,19 +85,5 @@
             </muxc:NavigationView.PaneHeader>
         </muxc:NavigationView>
 
-        <VisualStateManager.VisualStateGroups>
-            <VisualStateGroup>
-                <VisualState>
-                    <VisualState.StateTriggers>
-                        <AdaptiveTrigger MinWindowWidth="{StaticResource MediumAdaptiveWidth}" />
-                    </VisualState.StateTriggers>
-
-                    <VisualState.Setters>
-                        <Setter Target="NavigationViewControl.PaneDisplayMode" Value="Top"/>
-                        <Setter Target="AppTitleBar.Margin" Value="4, 0, 0, 0" />
-                    </VisualState.Setters>
-                </VisualState>
-            </VisualStateGroup>
-        </VisualStateManager.VisualStateGroups>
     </Grid>
 </Page>

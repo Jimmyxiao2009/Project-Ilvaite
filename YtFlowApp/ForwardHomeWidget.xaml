@@ -12,23 +12,18 @@
     <UserControl.Resources>
         <ResourceDictionary>
             <Style TargetType="TextBlock" x:Key="MetricLabelStyle">
+                <Setter Property="TextTrimming" Value="CharacterEllipsis" />
                 <Setter Property="FontSize" Value="13" />
                 <Setter Property="Foreground" Value="{ThemeResource SystemControlPageTextBaseMediumBrush}" />
             </Style>
             <Style TargetType="TextBlock" x:Key="MetricTextStyle">
-                <Setter Property="FontSize" Value="20" />
+                <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+                <Setter Property="FontSize" Value="18" />
             </Style>
         </ResourceDictionary>
     </UserControl.Resources>
 
-    <Grid
-        Padding="12"
-        Margin="{StaticResource PluginWidgetMargin}"
-        Background="{ThemeResource LayerFillColorDefaultBrush}"
-        CornerRadius="{StaticResource AppControlCornerRadius}"
-        BorderThickness="1"
-        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-    >
+    <Grid Padding="0,14" BorderThickness="0,1,0,0" BorderBrush="{ThemeResource SystemControlForegroundBaseLowBrush}">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />

@@ -1,4 +1,4 @@
-#include "pch.h"
+﻿#include "pch.h"
 #include "DynOutboundProxyModel.h"
 #include "DynOutboundProxyModel.g.cpp"
 
@@ -8,6 +8,17 @@ namespace winrt::YtFlowApp::implementation
     {
         return m_name;
     }
+    void DynOutboundProxyModel::SetLatency(int ms, bool running)
+    {
+        auto const pending = running && ms == 0;
+        if (m_ms == ms && m_pending == pending) return;
+        m_ms = ms;
+        m_pending = pending;
+        if (ms > 0) m_latency = to_hstring(ms) + L" ms";
+        else m_latency = ms < 0 ? L"失败" : (pending ? L"等待" : L"");
+        m_propertyChanged(*this, Windows::UI::Xaml::Data::PropertyChangedEventArgs(L"Latency"));
+    }
+
     hstring DynOutboundProxyModel::GroupName() const
     {
         return m_groupName;
