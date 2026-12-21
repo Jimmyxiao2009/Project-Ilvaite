@@ -2,16 +2,23 @@
 
 Ilvaite 是面向 Lumia 950 的 ARM32 UWP VPN 客户端。系统最低版本为 10.0.15063.0，主要验证目标为 10.0.15254 系列。R1 提供 AnyTLS v2、VLESS 和 VLESS + TLS。请以 [测试记录](docs/R1.md) 和 Release 附件为准。未完成手机验收。
 
-[下载 1.0.0.7 AnyTLS 证书指纹版 · 简体中文 ARM32](https://github.com/Jimmyxiao2009/Project-Ilvaite/releases/download/r1-certificate.2/Ilvaite-1.0.0.7-ARM32.zip) · [版本记录](https://github.com/Jimmyxiao2009/Project-Ilvaite/releases)
+[下载 1.0.0.8 Clash 节点导入版 · 简体中文 ARM32](https://github.com/Jimmyxiao2009/Project-Ilvaite/releases/download/r1-clash.1/Ilvaite-1.0.0.8-ARM32.zip) · [版本记录](https://github.com/Jimmyxiao2009/Project-Ilvaite/releases)
 
 ## 使用
 
 1. 仅在测试设备上使用签名包。先核对开发证书指纹及发布文件 SHA256，再按系统侧载流程安装依赖和主包。不要在手机上安装 CI 中的未签名中间包。
 2. 首次启动点“打开系统 VPN 设置”，新建连接，提供程序选 Ilvaite，配置名填 `Ilvaite Auto`。无需 Interop Unlock。
 3. 系统服务器地址按示例填 `https://github.com/Jimmyxiao2009/Project-Ilvaite`。保存并返回，在首次配置页保持“全局代理”和“动态选择节点”，点“新建”。
-4. 在首页点“节点与订阅 → 新建 → 本地分组”，进入分组后用“导入”粘贴分享链接，或用“新建”录入单个节点。使用订阅时直接选“新建 → 订阅”。支持 Base64 链接、SIP008、Surge 节点列表。
+4. 在首页点“节点与订阅 → 新建 → 本地分组”，进入分组后用“导入”粘贴分享链接，或用“新建”录入单个节点。使用订阅时直接选“新建 → 订阅”。支持 Base64 链接、SIP008、Surge 和 Clash YAML 节点列表。
 5. 回到首页点“连接”，在“选择节点”中搜索并点选节点。VPN 已连接仅表示系统隧道启动，请另外测试网页与 DNS。
 6. 将 Ilvaite 固定到开始屏幕。中、宽、大磁贴显示状态和前台采集的转发流量。流量更新间隔至少 30 秒，断开时清除，停止刷新两分钟后过期。磁贴不包含节点、密码或订阅地址。
+
+### 导入 Clash / Mihomo YAML
+
+1. 打开「节点与订阅 → 新建 → 本地分组」，进入分组点「导入」，粘贴完整 YAML。订阅网址请在「新建 → 订阅」填写。更新已添加的订阅时点刷新。如果服务商从 Base64 改成返回 YAML，请新建订阅以重新识别格式。
+2. 导入器只读取顶层 `proxies:` 中的单跳 AnyTLS 和无插件 Shadowsocks。相同配置只保留首个名称。策略组、分流规则、DNS、外部提供器和控制器设置不会导入。请自行选择 Ilvaite 的全局或分流配置。
+3. 使用「动态选择节点」连接。新增来源参数会改变节点配置，升级刷新后请重新选一次节点。首页显示订阅要求与生效策略。SNI 与 ALPN 顺序会用于 TLS 握手。订阅中的跳过验证、Chrome 指纹和 TCP 快速打开仅作为来源参数保存，均不启用。
+4. 出现 `[18]` 时，凭据尚未发出。可先测试同组其他可用节点。需要可信服务器身份才能使用 AnyTLS。证书持续变化或主机名不匹配时，请服务商提供具有有效证书和正确 SNI 的配置。
 
 ### AnyTLS 自签名证书与错误 18
 

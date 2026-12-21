@@ -79,6 +79,7 @@ python scripts/audit_appx.py ../release
 | 1.0.0.5 | d56e98c | 50740231519 | 00112188D61DE6E5A80FF788B81F56041190F343378C677D772407B52DD7E7F1 |
 | 1.0.0.6 | bc4dbad | 50798250668 | D5A39CD66A18C977B52B526375CAA2C3830E59C6E04F7A3E06667C9C5BBB1B56 |
 | 1.0.0.7 | 495cb5f | 50810752831 | EE265B7044C38792DF3BE3C51AC942C06B0E5A6091F1F7CEABE31B683040A33A |
+| 1.0.0.8 | d5ecf44 | 50820705286 | 1E6908273CA87399EE49EBD137769DC0219A397B86284538B6E7431A553ACBFC |
 
 独立的验证工具、完整出站测试和本文档在后续提交中提供，请使用 ilvaite-r1 分支的测试脚本。测试工具不会打入手机包。桌面参考端为 Xray-core 26.11.9。Windows 脚本以 Python 提供 TCP 和 TLS 通道，测试生产代码中的 VLESS 编解码。使用独立虚拟环境，运行时仅对回环地址开放临时端口。固定服务端校验值后再解压执行。
 
@@ -106,6 +107,12 @@ gh workflow run tests.yml -R Jimmyxiao2009/Project-Ilvaite --ref ilvaite-r1
 参照 [tests.yml](../.github/workflows/tests.yml) 的最后两步可在 Linux x64 重现。预先编译两个集成测试，创建 Python 测试环境。参考服务端 anytls-go 固定到 `9666872946857b50a74fdb692896d77b53773cb2`，仅将默认空 SAN 证书的生成替换为加载临时 localhost 证书，未改协议逻辑。Python 只负责测试进程、证书、TCP 回显和 UDP DNS。Rust 测试进程通过 SSL_CERT_FILE 使用临时测试信任，系统信任库保持不变。仅使用回环地址和合成订阅。
 
 构建前可用 `Get-FileHash Core/ytflow/assets/country.mmdb` 核对 [GeoIP 数据摘要](../Core/ytflow/assets/country.md)。手机不需要另外下载国家数据库。
+
+## 1.0.0.8 YAML 导入复测
+
+使用应用提交 `d5ecf44` 的 tests.yml 运行合成样例。检查 `mixed_feed_preserves_hints_and_transport`、`invalid_and_ambiguous_yaml_rejected` 与 `PASS YAML AnyTLS preferences reach the selected proxy`。第二轮参考端使用 YAML、显式 SNI 和 ALPN。库测试包含混合 SS 节点和别名去重。沿用下一节的安装包检查命令，将版本号改为 1.0.0.8。核对 APPX 中的 yaml-rust-LICENSE.txt 与 Core 目录下的原文件。
+
+手机端可把 clash.rs 的合成混合样例单独粘贴到本地分组，预期得到两个节点。确认两次导入不会重复添加。检查节点编辑器的 SNI、ALPN 和首页策略说明。样例指向回环地址，仅供解析测试。真实联网须使用自己的可信服务端。请勿将真实订阅提交到仓库或 CI。
 
 ## 1.0.0.7 无文件绑定复测
 
