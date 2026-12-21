@@ -226,6 +226,11 @@ async fn run() {
             let query = b"\x12\x34\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00\x03www\x07example\x03org\x00\x00\x01\x00\x01";
             poll_fn(|cx| session.poll_send_ready(cx)).await;
             session.send_to(dest.clone(), query.to_vec());
+            // Socket outbound queues a datagram. Drive the send before
+            // blocking on receive, just like the duplex phone forwarder.
+            if ss {
+                poll_fn(|cx| session.poll_send_ready(cx)).await;
+            }
             let (peer, reply) = poll_fn(|cx| session.poll_recv_from(cx)).await.unwrap();
             assert_eq!(peer, dest);
             assert_eq!(&reply[..4], b"\x12\x34\x81\x80");
