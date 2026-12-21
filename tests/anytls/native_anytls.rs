@@ -19,7 +19,7 @@ fn full_anytls() {
         .block_on(async {
             tokio::time::timeout(Duration::from_secs(45), run())
                 .await
-                .unwrap()
+                .unwrap_or_else(|_| panic!("integration timeout\n{}", diagnostics::snapshot()))
         });
 }
 
@@ -83,14 +83,21 @@ async fn run() {
                 .create_outbound(&mut ctx, &data[..37])
                 .await
                 .unwrap();
-            let mut stream = CompatStream {
+            let stream = CompatStream {
                 inner,
                 reader: StreamReader::new(4096, prefix),
             };
-            stream.write_all(&data[37..]).await.unwrap();
-            stream.flush().await.unwrap();
+            // Like StreamForward, drain replies while uploading. Both halves
+            // have bounded buffers smaller than this echo request.
+            let (mut rx, mut tx) = tokio::io::split(stream);
             let mut got = vec![0; data.len()];
-            stream.read_exact(&mut got).await.unwrap();
+            tokio::join!(
+                async {
+                    tx.write_all(&data[37..]).await.unwrap();
+                    tx.flush().await.unwrap();
+                },
+                async { rx.read_exact(&mut got).await.unwrap() }
+            );
             assert!(got == data);
             println!("PASS AnyTLS production TLS TCP {host}");
         } else {
