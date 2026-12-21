@@ -2,7 +2,7 @@
 
 Ilvaite 是面向 Lumia 950 的 ARM32 UWP VPN 客户端。系统最低版本为 10.0.15063.0，主要验证目标为 10.0.15254 系列。R1 提供 AnyTLS v2、VLESS 和 VLESS + TLS。请以 [测试记录](docs/R1.md) 和 Release 附件为准。未完成手机验收。
 
-[下载 1.0.0.3 简体中文 ARM32 预览包](https://github.com/Jimmyxiao2009/Project-Ilvaite/releases/download/r1-vless.1/Ilvaite-1.0.0.3-VLESS-ZH-ARM32.zip) · [版本记录](https://github.com/Jimmyxiao2009/Project-Ilvaite/releases)
+[下载 1.0.0.4 简体中文 ARM32 预览包](https://github.com/Jimmyxiao2009/Project-Ilvaite/releases/download/r1-subscription.1/Ilvaite-1.0.0.4-ARM32.zip) · [版本记录](https://github.com/Jimmyxiao2009/Project-Ilvaite/releases)
 
 ## 使用
 
@@ -12,6 +12,14 @@ Ilvaite 是面向 Lumia 950 的 ARM32 UWP VPN 客户端。系统最低版本为 
 4. 在首页点“节点与订阅 → 新建 → 本地分组”，进入分组后用“导入”粘贴分享链接，或用“新建”录入单个节点。使用订阅时直接选“新建 → 订阅”。支持 Base64 链接、SIP008、Surge 节点列表。
 5. 回到首页点“连接”，在“选择节点”中搜索并点选节点。VPN 已连接仅表示系统隧道启动，请另外测试网页与 DNS。
 6. 将 Ilvaite 固定到开始屏幕。中、宽、大磁贴显示状态和前台采集的转发流量。流量更新间隔至少 30 秒，断开时清除，停止刷新两分钟后过期。磁贴不包含节点、密码或订阅地址。
+
+### 订阅导入与更新
+
+在“节点与订阅 → 新建 → 订阅”粘贴完整网址，点“导入”。系统 VPN 的服务器地址栏请保持首次设置时的内容。已有订阅可点节点页的刷新图标更新。
+
+- 遇到 HTTP 406 时，Ilvaite 自动重试一次以请求兼容的 Base64 链接列表。订阅详情只显示主机名，完整地址仍保存在本机供刷新使用。请妥善保管备份。
+- 同组内连接配置完全相同的别名只保留第一项。节点数可能少于订阅中的行数。服务端没有提供用量数据时，界面会隐藏对应字段。
+- AnyTLS 订阅支持原生 TCP。即使订阅要求跳过证书校验，客户端仍校验证书，也不会模拟 Chrome 指纹。若导入成功但连接失败，请检查手机时间并向服务方确认 SNI 和证书链。单独粘贴的分享链接仍会拒绝跳过校验的参数。
 
 ### 节点填写
 
