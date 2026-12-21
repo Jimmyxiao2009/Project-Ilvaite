@@ -299,7 +299,11 @@ impl StreamOutboundFactory for SslStreamFactory {
         Pin::new(&mut ssl_stream).write_all(initial_data).await?;
 
         let mut flow = CompatFlow::new(ssl_stream, 4096);
-        flow.verified_tls = *verified;
+        flow.tls_state = match (leaf.is_some(), *verified) {
+            (true, true) => TlsState::Pinned,
+            (false, true) => TlsState::Verified,
+            (_, false) => TlsState::Encrypted,
+        };
         Ok((Box::new(flow), Buffer::new()))
     }
 }

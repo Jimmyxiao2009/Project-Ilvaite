@@ -23,6 +23,7 @@ impl Responder {
 #[derive(Serialize)]
 struct Info<'a> {
     probe: &'a Report,
+    hints: Option<&'a super::select::SourceHints>,
     leaf_key: Option<String>,
     pinned: bool,
     current_proxy_idx: Option<u32>,
@@ -59,6 +60,7 @@ impl PluginResponder for Responder {
         let report = monitor.report.lock().unwrap();
         let info = Info {
             probe: &report,
+            hints: selected.and_then(|s| s.hints.as_ref()),
             leaf_key: selected.and_then(|s| s.leaf_key.clone()),
             pinned: selected.is_some_and(|s| s.pinned),
             current_proxy_idx,

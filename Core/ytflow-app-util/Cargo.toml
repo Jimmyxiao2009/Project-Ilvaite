@@ -12,6 +12,7 @@ ffi = []
 cbindgen = { version = "0.26", default-features = false }
 
 [dependencies]
+yaml-rust = "=0.4.5"
 url = "2"
 percent-encoding = "2"
 base64 = "0.22"

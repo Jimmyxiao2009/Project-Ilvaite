@@ -1,6 +1,7 @@
 use thiserror::Error;
 
 use super::b64_links::decode_b64_links;
+use super::clash::decode_clash;
 use super::sip008::decode_sip008;
 use super::surge_proxy_list::decode_surge_proxy_list;
 use super::{Subscription, SubscriptionFormat};
@@ -51,6 +52,11 @@ impl Subscription {
 pub fn decode_subscription(
     data: &[u8],
 ) -> DecodeResult<(Subscription, SubscriptionFormat<'static>)> {
+    if std::str::from_utf8(data).is_ok_and(|s| s.trim_start_matches('\u{feff}').lines()
+        .any(|line| line.trim_start().starts_with("proxies:"))) {
+        return decode_clash(data).and_then(Subscription::ensure_proxies)
+            .map(|sub| (sub, SubscriptionFormat::CLASH));
+    }
     decode_sip008(data)
         .and_then(Subscription::ensure_proxies)
         .map(|sub| (sub, SubscriptionFormat::SIP008))
@@ -71,6 +77,7 @@ pub fn decode_subscription_with_format(
     format: SubscriptionFormat,
 ) -> DecodeResult<Subscription> {
     match format {
+        SubscriptionFormat::CLASH => decode_clash(data),
         SubscriptionFormat::SIP008 => decode_sip008(data),
         SubscriptionFormat::SURGE_PROXY_LIST => decode_surge_proxy_list(data),
         SubscriptionFormat::B64_LINKS => decode_b64_links(data),
@@ -114,7 +121,7 @@ mod tests {
                 "anytls://p%40ss@vpn.example:{port}/?fp=chrome&insecure=1&sni=cdn.example&type=tcp#%E8%8A%82%E7%82%B9{port}\r\n"
             ));
         }
-        links.push_str("anytls://p%40ss@vpn.example:8000?sni=cdn.example#alias\n");
+        links.push_str("anytls://p%40ss@vpn.example:8000?fp=chrome&insecure=1&sni=cdn.example#alias\n");
         links.push_str("ss://YWVzLTEyOC1nY206YWJjZA@ss.example:8388#SS");
         let data = format!("\u{feff}{}  \n", STANDARD.encode(links));
         let (sub, fmt) = decode_subscription(data.as_bytes()).unwrap();
@@ -126,7 +133,10 @@ mod tests {
             let leg = &proxy.legs[0];
             assert!(proxy.udp_supported);
             if i < 40 {
-                assert!(matches!(leg.protocol, ProxyProtocolType::AnyTls(_)));
+                let ProxyProtocolType::AnyTls(p) = &leg.protocol else {panic!()};
+                let hints = p.hints.as_ref().unwrap();
+                assert_eq!(hints.skip_cert_verify, Some(true));
+                assert_eq!(hints.client_fingerprint.as_deref(), Some("chrome"));
                 let tls = leg.tls.as_ref().unwrap();
                 assert_eq!(tls.sni.as_deref(), Some("cdn.example"));
                 assert_eq!(tls.skip_cert_check, Some(false));
@@ -145,7 +155,7 @@ mod tests {
         use base64::Engine;
         for query in [
             "type=ws", "type=ws&type=tcp", "security=reality", "fp=unknown",
-            "insecure=maybe", "sni=a.example&sni=b.example", "skip-cert-verify=1",
+            "insecure=maybe", "sni=a.example&sni=b.example", "insecure=true&skip-cert-verify=1",
         ] {
             let data = base64::engine::general_purpose::STANDARD
                 .encode(format!("anytls://p@vpn.example?{query}"));

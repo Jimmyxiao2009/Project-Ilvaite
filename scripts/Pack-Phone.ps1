@@ -28,6 +28,7 @@ foreach ($name in $libs) {
 }
 Copy-Item "$runtime/copyright" "$layout/OpenSSL-LICENSE.txt" -Force
 Copy-Item "$root/LICENSE.txt" "$layout/GPL-3.0.txt" -Force
+Copy-Item "$root/Core/yaml-rust-LICENSE.txt" "$layout/yaml-rust-LICENSE.txt" -Force
 Copy-Item "$root/Core/LICENSE" "$layout/Apache-2.0.txt" -Force
 $packed = Join-Path $folder.FullName 'Ilvaite.appx'
 & $tool.FullName pack /d $layout /p $packed /o | Out-File "$Stage/pack.log"

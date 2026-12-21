@@ -33,8 +33,28 @@ impl Default for SizeHint {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TlsState {
+    #[default]
+    Plain,
+    Encrypted,
+    Verified,
+    Pinned,
+}
+
+impl TlsState {
+    pub fn verified(self) -> bool { matches!(self, Self::Verified | Self::Pinned) }
+}
+
+#[test]
+fn encryption_does_not_imply_identity() {
+    assert!(!TlsState::Plain.verified() && !TlsState::Encrypted.verified());
+    assert!(TlsState::Verified.verified() && TlsState::Pinned.verified());
+}
+
 pub trait Stream: Send {
-    fn verified_tls(&self) -> bool { false }
+    fn tls_state(&self) -> TlsState { TlsState::Plain }
+    fn verified_tls(&self) -> bool { self.tls_state().verified() }
     // Read
     fn poll_request_size(&mut self, cx: &mut Context<'_>) -> Poll<FlowResult<SizeHint>>;
     fn commit_rx_buffer(&mut self, buffer: Buffer) -> Result<(), (Buffer, FlowError)>;

@@ -33,6 +33,7 @@
         <TextBlock Text="通过各节点访问 Google 204，测量 HTTPS 延迟。自动模式每两分钟检查当前节点，连续失败时重新择优。"
             Foreground="{ThemeResource SystemControlPageTextBaseMediumBrush}" TextWrapping="Wrap" FontSize="13" />
         <StackPanel x:Name="LeafPanel" Visibility="Collapsed" Margin="0,8,0,0">
+            <TextBlock x:Name="TlsPolicy" TextWrapping="Wrap" FontSize="14" Margin="0,0,0,6"/>
             <Button x:Name="LeafButton" MinHeight="44" HorizontalAlignment="Stretch" Content="节点证书"
                 Click="Leaf_Click" />
             <StackPanel x:Name="LeafTools" Visibility="Collapsed" Margin="0,6,0,0">

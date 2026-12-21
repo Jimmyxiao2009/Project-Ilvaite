@@ -31,14 +31,20 @@ async fn run() {
     let conn = db.connect().unwrap();
     let group = ProxyGroup::create("test".into(), "manual".into(), &conn).unwrap();
     let mut links = String::new();
+    let mut yaml = String::from("proxies:\n");
     for (password, sni) in [
         ("test-pass", "localhost"),
         ("test-pass", "wrong.example"),
         ("wrong-pass", "localhost"),
     ] {
+        yaml.push_str(&format!("  - {{name: private-label, type: anytls, server: 127.0.0.1, port: {port}, password: {password}, sni: {sni}, udp: true, skip-cert-verify: true, client-fingerprint: chrome, tfo: true, alpn: [h2, http/1.1]}}\n"));
         links.push_str(&format!("anytls://{password}@127.0.0.1:{port}?fp=chrome&insecure=1&sni={sni}&type=tcp#private-label\n"));
     }
-    let feed = base64::engine::general_purpose::STANDARD.encode(links);
+    let feed = if env::var_os("LEAF").is_some() {
+        yaml
+    } else {
+        base64::engine::general_purpose::STANDARD.encode(links)
+    };
     let (sub, _) = decode_subscription(feed.as_bytes()).unwrap();
     assert_eq!(sub.proxies.len(), 3);
     for proxy in sub.proxies {
@@ -86,6 +92,10 @@ async fn run() {
                 let rpc = Responder::new(shared.clone());
                 let info = rpc.collect_info(&mut 0).unwrap();
                 let info: serde_json::Value = cbor4ii::serde::from_slice(&info).unwrap();
+                assert_eq!(info["hints"]["skip_cert_verify"], true);
+                assert_eq!(info["hints"]["client_fingerprint"], "chrome");
+                assert_eq!(info["hints"]["tfo"], true);
+                println!("PASS YAML AnyTLS preferences reach the selected proxy");
                 let key = info["leaf_key"].as_str().unwrap();
                 let read = |key: &str| -> (String, String) {
                     let params = cbor4ii::serde::to_vec(vec![], &key).unwrap();

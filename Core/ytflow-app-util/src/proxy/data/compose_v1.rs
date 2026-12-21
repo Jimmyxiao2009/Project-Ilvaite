@@ -132,10 +132,18 @@ fn encode_protocol(
             name: plugin_name.into(),
             plugin: "anytls-client".into(),
             plugin_version: 0,
-            param: to_cbor(cbor!({
-                "password" => &anytls.password,
-                "tls_next" => tcp_next,
-            })),
+            param: if let Some(hints) = &anytls.hints {
+                to_cbor(cbor!({
+                    "password" => &anytls.password,
+                    "tls_next" => tcp_next,
+                    "hints" => hints,
+                }))
+            } else {
+                to_cbor(cbor!({
+                    "password" => &anytls.password,
+                    "tls_next" => tcp_next,
+                }))
+            },
         },
         ProxyProtocolType::Trojan(trojan) => DynOutboundV1Plugin {
             name: plugin_name.into(),

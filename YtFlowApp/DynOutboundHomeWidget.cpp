@@ -65,6 +65,22 @@ namespace winrt::YtFlowApp::implementation
                 LeafHint().Text(L"");
             }
             auto const pinned = doc.at("pinned").get<bool>();
+            if (!leafKey.empty())
+            {
+                hstring policy = pinned ? L"当前策略 · 绑定证书并验证主机名" : L"当前策略 · 系统信任与主机名校验";
+                auto const &hints = doc.at("hints");
+                if (hints.is_object())
+                {
+                    if (hints.at("skip_cert_verify") == true)
+                        policy = policy + L"\n订阅要求跳过证书验证，未启用。";
+                    if (hints.at("client_fingerprint") == "chrome")
+                        policy = policy + L"\n订阅指定 Chrome 指纹，当前使用 OpenSSL。";
+                    else if (hints.at("client_fingerprint").is_string())
+                        policy = policy + L"\n未模拟订阅指定的浏览器指纹。";
+                    if (hints.at("tfo") == true) policy = policy + L"\n未启用 TCP 快速打开。";
+                }
+                if (TlsPolicy().Text() != policy) TlsPolicy().Text(policy);
+            }
             if (!leafKey.empty() && m_leafPinned != pinned)
             {
                 m_leafPinned = pinned;

@@ -58,6 +58,7 @@ namespace winrt::YtFlowApp::implementation
         uint16_t m_alterId{};
         hstring m_username;
         hstring m_password;
+        nlohmann::json m_anyTlsHints = nullptr;
         hstring m_host = L"localhost";
         uint16_t m_port = 1;
         hstring m_obfsType = L"none";

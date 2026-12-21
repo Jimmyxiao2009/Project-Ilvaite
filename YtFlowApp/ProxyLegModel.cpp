@@ -41,6 +41,7 @@ namespace winrt::YtFlowApp::implementation
                        },
                        [&](FfiProxyProtocolAnyTls const &v) {
                            m_protocolType = L"AnyTLS";
+                           m_anyTlsHints = v.hints;
                            ConvertBinaryToHString(v.password, m_password);
                        },
                        [&](FfiProxyProtocolTrojan const &v) {
@@ -409,7 +410,7 @@ namespace winrt::YtFlowApp::implementation
         }
         else if (m_protocolType == L"AnyTLS")
         {
-            protocol = FfiProxyProtocolAnyTls{.password = to_utf8string(m_password)};
+            protocol = FfiProxyProtocolAnyTls{.password = to_utf8string(m_password), .hints = m_anyTlsHints};
         }
         else if (m_protocolType == L"Trojan")
         {

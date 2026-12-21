@@ -24,8 +24,9 @@ namespace winrt::YtFlowApp::implementation
     struct FfiProxyProtocolAnyTls
     {
         nlohmann::json::binary_t password;
+        nlohmann::json hints = nullptr;
     };
-    NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(FfiProxyProtocolAnyTls, password);
+    NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(FfiProxyProtocolAnyTls, password, hints);
     struct FfiProxyProtocolTrojan
     {
         nlohmann::json::binary_t password;

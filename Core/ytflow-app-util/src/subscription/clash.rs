@@ -1,0 +1,218 @@
+use super::clash_yaml::{nodes, Fields};
+use super::{DecodeError, DecodeResult, Subscription, SubscriptionFormat};
+use crate::proxy::protocol::{AnyTlsHints, AnyTlsProxy, ProxyProtocolType, ShadowsocksProxy};
+use crate::proxy::tls::ProxyTlsLayer;
+use crate::proxy::{Proxy, ProxyLeg};
+use ytflow::config::plugin::parse_supported_cipher;
+use ytflow::flow::{DestinationAddr, HostName};
+
+impl SubscriptionFormat<'static> {
+    pub const CLASH: Self = SubscriptionFormat(b"clash\0");
+}
+
+fn flag(value: Option<&str>) -> Option<Option<bool>> {
+    match value {
+        None => Some(None),
+        Some("true" | "1") => Some(Some(true)),
+        Some("false" | "0") => Some(Some(false)),
+        _ => None,
+    }
+}
+
+fn convert(fields: Fields) -> Option<Proxy> {
+    let get = |key: &str| fields.get(key)?.first().map(String::as_str);
+    let kind = get("type")?;
+    for key in fields.keys().map(String::as_str) {
+        match key {
+            "name" | "type" | "server" | "port" | "password" | "udp" => (),
+            "cipher" if kind == "ss" => (),
+            "sni" | "servername" | "client-fingerprint" | "tfo" | "alpn" | "skip-cert-verify"
+            | "network"
+                if kind == "anytls" =>
+            {
+                ()
+            }
+            _ => return None, // do not silently strip unknown transports or trust options
+        }
+        if key != "alpn" && get(key).is_none() {
+            return None;
+        }
+    }
+    let name = get("name")?;
+    let server = get("server")?;
+    let port: u16 = get("port")?.parse().ok()?;
+    let password = get("password")?;
+    if name.is_empty()
+        || name.len() > 512
+        || name.chars().any(char::is_control)
+        || port == 0
+        || password.is_empty()
+        || server.is_empty()
+        || server.len() > 253
+    {
+        return None;
+    }
+    let host = match server.parse() {
+        Ok(ip) => HostName::Ip(ip),
+        Err(_) => match url::Host::parse(server).ok()? {
+            url::Host::Domain(domain) => HostName::from_domain_name(domain).ok()?,
+            url::Host::Ipv4(ip) => HostName::Ip(ip.into()),
+            url::Host::Ipv6(ip) => HostName::Ip(ip.into()),
+        },
+    };
+    let password = serde_bytes::ByteBuf::from(password.as_bytes().to_vec());
+    let (protocol, tls) = match kind {
+        "anytls" => {
+            if !matches!(get("network"), None | Some("tcp")) {
+                return None;
+            }
+            let sni = match (get("sni"), get("servername")) {
+                (Some(_), Some(_)) => return None,
+                (a, b) => a.or(b).map(str::to_owned),
+            };
+            if sni
+                .as_ref()
+                .is_some_and(|s| s.is_empty() || s.len() > 253 || url::Host::parse(s).is_err())
+            {
+                return None;
+            }
+            let alpn = fields.get("alpn").cloned().unwrap_or_default();
+            if alpn
+                .iter()
+                .any(|s| s.is_empty() || s.len() > 255 || s.contains(','))
+                || alpn.iter().map(|s| s.len() + 1).sum::<usize>() > 4096
+            {
+                return None;
+            }
+            let hints = AnyTlsHints {
+                skip_cert_verify: flag(get("skip-cert-verify"))?,
+                client_fingerprint: get("client-fingerprint").map(str::to_owned),
+                tfo: flag(get("tfo"))?,
+            };
+            if hints
+                .client_fingerprint
+                .as_ref()
+                .is_some_and(|v| v.len() > 64)
+            {
+                return None;
+            }
+            (
+                ProxyProtocolType::AnyTls(AnyTlsProxy {
+                    password,
+                    hints: hints.nonempty(),
+                }),
+                Some(ProxyTlsLayer {
+                    sni,
+                    alpn,
+                    skip_cert_check: Some(false),
+                }),
+            )
+        }
+        "ss" => (
+            ProxyProtocolType::Shadowsocks(ShadowsocksProxy {
+                cipher: parse_supported_cipher(get("cipher")?.as_bytes())?,
+                password,
+            }),
+            None,
+        ),
+        _ => return None,
+    };
+    Some(Proxy {
+        name: name.to_owned(),
+        legs: vec![ProxyLeg {
+            protocol,
+            dest: DestinationAddr { host, port },
+            obfs: None,
+            tls,
+        }],
+        udp_supported: flag(get("udp"))?.unwrap_or(false),
+    })
+}
+
+pub fn decode_clash(data: &[u8]) -> DecodeResult<Subscription> {
+    let text = std::str::from_utf8(data).map_err(|_| DecodeError::InvalidEncoding)?;
+    let mut proxies = Vec::new();
+    nodes(text, |fields| {
+        if let Some(node) = convert(fields) {
+            proxies.push(node)
+        }
+    })
+    .ok_or(DecodeError::InvalidEncoding)?;
+    Ok(Subscription { proxies })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::proxy::data::{analyze_data_proxy, compose_data_proxy_v1};
+    use crate::subscription::{decode_subscription, decode_subscription_with_format};
+
+    #[test]
+    fn mixed_feed_preserves_hints_and_transport() {
+        let yaml = r#"dns: {enable: true, nameserver: [192.0.2.1]}
+proxies:
+ - {name: "节点, 1", type: anytls, server: 127.0.0.1, port: 443, password: 0021, client-fingerprint: chrome, udp: true, tfo: true, alpn: [h2, http/1.1], sni: example.org, skip-cert-verify: true}
+ - {name: alias, type: anytls, server: 127.0.0.1, port: 443, password: 0021, client-fingerprint: chrome, udp: true, tfo: true, alpn: [h2, http/1.1], sni: example.org, skip-cert-verify: true}
+ - name: second
+   type: ss
+   server: "::1"
+   port: 8388
+   cipher: aes-128-gcm
+   password: "p@ss#word"
+   udp: true
+ - {name: unknown, type: other}
+proxy-groups:
+ - {type: select, name: pick, proxies: [second]}
+rules: [MATCH]
+"#;
+        let (sub, fmt) = decode_subscription(yaml.as_bytes()).unwrap();
+        assert_eq!(fmt, SubscriptionFormat::CLASH);
+        assert_eq!(sub.proxies.len(), 2);
+        assert_eq!(
+            decode_subscription_with_format(yaml.as_bytes(), fmt).unwrap(),
+            sub
+        );
+        let first = &sub.proxies[0];
+        assert_eq!(first.name, "节点, 1");
+        let ProxyProtocolType::AnyTls(p) = &first.legs[0].protocol else {
+            panic!()
+        };
+        assert_eq!(&p.password[..], b"0021");
+        let h = p.hints.as_ref().unwrap();
+        assert_eq!(h.skip_cert_verify, Some(true));
+        assert_eq!(h.client_fingerprint.as_deref(), Some("chrome"));
+        assert_eq!(h.tfo, Some(true));
+        let tls = first.legs[0].tls.as_ref().unwrap();
+        assert_eq!(tls.sni.as_deref(), Some("example.org"));
+        assert_eq!(tls.alpn, ["h2", "http/1.1"]);
+        assert_eq!(tls.skip_cert_check, Some(false));
+        for p in sub.proxies {
+            let data = compose_data_proxy_v1(&p).unwrap();
+            assert_eq!(analyze_data_proxy(p.name.clone(), &data, 0).unwrap(), p);
+        }
+    }
+
+    #[test]
+    fn invalid_and_ambiguous_yaml_rejected() {
+        for suffix in [
+            "port: 0",
+            "skip-cert-verify: maybe",
+            "password: duplicate",
+            "network: ws",
+            "alpn: ['']",
+            "sni: a, servername: b",
+            "plugin: other",
+        ] {
+            let yaml=format!("proxies:\n - {{name: test, type: anytls, server: localhost, port: 443, password: test, {suffix}}}");
+            assert!(decode_subscription(yaml.as_bytes()).is_err());
+        }
+        for bad in [
+            "proxies: [*unknown]",
+            "proxies: []\nproxies: []",
+            "proxies: [",
+            "proxies: []\n---\nproxies: []",
+        ] {
+            assert!(decode_clash(bad.as_bytes()).is_err());
+        }
+    }
+}

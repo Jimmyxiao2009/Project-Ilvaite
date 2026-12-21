@@ -54,4 +54,20 @@ pub struct VlessProxy {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AnyTlsProxy {
     pub password: serde_bytes::ByteBuf,
+    #[serde(default)]
+    pub hints: Option<AnyTlsHints>,
+}
+
+// Source preferences only. Never deserialize them as local trust decisions.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AnyTlsHints {
+    pub skip_cert_verify: Option<bool>,
+    pub client_fingerprint: Option<String>,
+    pub tfo: Option<bool>,
+}
+
+impl AnyTlsHints {
+    pub(crate) fn nonempty(self) -> Option<Self> {
+        (self != Self::default()).then_some(self)
+    }
 }

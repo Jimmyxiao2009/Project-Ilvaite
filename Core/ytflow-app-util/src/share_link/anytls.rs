@@ -21,15 +21,25 @@ impl AnyTlsProxy {
         if !matches!(queries.remove("type").as_deref(), None | Some("" | "tcp")) {
             return Err(DecodeError::UnknownValue("type"));
         }
-        // Some feeds include browser hints and an opt-out of verification.
-        // Accept the metadata only on subscription import. The outbound must
-        // still use verified TLS, even when the feed requests otherwise.
+        let mut hints = crate::proxy::protocol::AnyTlsHints::default();
         if subscription {
-            if queries.get("fp").map(|s| s.as_ref()) == Some("chrome") {
-                queries.remove("fp");
+            if let Some(value) = queries.remove("fp") {
+                if value != "chrome" {
+                    return Err(DecodeError::UnknownValue("fp"));
+                }
+                hints.client_fingerprint = Some(value.into_owned());
             }
-            if matches!(queries.get("insecure").map(|s| s.as_ref()), Some("1" | "true")) {
-                queries.remove("insecure");
+            for key in ["insecure", "allowInsecure", "skip-cert-verify"] {
+                if let Some(value) = queries.remove(key) {
+                    if hints.skip_cert_verify.is_some() {
+                        return Err(DecodeError::InvalidUrl);
+                    }
+                    hints.skip_cert_verify = Some(match value.as_ref() {
+                        "1" | "true" => true,
+                        "0" | "false" => false,
+                        _ => return Err(DecodeError::UnknownValue("insecure")),
+                    });
+                }
             }
         }
         if !matches!(&*queries.remove("security").unwrap_or_default(), "" | "tls") {
@@ -78,7 +88,10 @@ impl AnyTlsProxy {
             return Err(DecodeError::InvalidUrl);
         }
         let leg = ProxyLeg {
-            protocol: ProxyProtocolType::AnyTls(AnyTlsProxy { password }),
+            protocol: ProxyProtocolType::AnyTls(AnyTlsProxy {
+                password,
+                hints: hints.nonempty(),
+            }),
             dest: DestinationAddr { host, port },
             obfs: None,
             tls: Some(ProxyTlsLayer {

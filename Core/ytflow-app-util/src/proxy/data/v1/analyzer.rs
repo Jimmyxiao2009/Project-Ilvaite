@@ -236,6 +236,8 @@ impl<'p> Analyzer<'p> {
             "anytls-client" => {
                 #[derive(Deserialize)]
                 struct AnyTlsConfig<'a> {
+                    #[serde(default)]
+                    hints: Option<crate::proxy::protocol::AnyTlsHints>,
                     password: ByteBuf,
                     tls_next: &'a str,
                 }
@@ -243,6 +245,7 @@ impl<'p> Analyzer<'p> {
                 (
                     ProxyProtocolType::AnyTls(AnyTlsProxy {
                         password: anytls.password,
+                        hints: anytls.hints,
                     }),
                     anytls.tls_next,
                     None,

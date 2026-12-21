@@ -644,29 +644,41 @@ namespace winrt::YtFlowApp::implementation
             {
                 if (existing.proxy_version == 0) known.emplace(existing.proxy.begin(), existing.proxy.end());
             }
-            for (auto const wline : std::ranges::views::split(input, L"\n"sv))
-            {
-                auto const line(to_string(std::wstring_view(wline.begin(), wline.end())));
-                std::string const trimmedLink(TrimSpaces(line));
-                if (trimmedLink.empty())
-                {
-                    continue;
-                }
-                auto proxy = ConvertShareLinkToDataProxyV1(trimmedLink);
-                if (!proxy.has_value())
-                {
-                    unrecognized++;
-                    continue;
-                }
-
-                auto const [proxyName, proxyParam] = std::move(proxy).value();
-                if (!known.emplace(proxyParam.begin(), proxyParam.end()).second)
+            auto add = [&](std::string const &name, auto const &param) {
+                if (!known.emplace(param.begin(), param.end()).second)
                 {
                     ++duplicates;
-                    continue;
+                    return;
                 }
-                conn.CreateProxy(groupId, proxyName.c_str(), proxyParam.data(), proxyParam.size(), 0);
+                conn.CreateProxy(groupId, name.c_str(), param.data(), param.size(), 0);
                 ++imported;
+            };
+            bool const yaml = std::ranges::any_of(std::ranges::views::split(input, L"\n"sv), [](auto line) {
+                std::wstring_view view(line.begin(), line.end());
+                auto const at = view.find_first_not_of(L" \t\ufeff");
+                return at != std::wstring_view::npos && view.substr(at).starts_with(L"proxies:");
+            });
+            if (yaml)
+            {
+                char const *format = "clash";
+                auto const decoded = DecodeSubscriptionProxies(to_string(inputText), format);
+                if (!decoded)
+                    throw hresult_invalid_argument(L"无法读取 Clash 节点。请检查 proxies 和协议参数。");
+                auto const list = nlohmann::json::from_cbor(*decoded);
+                for (auto const &item : list)
+                    add(item.at("name").get<std::string>(), item.at("proxy").get_binary());
+            }
+            else
+            {
+                for (auto const wline : std::ranges::views::split(input, L"\n"sv))
+                {
+                    auto const line(to_string(std::wstring_view(wline.begin(), wline.end())));
+                    std::string const trimmedLink(TrimSpaces(line));
+                    if (trimmedLink.empty()) continue;
+                    auto proxy = ConvertShareLinkToDataProxyV1(trimmedLink);
+                    if (!proxy) { ++unrecognized; continue; }
+                    add(proxy->first, proxy->second);
+                }
             }
 
             co_await resume_foreground(lifetime->Dispatcher());
@@ -675,6 +687,11 @@ namespace winrt::YtFlowApp::implementation
                 // Refresh with one collection replacement, not a layout pass per item.
                 currentGroup.as<ProxyGroupModel>()->Proxies(nullptr);
                 LoadProxiesForProxyGroup(currentGroup);
+            }
+            if (yaml)
+            {
+                NotifyUser(hstring{L"新增 "} + to_hstring(imported) + L" 个节点。仅导入支持的 AnyTLS 和 SS，已去重。分组、规则和 DNS 未导入。", L"Clash 节点");
+                co_return;
             }
             NotifyUser(hstring{L"已导入 "} + to_hstring(imported) + L" 个节点，跳过 " +
                        to_hstring(duplicates) + L" 个重复节点和 " + to_hstring(unrecognized) + L" 条无效链接。", L"导入节点");

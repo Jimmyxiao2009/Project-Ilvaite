@@ -49,9 +49,17 @@ impl AnyTlsOutbound {
         } else {
             let next = self.next.upgrade().ok_or(FlowError::NoOutbound)?;
             let (inner, data) = next.create_outbound(ctx, &[]).await?;
-            if !inner.verified_tls() {
-                log::event("AnyTLS 拒绝未校验的 TLS");
-                return Err(FlowError::UnexpectedData);
+            match inner.tls_state() {
+                TlsState::Plain => {
+                    log::event("AnyTLS 未建立 TLS，已停止认证");
+                    return Err(FlowError::UnexpectedData);
+                }
+                TlsState::Encrypted => {
+                    log::event("AnyTLS 已加密，未验证服务器身份，已停止认证");
+                    return Err(FlowError::UnexpectedData);
+                }
+                TlsState::Verified => log::event("AnyTLS 已通过系统信任验证身份"),
+                TlsState::Pinned => log::event("AnyTLS 已通过绑定证书验证身份"),
             }
             let tls = CompatStream {
                 inner,

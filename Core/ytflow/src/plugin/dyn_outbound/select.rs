@@ -69,7 +69,19 @@ fn leaf_key(group: u32, plugins: &[v1::Plugin]) -> Option<String> {
     Some(format!("{:x}", hash.finalize()))
 }
 
+#[derive(serde::Deserialize, Default)]
+struct Source {
+    hints: Option<SourceHints>,
+}
+#[derive(serde::Deserialize, serde::Serialize)]
+pub(super) struct SourceHints {
+    skip_cert_verify: Option<bool>,
+    client_fingerprint: Option<String>,
+    tfo: Option<bool>,
+}
+
 pub(super) struct Selection {
+    pub(super) hints: Option<SourceHints>,
     pub(super) leaf_key: Option<String>,
     pub(super) pinned: bool,
     pub(super) observed: Option<ObservedLeaf>,
@@ -195,6 +207,7 @@ impl super::DynOutbound {
             idx,
             identity: None,
             leaf_key: None,
+            hints: None,
             pinned: false,
             observed: None,
             name: outbound.name.to_owned(),
@@ -226,6 +239,11 @@ impl super::DynOutbound {
             return Err(SelectError::BadPluginName);
         }
         let leaf_key = leaf_key(group, &plugins);
+        let hints = leaf_key
+            .as_ref()
+            .and_then(|_| plugins.last())
+            .and_then(|p| cbor4ii::serde::from_slice::<Source>(&p.param).ok())
+            .and_then(|s| s.hints);
         let leaf = leaf_key
             .as_deref()
             .map(self.read_leaf)
@@ -301,6 +319,7 @@ impl super::DynOutbound {
             udp,
             identity: Some(identity(group, version, &proxy)),
             leaf_key,
+            hints,
             observed,
             pinned,
             _plugin_set: Some(load_res.plugin_set),

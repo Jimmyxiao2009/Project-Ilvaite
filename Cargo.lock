@@ -2927,6 +2927,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "yaml-rust"
+version = "0.4.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "56c1936c4cc7a1c9ab21a1ebb602eb942ba868cbd44a99cb7cdc5892335e1c85"
+dependencies = [
+ "linked-hash-map",
+]
+
+[[package]]
 name = "ytflow"
 version = "0.7.3"
 dependencies = [
@@ -3016,6 +3025,7 @@ dependencies = [
  "toml_edit 0.22.12",
  "url",
  "uuid",
+ "yaml-rust",
  "ytflow",
 ]
 
