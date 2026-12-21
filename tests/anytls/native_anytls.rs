@@ -182,8 +182,13 @@ async fn run() {
                 let mut badctx = FlowContext::new(([127, 0, 0, 1], 0).into(), dest.clone());
                 assert!(outbound.create_outbound(&mut badctx, b"").await.is_err());
             }
-            assert!(diagnostics::snapshot().contains("请检查 SNI"));
+            assert!(
+                diagnostics::snapshot().contains("请检查 SNI"),
+                "{}",
+                diagnostics::snapshot()
+            );
             if pinned {
+                assert!(diagnostics::snapshot().contains("重新连接并独立校验"));
                 assert!(diagnostics::snapshot().contains("绑定证书完全匹配"));
                 println!("PASS second approved node certificate, hostname still checked");
             }

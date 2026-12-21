@@ -1,4 +1,5 @@
 use std::pin::Pin;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::task::Poll;
 
@@ -93,8 +94,10 @@ fn observed_certificate_cannot_be_silently_replaced() {
 }
 
 pub struct SslStreamFactory {
-    ctx: ssl::SslConnector,
-    leaf: Vec<X509>,
+    contexts: Vec<ssl::SslConnector>,
+    pins: Arc<Vec<Vec<u8>>>,
+    preferred: AtomicUsize,
+    observation: Option<ObservedLeaf>,
     sni: Option<String>,
     alpn_set: bool,
     verified: bool,
@@ -134,45 +137,40 @@ impl SslStreamFactory {
             None => (Vec::new(), None),
         };
         let alpn = encode_alpn(&alpn);
-        let mut alpn_set = false;
-        let mut builder = ssl::SslConnector::builder(ssl::SslMethod::tls())
-            .expect("Failed to create SSL Context builder");
-        if !alpn.is_empty() {
-            builder.set_alpn_protos(&alpn).expect("Failed to set ALPN");
-            alpn_set = true;
-        }
-        if skip_cert_check {
-            builder.set_verify_callback(openssl::ssl::SslVerifyMode::NONE, |_, _| true);
-        }
-        if !leaf.is_empty() {
-            // Never modify the shared Windows store. Hostname, validity and
-            // server purpose are still checked by the default OpenSSL verifier.
-            let mut store = X509StoreBuilder::new().expect("TLS certificate store");
-            for cert in &leaf {
+        let alpn_set = !alpn.is_empty();
+        // OpenSSL can choose the first same-subject issuer even when another
+        // approved self-signed leaf is an exact match. Keep stores independent.
+        let mut contexts = Vec::with_capacity(leaf.len().max(1));
+        for index in 0..leaf.len().max(1) {
+            let mut builder = ssl::SslConnector::builder(ssl::SslMethod::tls())
+                .expect("Failed to create SSL Context builder");
+            if alpn_set {
+                builder.set_alpn_protos(&alpn).expect("Failed to set ALPN");
+            }
+            if let Some(cert) = leaf.get(index) {
+                let mut store = X509StoreBuilder::new().expect("TLS certificate store");
                 store
                     .add_cert(cert.clone())
-                    .expect("distinct local certificates");
+                    .expect("fresh certificate store");
+                builder.set_cert_store(store.build());
+            } else if skip_cert_check {
+                builder.set_verify_callback(openssl::ssl::SslVerifyMode::NONE, |_, _| true);
+            } else {
+                #[cfg(windows)]
+                super::load_certs_windows::load(&mut builder);
             }
-            builder.set_cert_store(store.build());
-        } else if !skip_cert_check {
-            #[cfg(windows)]
-            super::load_certs_windows::load(&mut builder);
-        }
-        if let Some(candidate) = observation {
-            // Preserve OpenSSL's verdict. Never send credentials on a rejected handshake.
-            builder.set_verify_callback(ssl::SslVerifyMode::PEER, move |ok, ctx| {
-                if !ok && ctx.error_depth() == 0 && ctx.error().as_raw() == 18 {
-                    if let Some(der) = ctx.current_cert().and_then(|cert| cert.to_der().ok()) {
-                        candidate.record(der);
-                    }
-                }
-                ok
-            });
+            contexts.push(builder.build());
         }
         Self {
-            leaf,
+            contexts,
+            pins: Arc::new(
+                leaf.iter()
+                    .map(|cert| cert.to_der().expect("validated DER"))
+                    .collect(),
+            ),
+            preferred: AtomicUsize::new(0),
+            observation,
             verified: !skip_cert_check,
-            ctx: builder.build(),
             sni,
             alpn_set,
             next,
@@ -187,14 +185,47 @@ impl StreamOutboundFactory for SslStreamFactory {
         context: &mut FlowContext,
         initial_data: &'_ [u8],
     ) -> FlowResult<(Box<dyn Stream>, Buffer)> {
+        let first = self.preferred.load(Ordering::Relaxed);
+        let retry = Arc::new(AtomicUsize::new(usize::MAX));
+        let original = (self.pins.len() > 1).then(|| FlowContext {
+            local_peer: context.local_peer,
+            remote_peer: context.remote_peer.clone(),
+            af_sensitive: context.af_sensitive,
+            application_layer_protocol: context.application_layer_protocol.clone(),
+        });
+        let result = self
+            .connect(context, initial_data, first, retry.clone())
+            .await;
+        let alternate = retry.load(Ordering::Relaxed);
+        if result.is_err() && alternate != first && alternate < self.pins.len() {
+            if let Some(original) = original {
+                // Only error 18 with a locally approved DER can trigger one
+                // fresh handshake. Never reuse the rejected connection.
+                *context = original;
+                log::event("TLS 收到另一张已绑定证书，重新连接并独立校验");
+                return self.connect(context, initial_data, alternate, retry).await;
+            }
+        }
+        result
+    }
+}
+
+impl SslStreamFactory {
+    async fn connect(
+        &self,
+        context: &mut FlowContext,
+        initial_data: &[u8],
+        index: usize,
+        retry: Arc<AtomicUsize>,
+    ) -> FlowResult<(Box<dyn Stream>, Buffer)> {
         let Self {
-            ctx,
-            leaf,
             verified,
             sni,
             alpn_set,
             next,
+            ..
         } = self;
+        let ctx = &self.contexts[index];
         let outbound_factory = next.upgrade().ok_or(FlowError::NoOutbound)?;
 
         let ssl_config = ctx.configure().map_err(|_| {
@@ -211,6 +242,22 @@ impl StreamOutboundFactory for SslStreamFactory {
             log::event("TLS 主机名或 SNI 配置无效");
             FlowError::UnexpectedData
         })?;
+        if let Some(observed) = self.observation.clone() {
+            let pins = self.pins.clone();
+            let alternate = retry.clone();
+            ssl.set_verify_callback(ssl::SslVerifyMode::PEER, move |ok, ctx| {
+                if !ok && ctx.error_depth() == 0 && ctx.error().as_raw() == 18 {
+                    if let Some(der) = ctx.current_cert().and_then(|c| c.to_der().ok()) {
+                        match pins.iter().position(|p| p == &der) {
+                            Some(i) => alternate.store(i, Ordering::Relaxed),
+                            None => observed.record(der),
+                        }
+                    }
+                }
+                // Never override OpenSSL's verdict, including hostname/expiry.
+                ok
+            });
+        }
         if !alpn_set {
             let alpn = encode_alpn(&context.application_layer_protocol);
             if !alpn.is_empty() {
@@ -274,7 +321,10 @@ impl StreamOutboundFactory for SslStreamFactory {
         });
         if let Err(error) = Pin::new(&mut ssl_stream).do_handshake().await {
             let verify = ssl_stream.ssl().verify_result().as_raw();
-            if !leaf.is_empty() && matches!(verify, 18 | 19 | 20 | 21) {
+            if verify != 18 {
+                retry.store(usize::MAX, Ordering::Relaxed);
+            }
+            if !self.pins.is_empty() && matches!(verify, 18 | 19 | 20 | 21) {
                 log::code("TLS 未匹配已绑定证书或链无效，请核对新证书", verify);
             } else if verify != 0 {
                 log::verify_error(verify);
@@ -287,20 +337,18 @@ impl StreamOutboundFactory for SslStreamFactory {
             }
             return Err(FlowError::UnexpectedData);
         }
-        if !leaf.is_empty() {
+        if !self.pins.is_empty() {
             // Match the exact DER leaf even if the imported certificate is
             // capable of signing other valid certificates.
             let actual = ssl_stream
                 .ssl()
                 .peer_certificate()
                 .and_then(|c| c.to_der().ok());
-            if !actual.is_some_and(|der| {
-                leaf.iter()
-                    .any(|cert| cert.to_der().is_ok_and(|expected| expected == der))
-            }) {
+            if actual.as_ref() != self.pins.get(index) {
                 log::event("TLS 节点证书已变化，拒绝发送认证数据");
                 return Err(FlowError::UnexpectedData);
             }
+            self.preferred.store(index, Ordering::Relaxed);
             log::event("TLS 节点绑定证书完全匹配");
         }
         log::event(match (*verified, ssl_stream.ssl().version_str()) {
@@ -319,7 +367,7 @@ impl StreamOutboundFactory for SslStreamFactory {
         Pin::new(&mut ssl_stream).write_all(initial_data).await?;
 
         let mut flow = CompatFlow::new(ssl_stream, 4096);
-        flow.tls_state = match (!leaf.is_empty(), *verified) {
+        flow.tls_state = match (!self.pins.is_empty(), *verified) {
             (true, true) => TlsState::Pinned,
             (false, true) => TlsState::Verified,
             (_, false) => TlsState::Encrypted,
