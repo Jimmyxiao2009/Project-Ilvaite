@@ -43,3 +43,18 @@ jobs:
           python3 -m venv /tmp/xray-tests
           /tmp/xray-tests/bin/pip install cryptography==46.0.3
           /tmp/xray-tests/bin/python ../tests/anytls/vless_interop.py /tmp/xray --native
+      - name: Exercise subscription to AnyTLS via dynamic outbound, redirect, OpenSSL and sockets
+        working-directory: Core
+        run: |
+          mkdir -p ytflow-app-util/tests
+          cp ../tests/anytls/native_anytls.rs ytflow-app-util/tests/
+          cargo test --locked --target x86_64-unknown-linux-gnu -p ytflow-app-util --features ytflow/plugins --test native_anytls --no-run
+          git clone --depth=1 --branch v0.0.13 https://github.com/anytls/anytls-go.git /tmp/anytls-go
+          cd /tmp/anytls-go
+          test "$(git rev-parse HEAD)" = 9666872946857b50a74fdb692896d77b53773cb2
+          # Reference CLI creates a certificate with an empty SAN. Replace only
+          # its certificate source so the production client can verify localhost.
+          sed -i 's/tlsCert, _ := util.GenerateKeyPair(time.Now, "")/pair, err := tls.LoadX509KeyPair("cert.pem","key.pem"); if err != nil { panic(err) }; tlsCert := \&pair/; /"time"/d' cmd/server/main.go
+          go build -mod=readonly -o /tmp/anytls-server ./cmd/server
+          cd -
+          /tmp/xray-tests/bin/python ../tests/anytls/native_anytls.py /tmp/anytls-server

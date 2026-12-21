@@ -1,4 +1,6 @@
 #[cfg(feature = "plugins")]
+pub mod diagnostics;
+#[cfg(feature = "plugins")]
 pub mod dns_server;
 pub mod dyn_outbound;
 #[cfg(feature = "plugins")]

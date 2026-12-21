@@ -63,6 +63,11 @@ impl PluginResponder for Responder {
 
     fn on_request(&self, func: &str, params: &[u8]) -> PluginRequestResult<Vec<u8>> {
         Ok(match func {
+            "diagnostics" => to_vec(vec![], &crate::plugin::diagnostics::snapshot()).unwrap(),
+            "clear_diagnostics" => {
+                crate::plugin::diagnostics::clear();
+                to_vec(vec![], &()).unwrap()
+            }
             "probe" => {
                 let automatic: bool = from_slice(params)?;
                 self.monitor
@@ -83,7 +88,7 @@ impl PluginResponder for Responder {
                     .dyn_outbound
                     .manual_select(idx as usize)
                     .err()
-                    .map(|e| format!("{}", e));
+                    .map(|_| "节点加载失败，请查看连接日志");
                 to_vec(vec![], &err).unwrap()
             }
             "list_proxies" => {

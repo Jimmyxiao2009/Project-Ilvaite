@@ -174,20 +174,20 @@ impl StreamForwardHandler {
         let outbound = outbound_factory
             .create_outbound(&mut context, initial_data_ref)
             .await;
-        stat.0
-            .inner
-            .uplink_written
-            .fetch_add(initial_data_ref.len() as u64, Ordering::Relaxed);
-        drop(initial_data);
         let (mut outbound, initial_res) = match outbound {
             Ok(outbound) => outbound,
             Err(e) => {
-                // TODO: log error
                 // Shutdown inbound normally since it is the outbound that faults.
                 // Be careful not to trigger drainage etc. for the inbound in this case.
                 return crate::close_tx_boxed!(lower).and_then(|()| Err(e))?;
             }
         };
+        // Count bytes accepted by an established outbound only.
+        stat.0
+            .inner
+            .uplink_written
+            .fetch_add(initial_data_ref.len() as u64, Ordering::Relaxed);
+        drop(initial_data);
         if let Ok(initial_res_len) = NonZeroUsize::try_from(initial_res.len()) {
             let mut buf = crate::get_tx_buffer_boxed!(lower, initial_res_len)?;
             buf.extend_from_slice(&initial_res);
@@ -252,5 +252,37 @@ impl StreamHandler for StreamForwardHandler {
                 context,
             ));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::plugin::null::Null;
+
+    #[tokio::test]
+    async fn failed_dial_does_not_charge_initial_data() {
+        let stats = StatHandle::default();
+        stats.inner.tcp_connection_count.store(1, Ordering::Relaxed);
+        let (input, _peer) = tokio::io::duplex(1024);
+        let ctx = FlowContext::new(
+            ([127, 0, 0, 1], 9000).into(),
+            DestinationAddr {
+                host: HostName::Ip([127, 0, 0, 1].into()),
+                port: 80,
+            },
+        );
+        let ret = StreamForwardHandler::handle_stream(
+            Arc::new(Null),
+            Box::new(CompatFlow::new(input, 4096)),
+            0,
+            vec![1; 512],
+            StatGuard(stats.clone()),
+            Box::new(ctx),
+        )
+        .await;
+        assert!(ret.is_err());
+        assert_eq!(stats.inner.uplink_written.load(Ordering::Relaxed), 0);
+        assert_eq!(stats.inner.tcp_connection_count.load(Ordering::Relaxed), 0);
     }
 }

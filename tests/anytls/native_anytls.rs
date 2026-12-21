@@ -1,0 +1,122 @@
+//! No public endpoints, no permanent trust changes. Use with native_anytls.py.
+use base64::Engine;
+use std::{env, future::poll_fn, sync::Arc, time::Duration};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use ytflow::{
+    data::*,
+    flow::*,
+    plugin::{diagnostics, dyn_outbound::DynOutbound, null::Null, socket::SocketOutboundFactory},
+    tokio,
+};
+use ytflow_app_util::{proxy::data::compose_data_proxy_v1, subscription::decode_subscription};
+
+#[test]
+fn full_anytls() {
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap()
+        .block_on(async {
+            tokio::time::timeout(Duration::from_secs(45), run())
+                .await
+                .unwrap()
+        });
+}
+
+async fn run() {
+    let port: u16 = env::var("ANY_PORT").unwrap().parse().unwrap();
+    let db = Database::open(env::var("ANY_DB").unwrap()).unwrap();
+    let conn = db.connect().unwrap();
+    let group = ProxyGroup::create("test".into(), "manual".into(), &conn).unwrap();
+    let mut links = String::new();
+    for (password, sni) in [
+        ("test-pass", "localhost"),
+        ("test-pass", "wrong.example"),
+        ("wrong-pass", "localhost"),
+    ] {
+        links.push_str(&format!("anytls://{password}@127.0.0.1:{port}?fp=chrome&insecure=1&sni={sni}&type=tcp#private-label\n"));
+    }
+    let feed = base64::engine::general_purpose::STANDARD.encode(links);
+    let (sub, _) = decode_subscription(feed.as_bytes()).unwrap();
+    assert_eq!(sub.proxies.len(), 3);
+    for proxy in sub.proxies {
+        let bytes = compose_data_proxy_v1(&proxy).unwrap();
+        Proxy::create(group.into(), proxy.name, bytes, 0, &conn).unwrap();
+    }
+    let resolver: Arc<dyn Resolver> = Arc::new(Null);
+    let raw: Arc<dyn StreamOutboundFactory> = Arc::new(SocketOutboundFactory {
+        bind_addr_v4: Some("0.0.0.0:0".parse().unwrap()),
+        bind_addr_v6: None,
+        resolver: Arc::downgrade(&resolver),
+    });
+    let udp: Arc<dyn DatagramSessionFactory> = Arc::new(Null);
+    let outbound = DynOutbound::new(
+        db,
+        PluginCache::new(1.into(), None),
+        vec![],
+        Arc::downgrade(&raw),
+        Arc::downgrade(&udp),
+    );
+    outbound.load_proxies().unwrap();
+    let ports = env::var("ANY_TARGETS").unwrap();
+    for (i, p) in ports.split(',').enumerate() {
+        let host = if i % 2 == 0 { "127.0.0.1" } else { "::1" };
+        let dest = DestinationAddr {
+            host: HostName::Ip(host.parse().unwrap()),
+            port: p.parse().unwrap(),
+        };
+        let mut ctx = FlowContext::new(([127, 0, 0, 1], 0).into(), dest.clone());
+        if i == 0 {
+            assert!(outbound.create_outbound(&mut ctx, b"").await.is_err());
+            for bad in [1, 2] {
+                outbound.manual_select(bad).unwrap();
+                let mut badctx = FlowContext::new(([127, 0, 0, 1], 0).into(), dest.clone());
+                assert!(outbound.create_outbound(&mut badctx, b"").await.is_err());
+            }
+            assert!(diagnostics::snapshot().contains("不匹配"));
+            outbound.manual_select(0).unwrap();
+            println!("PASS AnyTLS no selection, mismatched hostname and wrong password rejected");
+        }
+        if i < 2 {
+            let data = vec![0x51; 70000];
+            let (inner, prefix) = outbound
+                .create_outbound(&mut ctx, &data[..37])
+                .await
+                .unwrap();
+            let mut stream = CompatStream {
+                inner,
+                reader: StreamReader::new(4096, prefix),
+            };
+            stream.write_all(&data[37..]).await.unwrap();
+            stream.flush().await.unwrap();
+            let mut got = vec![0; data.len()];
+            stream.read_exact(&mut got).await.unwrap();
+            assert!(got == data);
+            println!("PASS AnyTLS production TLS TCP {host}");
+        } else {
+            let mut session = outbound.bind(Box::new(ctx)).await.unwrap();
+            let query = b"\x12\x34\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00\x03www\x07example\x03org\x00\x00\x01\x00\x01";
+            poll_fn(|cx| session.poll_send_ready(cx)).await;
+            session.send_to(dest.clone(), query.to_vec());
+            let (peer, reply) = poll_fn(|cx| session.poll_recv_from(cx)).await.unwrap();
+            assert_eq!(peer, dest);
+            assert_eq!(&reply[..4], b"\x12\x34\x81\x80");
+            assert!(reply.ends_with(&[192, 0, 2, 10]));
+            poll_fn(|cx| session.poll_shutdown(cx)).await.unwrap();
+            println!("PASS AnyTLS production TLS UDP DNS {host}");
+        }
+    }
+    let log = diagnostics::snapshot();
+    assert!(log.contains("证书校验通过") && log.contains("已收到开流确认"));
+    for forbidden in [
+        "test-pass",
+        "wrong-pass",
+        "localhost",
+        "wrong.example",
+        "127.0.0.1",
+        "private-label",
+    ] {
+        assert!(!log.contains(forbidden));
+    }
+    println!("PASS AnyTLS diagnostics omit private fields");
+}

@@ -2,7 +2,7 @@ use crate::config::factory::*;
 use crate::config::*;
 use crate::data::PluginId;
 #[cfg(feature = "plugins")]
-use crate::data::{DataResult, PluginCache};
+use crate::data::PluginCache;
 #[cfg(feature = "plugins")]
 use crate::plugin::dyn_outbound;
 
@@ -54,17 +54,6 @@ impl<'de> DynOutboundFactory<'de> {
     }
 }
 
-#[cfg(feature = "plugins")]
-fn init_plugin(plugin: &dyn_outbound::DynOutbound, cache: &PluginCache) -> DataResult<()> {
-    plugin.load_proxies()?;
-    let last_selection = cache
-        .get(dyn_outbound::PLUGIN_CACHE_KEY_LAST_SELECT)?
-        .unwrap_or_default();
-    // TODO: return errors
-    let _ = plugin.manual_select(last_selection);
-    Ok(())
-}
-
 impl<'de> Factory for DynOutboundFactory<'de> {
     #[cfg(feature = "plugins")]
     fn load(&mut self, plugin_name: String, set: &mut PartialPluginSet) -> LoadResult<()> {
@@ -110,8 +99,9 @@ impl<'de> Factory for DynOutboundFactory<'de> {
             dyn_outbound::DynOutbound::new(db, cache.clone(), vec![], tcp_next, udp_next)
         });
 
-        // TODO: return errors
-        let _ = init_plugin(&factory, &cache);
+        if factory.restore().is_err() {
+            crate::plugin::diagnostics::event("读取节点或选择记录失败，请手动选择");
+        }
 
         set.control_hub.create_plugin_control(
             plugin_name.clone(),

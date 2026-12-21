@@ -10,6 +10,7 @@ use tokio::time::{sleep, timeout, Instant};
 
 use super::DynOutbound;
 use crate::flow::*;
+use crate::plugin::diagnostics as log;
 use crate::plugin::tls::SslStreamFactory;
 
 const HOST: &str = "connectivitycheck.gstatic.com";
@@ -168,10 +169,15 @@ fn best(delays: &[i32]) -> Option<usize> {
 }
 
 async fn measure(outbound: &DynOutbound, idx: usize) -> i32 {
-    let Ok(candidate) = outbound.load_proxy(idx) else {
-        return -1;
-    };
-    check(&candidate.tcp).await
+    log::trace(async {
+        log::code("测速开始，节点序号", idx as i32 + 1);
+        let Ok(candidate) = outbound.load_proxy(idx) else {
+            log::event("测速无法加载节点");
+            return -1;
+        };
+        check(&candidate.tcp).await
+    })
+    .await
 }
 
 async fn check(tcp: &Arc<dyn StreamOutboundFactory>) -> i32 {
@@ -195,10 +201,20 @@ async fn check(tcp: &Arc<dyn StreamOutboundFactory>) -> i32 {
         };
         status_204(&mut stream).await.then_some(())
     };
-    if matches!(timeout(DEADLINE, probe).await, Ok(Some(()))) {
-        start.elapsed().as_millis().max(1) as i32
-    } else {
-        -1
+    match timeout(DEADLINE, probe).await {
+        Ok(Some(())) => {
+            let ms = start.elapsed().as_millis().max(1) as i32;
+            log::code("测速 HTTPS 204 成功，毫秒", ms);
+            ms
+        }
+        Ok(None) => {
+            log::event("测速未取得 HTTPS 204");
+            -1
+        }
+        Err(_) => {
+            log::event("测速超时（8 秒）");
+            -1
+        }
     }
 }
 

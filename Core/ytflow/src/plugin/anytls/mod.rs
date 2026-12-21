@@ -3,6 +3,7 @@ mod wire;
 
 use super::shadowsocks::util::{parse_dest, write_dest};
 use crate::flow::*;
+use crate::plugin::diagnostics as log;
 use async_trait::async_trait;
 use std::sync::{Arc, Mutex, Weak};
 use std::task::{Context, Poll};
@@ -40,30 +41,50 @@ impl AnyTlsOutbound {
         dest: Vec<u8>,
         first: &[u8],
     ) -> FlowResult<DuplexStream> {
+        log::event("AnyTLS 开始，强制证书校验，无浏览器指纹模拟");
         let idle = self.pool.lock().unwrap().pop();
         let (seq, mut session) = if let Some((seq, session, _)) = idle {
+            log::event("AnyTLS 复用空闲会话");
             (seq, session)
         } else {
             let next = self.next.upgrade().ok_or(FlowError::NoOutbound)?;
             let (inner, data) = next.create_outbound(ctx, &[]).await?;
             if !inner.verified_tls() {
+                log::event("AnyTLS 拒绝未校验的 TLS");
                 return Err(FlowError::UnexpectedData);
             }
             let tls = CompatStream {
                 inner,
                 reader: StreamReader::new(4096, data),
             };
-            let session = Session::new(tls, &self.password, self.policy.clone()).await?;
+            let session = Session::new(tls, &self.password, self.policy.clone())
+                .await
+                .map_err(|err| {
+                    log::io("AnyTLS 认证数据写入失败", &err);
+                    err
+                })?;
+            log::event("AnyTLS 认证数据已发出");
             let mut seq = self.serial.lock().unwrap();
             *seq += 1;
             (*seq, session)
         };
-        session.open(&dest, first).await?;
+        session.open(&dest, first).await.map_err(|err| {
+            use std::io::ErrorKind::*;
+            log::event(match err.kind() {
+                PermissionDenied => "AnyTLS 服务端返回警告",
+                ConnectionRefused => "AnyTLS 服务端拒绝目标连接",
+                TimedOut => "AnyTLS 等待服务端确认超时",
+                UnexpectedEof | ConnectionReset => "AnyTLS 确认前断开，请核对密码和协议",
+                _ => "AnyTLS 打开流失败",
+            });
+            err
+        })?;
+        log::event("AnyTLS 已收到开流确认或首包");
         let (local, remote) = io::duplex(16384);
         let pool = Arc::downgrade(&self.pool);
         tokio::spawn(async move {
             if let Err(e) = session.relay(remote).await {
-                eprintln!("AnyTLS relay: {:?}", e.kind());
+                log::io("AnyTLS 转发中断", &e);
                 return;
             }
             let timestamp = tokio::time::Instant::now();
@@ -94,10 +115,10 @@ impl AnyTlsOutbound {
     ) -> FlowResult<DuplexStream> {
         let result = timeout(Duration::from_secs(25), self.connect(ctx, dest, first))
             .await
-            .map_err(|_| std::io::Error::from(std::io::ErrorKind::TimedOut))?;
-        if let Err(ref e) = result {
-            eprintln!("AnyTLS connection failed: {}", e);
-        }
+            .map_err(|_| {
+                log::event("AnyTLS 建连总超时（25 秒）");
+                std::io::Error::from(std::io::ErrorKind::TimedOut)
+            })?;
         result
     }
 }

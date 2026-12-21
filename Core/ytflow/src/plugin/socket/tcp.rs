@@ -9,6 +9,7 @@ use tokio::net::{TcpSocket, TcpStream};
 use tokio::time::timeout;
 
 use crate::flow::*;
+use crate::plugin::diagnostics as log;
 
 fn prepare_socket(socket: &socket2::Socket) -> io::Result<()> {
     socket.set_nodelay(true)?;
@@ -70,7 +71,14 @@ async fn dial_socket_v4(
         bind_v4(&mut socket)?
     };
     let socket = TcpSocket::from_std_stream(socket.into());
-    Ok(socket.connect(SocketAddrV4::new(ip, port).into()).await?)
+    log::event("TCP IPv4 正在连接");
+    Ok(socket
+        .connect(SocketAddrV4::new(ip, port).into())
+        .await
+        .map_err(|e| {
+            log::io("TCP IPv4 连接失败", &e);
+            e
+        })?)
 }
 
 async fn dial_socket_v6(
@@ -90,9 +98,14 @@ async fn dial_socket_v6(
         bind_v6(&mut socket)?
     };
     let socket = TcpSocket::from_std_stream(socket.into());
+    log::event("TCP IPv6 正在连接");
     Ok(socket
         .connect(SocketAddrV6::new(ip, port, 0, 0).into())
-        .await?)
+        .await
+        .map_err(|e| {
+            log::io("TCP IPv6 连接失败", &e);
+            e
+        })?)
 }
 
 pub async fn dial_stream(
@@ -102,6 +115,9 @@ pub async fn dial_stream(
     bind_v6: Option<impl Fn(&mut socket2::Socket) -> FlowResult<()>>,
     initial_data: &[u8],
 ) -> FlowResult<(Box<dyn Stream>, Buffer)> {
+    if matches!(context.remote_peer.host, HostName::DomainName(_)) {
+        log::event("DNS 正在解析出站地址");
+    }
     let port = context.remote_peer.port;
     let mut tcp_stream = match (context.remote_peer.host.clone(), bind_v4, bind_v6) {
         (HostName::Ip(IpAddr::V4(ip)), Some(bind_v4), _) => {
@@ -226,6 +242,7 @@ pub async fn dial_stream(
         }
         _ => return Err(FlowError::NoOutbound),
     };
+    log::event("TCP 已连接");
     if !initial_data.is_empty() {
         tcp_stream.write_all(initial_data).await?;
     }

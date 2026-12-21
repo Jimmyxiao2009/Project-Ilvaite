@@ -6,6 +6,7 @@ use itertools::Itertools;
 
 use crate::data::{self, DataResult, Database, PluginCache};
 use crate::flow::*;
+use crate::plugin::diagnostics as log;
 
 pub struct FixedOutbound {
     pub name: String,
@@ -69,23 +70,43 @@ impl StreamOutboundFactory for DynOutbound {
         context: &mut FlowContext,
         initial_data: &'_ [u8],
     ) -> FlowResult<(Box<dyn Stream>, Buffer)> {
-        let next = (**self.current.load())
-            .as_ref()
-            .ok_or(FlowError::NoOutbound)?
-            .tcp
-            .clone();
-        next.create_outbound(context, initial_data).await
+        let current = self.current.load_full();
+        let Some(selected) = current.as_ref() else {
+            log::event("TCP 无已加载节点，请手动选择");
+            return Err(FlowError::NoOutbound);
+        };
+        log::trace(async {
+            log::code("代理 TCP 开始，节点序号", selected.idx as i32 + 1);
+            let result = selected.tcp.create_outbound(context, initial_data).await;
+            log::event(if result.is_ok() {
+                "代理 TCP 出站已建立"
+            } else {
+                "代理 TCP 出站失败"
+            });
+            result
+        })
+        .await
     }
 }
 
 #[async_trait]
 impl DatagramSessionFactory for DynOutbound {
     async fn bind(&self, context: Box<FlowContext>) -> FlowResult<Box<dyn DatagramSession>> {
-        let next = (**self.current.load())
-            .as_ref()
-            .ok_or(FlowError::NoOutbound)?
-            .udp
-            .clone();
-        next.bind(context).await
+        let current = self.current.load_full();
+        let Some(selected) = current.as_ref() else {
+            log::event("UDP 无已加载节点，请手动选择");
+            return Err(FlowError::NoOutbound);
+        };
+        log::trace(async {
+            log::code("代理 UDP 开始，节点序号", selected.idx as i32 + 1);
+            let result = selected.udp.bind(context).await;
+            log::event(if result.is_ok() {
+                "UDP 出站已建立"
+            } else {
+                "UDP 出站失败"
+            });
+            result
+        })
+        .await
     }
 }

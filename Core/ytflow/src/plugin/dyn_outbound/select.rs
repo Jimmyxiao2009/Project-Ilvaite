@@ -5,13 +5,25 @@ use itertools::Itertools;
 use thiserror::Error;
 
 use super::config::v1;
-use super::PLUGIN_CACHE_KEY_LAST_SELECT;
+use crate::plugin::diagnostics as log;
+use sha2::{Digest, Sha256};
+const SAVED: &str = "ilvaite.selection.v1";
+
+fn identity(group: u32, version: u16, config: &[u8]) -> [u8; 32] {
+    Sha256::new()
+        .chain_update(group.to_le_bytes())
+        .chain_update(version.to_le_bytes())
+        .chain_update(config)
+        .finalize()
+        .into()
+}
 use crate::config::PluginSet;
 use crate::flow::{DatagramSessionFactory, StreamOutboundFactory};
 use crate::plugin::null::Null;
 
 pub(super) struct Selection {
     pub(super) idx: usize,
+    identity: Option<[u8; 32]>,
     pub(super) name: String,
     pub(super) tcp: Arc<dyn StreamOutboundFactory>,
     pub(super) udp: Arc<dyn DatagramSessionFactory>,
@@ -39,15 +51,61 @@ pub enum SelectError {
 }
 
 impl super::DynOutbound {
+    pub(crate) fn restore(&self) -> crate::data::DataResult<()> {
+        self.load_proxies()?;
+        let list = self.proxy_list.load_full();
+        log::code("已读取节点数量", list.0.len() as i32);
+        let idx = if let Some(saved) = self.plugin_cache.get::<[u8; 32]>(SAVED)? {
+            let Some(idx) = list
+                .0
+                .iter()
+                .position(|(p, g)| identity(g.0, p.proxy_version, &p.proxy) == saved)
+            else {
+                log::event("原节点已删除或配置已变，请重新选择");
+                return Ok(());
+            };
+            idx + self.fixed_outbounds.len()
+        } else if self
+            .plugin_cache
+            .get::<usize>(super::PLUGIN_CACHE_KEY_LAST_SELECT)?
+            .is_some()
+        {
+            log::event("旧版仅保存序号，请重新选择一次节点");
+            return Ok(());
+        } else if !list.0.is_empty() {
+            self.fixed_outbounds.len()
+        } else {
+            log::event("尚无节点，请导入订阅");
+            return Ok(());
+        };
+        if self.manual_select(idx).is_err() {
+            log::event("启动恢复失败，请手动选择节点");
+        }
+        Ok(())
+    }
+
     pub fn manual_select(&self, idx: usize) -> Result<(), SelectError> {
         let new_selection = if idx >= self.fixed_outbounds.len() {
-            self.load_proxy(idx)?
+            self.load_proxy(idx)
         } else {
-            self.load_fixed_outbound(idx)?
-        };
+            self.load_fixed_outbound(idx)
+        }
+        .map_err(|e| {
+            log::event(match &e {
+                SelectError::ProxyNotFound => "节点不存在",
+                SelectError::PluginLoadError(_) => "节点插件加载失败",
+                SelectError::NoOutbound | SelectError::EntrypointNotFound(_) => "节点缺少出站入口",
+                _ => "节点格式或配置解析失败",
+            });
+            e
+        })?;
+        if let Some(key) = new_selection.identity {
+            if self.plugin_cache.set(SAVED, &key).is_err() {
+                log::event("节点选择保存失败");
+            }
+        }
         self.current.store(Arc::new(Some(new_selection)));
-        // TODO: log error
-        let _ = self.plugin_cache.set(PLUGIN_CACHE_KEY_LAST_SELECT, &idx);
+        log::code("节点加载成功，序号", idx as i32 + 1);
         Ok(())
     }
     pub(super) fn load_fixed_outbound(&self, idx: usize) -> Result<Selection, SelectError> {
@@ -59,6 +117,7 @@ impl super::DynOutbound {
         let udp = outbound.udp_next.upgrade().ok_or(SelectError::NoOutbound)?;
         Ok(Selection {
             idx,
+            identity: None,
             name: outbound.name.to_owned(),
             tcp,
             udp,
@@ -66,12 +125,12 @@ impl super::DynOutbound {
         })
     }
     pub(super) fn load_proxy(&self, idx: usize) -> Result<Selection, SelectError> {
-        let (proxy, version, name) = self
+        let (proxy, version, name, group) = self
             .proxy_list
             .load()
             .0
             .get(idx - self.fixed_outbounds.len())
-            .map(|(p, _)| (p.proxy.clone(), p.proxy_version, p.name.clone()))
+            .map(|(p, g)| (p.proxy.clone(), p.proxy_version, p.name.clone(), g.0))
             .ok_or(SelectError::ProxyNotFound)?;
         if version != 0 {
             return Err(SelectError::BadProxyVersion(version));
@@ -135,7 +194,20 @@ impl super::DynOutbound {
             name,
             tcp,
             udp,
+            identity: Some(identity(group, version, &proxy)),
             _plugin_set: Some(load_res.plugin_set),
         })
     }
+}
+
+#[test]
+fn restore_is_independent_of_row_position_and_label() {
+    let saved = identity(7, 0, b"config");
+    let updated = [
+        identity(7, 0, b"new"),
+        identity(2, 0, b"config"),
+        identity(7, 0, b"config"),
+    ];
+    assert_eq!(updated.iter().position(|v| *v == saved), Some(2));
+    assert_ne!(saved, identity(7, 1, b"config"));
 }

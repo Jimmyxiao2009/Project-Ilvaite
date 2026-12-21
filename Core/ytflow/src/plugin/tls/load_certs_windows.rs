@@ -23,19 +23,30 @@ pub(crate) fn query_slice_from_ibuffer_mut(buf: &mut IBuffer) -> &mut [u8] {
 }
 
 fn load_store() -> X509Store {
-    let cert_query = Certificates::CertificateQuery::new().unwrap();
-    cert_query.SetStoreName(&"ROOT".into()).unwrap();
-    let all_certs = Certificates::CertificateStores::FindAllWithQueryAsync(&cert_query)
-        .unwrap()
-        .get()
-        .unwrap();
+    use crate::plugin::diagnostics as log;
     let mut builder = X509StoreBuilder::new().unwrap();
-    for cert in all_certs {
-        let mut buf = cert.GetCertificateBlob().unwrap();
-        let buf = query_slice_from_ibuffer_mut(&mut buf);
-        let cert = X509::from_der(buf).unwrap();
-        builder.add_cert(cert).unwrap();
+    let mut count = 0;
+    let result = (|| -> windows::core::Result<()> {
+        let cert_query = Certificates::CertificateQuery::new()?;
+        cert_query.SetStoreName(&"ROOT".into())?;
+        let all = Certificates::CertificateStores::FindAllWithQueryAsync(&cert_query)?.get()?;
+        for cert in all {
+            let Ok(mut buf) = cert.GetCertificateBlob() else {
+                continue;
+            };
+            let Ok(cert) = X509::from_der(query_slice_from_ibuffer_mut(&mut buf)) else {
+                continue;
+            };
+            if builder.add_cert(cert).is_ok() {
+                count += 1;
+            }
+        }
+        Ok(())
+    })();
+    if let Err(error) = result {
+        log::code("无法读取系统 ROOT，HRESULT", error.code().0);
     }
+    log::code("TLS 已加载系统根证书数", count);
     builder.build()
 }
 
