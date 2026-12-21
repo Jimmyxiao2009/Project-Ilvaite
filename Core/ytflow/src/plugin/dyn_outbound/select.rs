@@ -21,7 +21,56 @@ use crate::config::PluginSet;
 use crate::flow::{DatagramSessionFactory, StreamOutboundFactory};
 use crate::plugin::null::Null;
 
+#[cfg(windows)]
+pub(super) fn local_leaf(key: &str) -> Result<Option<Vec<u8>>, ()> {
+    use base64::Engine;
+    use windows::{core::HSTRING, Storage::ApplicationData};
+    let read = || -> windows::core::Result<Option<HSTRING>> {
+        let settings = ApplicationData::Current()?.LocalSettings()?.Values()?;
+        let key = HSTRING::from(format!("Ilvaite.Leaf.v1.{key}").as_str());
+        if !settings.HasKey(&key)? {
+            return Ok(None);
+        }
+        Ok(Some(HSTRING::try_from(settings.Lookup(&key)?)?))
+    };
+    read()
+        .map_err(|_| ())?
+        .map(|v| {
+            base64::engine::general_purpose::STANDARD
+                .decode(v.to_string_lossy())
+                .map_err(|_| ())
+        })
+        .transpose()
+}
+
+#[cfg(not(windows))]
+pub(super) fn local_leaf(_: &str) -> Result<Option<Vec<u8>>, ()> {
+    Ok(None)
+}
+
+// Single-hop AnyTLS only. Never include credentials or names in the UI key.
+// Bind to the group, redirect endpoint and TLS configuration, not list order.
+fn leaf_key(group: u32, plugins: &[v1::Plugin]) -> Option<String> {
+    let [tls, redirect, protocol] = plugins else {
+        return None;
+    };
+    if tls.plugin != "tls-client"
+        || redirect.plugin != "redirect"
+        || protocol.plugin != "anytls-client"
+    {
+        return None;
+    }
+    let mut hash = Sha256::new().chain_update(group.to_le_bytes());
+    for part in [tls, redirect] {
+        hash.update((part.param.len() as u64).to_le_bytes());
+        hash.update(&part.param[..]);
+    }
+    Some(format!("{:x}", hash.finalize()))
+}
+
 pub(super) struct Selection {
+    pub(super) leaf_key: Option<String>,
+    pub(super) pinned: bool,
     pub(super) idx: usize,
     identity: Option<[u8; 32]>,
     pub(super) name: String,
@@ -34,6 +83,8 @@ pub(super) struct Selection {
 pub enum SelectError {
     #[error("bad proxy version: {0}")]
     BadProxyVersion(u16),
+    #[error("cannot read local certificate")]
+    BadCertificate,
     #[error("proxy not found")]
     ProxyNotFound,
     #[error("failed to parse proxy")]
@@ -84,6 +135,28 @@ impl super::DynOutbound {
         Ok(())
     }
 
+    pub(super) fn reload_leaf(&self, key: &str) -> bool {
+        let current = self.current.load_full();
+        let Some(active) = current.as_ref() else {
+            return false;
+        };
+        if active.leaf_key.as_deref() != Some(key) {
+            return false;
+        }
+        // A refresh may have reordered the node list. Never select by stale index.
+        self.current.store(Arc::new(None));
+        let result = self
+            .proxy_list
+            .load()
+            .0
+            .iter()
+            .position(|(p, group)| {
+                Some(identity(group.0, p.proxy_version, &p.proxy)) == active.identity
+            })
+            .map(|i| i + self.fixed_outbounds.len());
+        result.is_some_and(|i| self.manual_select(i).is_ok())
+    }
+
     pub fn manual_select(&self, idx: usize) -> Result<(), SelectError> {
         let new_selection = if idx >= self.fixed_outbounds.len() {
             self.load_proxy(idx)
@@ -92,6 +165,7 @@ impl super::DynOutbound {
         }
         .map_err(|e| {
             log::event(match &e {
+                SelectError::BadCertificate => "本机节点证书读取失败，拒绝连接",
                 SelectError::ProxyNotFound => "节点不存在",
                 SelectError::PluginLoadError(_) => "节点插件加载失败",
                 SelectError::NoOutbound | SelectError::EntrypointNotFound(_) => "节点缺少出站入口",
@@ -118,6 +192,8 @@ impl super::DynOutbound {
         Ok(Selection {
             idx,
             identity: None,
+            leaf_key: None,
+            pinned: false,
             name: outbound.name.to_owned(),
             tcp,
             udp,
@@ -146,6 +222,23 @@ impl super::DynOutbound {
         {
             return Err(SelectError::BadPluginName);
         }
+        let leaf_key = leaf_key(group.0, &plugins);
+        let leaf = leaf_key
+            .as_deref()
+            .map(self.read_leaf)
+            .transpose()
+            .map_err(|_| SelectError::BadCertificate)?
+            .flatten()
+            .map(|der| {
+                let cert =
+                    openssl::x509::X509::from_der(&der).map_err(|_| SelectError::BadCertificate)?;
+                if cert.to_der().ok().as_ref() != Some(&der) {
+                    return Err(SelectError::BadCertificate);
+                }
+                Ok(cert)
+            })
+            .transpose()?;
+        let pinned = leaf.is_some();
         let plugins = plugins.into_iter().map(|p| p.into()).collect_vec();
 
         let mut preset_stream_outbounds = BTreeMap::new();
@@ -170,7 +263,8 @@ impl super::DynOutbound {
             return Err(SelectError::ConfigParseError(errs));
         }
 
-        let mut load_res = loader.load_all(&tokio::runtime::Handle::current(), Some(&self.db));
+        let mut load_res =
+            loader.load_with_leaf(&tokio::runtime::Handle::current(), Some(&self.db), leaf);
         if !load_res.errors.is_empty() {
             return Err(SelectError::PluginLoadError(load_res.errors));
         }
@@ -195,6 +289,8 @@ impl super::DynOutbound {
             tcp,
             udp,
             identity: Some(identity(group, version, &proxy)),
+            leaf_key,
+            pinned,
             _plugin_set: Some(load_res.plugin_set),
         })
     }

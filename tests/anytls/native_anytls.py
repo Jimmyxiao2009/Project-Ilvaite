@@ -1,6 +1,8 @@
 """Run the production proxy pipeline against anytls-go. Loopback fixtures only."""
 import os
 from pathlib import Path
+from cryptography import x509
+from cryptography.hazmat.primitives.serialization import Encoding
 import subprocess
 import sys
 import tempfile
@@ -12,7 +14,7 @@ from interop import endpoint, serve, stop
 from vless_interop import make_tls
 
 
-def run():
+def run(pinned):
     with ExitStack() as stack:
         folder = Path(stack.enter_context(tempfile.TemporaryDirectory()))
         cert = make_tls(folder)
@@ -38,10 +40,20 @@ def run():
         env = dict(os.environ, SSL_CERT_FILE=cert["certificateFile"], ANY_PORT=str(address[1]),
                    ANY_DB=str(folder/"fixture.db"),
                    ANY_TARGETS=",".join(str(s.getsockname()[1]) for s in targets))
+        if pinned:
+            # A different trusted certificate ensures the node needs its own leaf.
+            other = folder / "other"
+            other.mkdir()
+            env["SSL_CERT_FILE"] = make_tls(other)["certificateFile"]
+            for key, path in [("LEAF", cert["certificateFile"]), ("OTHER", env["SSL_CERT_FILE"])]:
+                der = folder / (key + ".der")
+                der.write_bytes(x509.load_pem_x509_certificate(Path(path).read_bytes()).public_bytes(Encoding.DER))
+                env[key] = str(der)
         subprocess.run(["cargo", "test", "--locked", "--target", "x86_64-unknown-linux-gnu",
                         "-p", "ytflow-app-util", "--features", "ytflow/plugins",
                         "--test", "native_anytls", "--", "--nocapture"], env=env, check=True, timeout=110)
 
 
 if __name__ == "__main__":
-    run()
+    run(False)
+    run(True)

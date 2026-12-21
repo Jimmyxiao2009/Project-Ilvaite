@@ -51,11 +51,12 @@ impl<'de> Factory for TlsFactory<'de> {
                 }
             };
 
-            tls::SslStreamFactory::new(
+            tls::SslStreamFactory::with_leaf(
                 next,
                 std::mem::take(&mut self.alpn),
                 self.skip_cert_check,
                 self.sni.map(|s| s.to_string()),
+                set.node_leaf.clone(),
             )
         });
         set.fully_constructed

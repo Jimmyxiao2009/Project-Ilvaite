@@ -4,7 +4,10 @@ use std::task::Poll;
 
 use async_trait::async_trait;
 use futures::future::poll_fn;
-use openssl::ssl;
+use openssl::{
+    ssl,
+    x509::{store::X509StoreBuilder, X509},
+};
 use tokio::io::AsyncWriteExt;
 
 use super::initial_data_extract_stream::InitialDataExtractStream;
@@ -13,6 +16,7 @@ use crate::plugin::diagnostics as log;
 
 pub struct SslStreamFactory {
     ctx: ssl::SslConnector,
+    leaf: Option<X509>,
     sni: Option<String>,
     alpn_set: bool,
     verified: bool,
@@ -36,6 +40,17 @@ impl SslStreamFactory {
         skip_cert_check: bool,
         sni: Option<String>,
     ) -> Self {
+        Self::with_leaf(next, alpn, skip_cert_check, sni, None)
+    }
+
+    pub(crate) fn with_leaf(
+        next: Weak<dyn StreamOutboundFactory>,
+        alpn: Vec<&str>,
+        skip_cert_check: bool,
+        sni: Option<String>,
+        leaf: Option<X509>,
+    ) -> Self {
+        let skip_cert_check = skip_cert_check && leaf.is_none();
         let alpn = encode_alpn(&alpn);
         let mut alpn_set = false;
         let mut builder = ssl::SslConnector::builder(ssl::SslMethod::tls())
@@ -47,11 +62,20 @@ impl SslStreamFactory {
         if skip_cert_check {
             builder.set_verify_callback(openssl::ssl::SslVerifyMode::NONE, |_, _| true);
         }
-        #[cfg(windows)]
-        if !skip_cert_check {
+        if let Some(cert) = &leaf {
+            // Never modify the shared Windows store. Hostname, validity and
+            // server purpose are still checked by the default OpenSSL verifier.
+            let mut store = X509StoreBuilder::new().expect("TLS certificate store");
+            store
+                .add_cert(cert.clone())
+                .expect("fresh certificate store");
+            builder.set_cert_store(store.build());
+        } else if !skip_cert_check {
+            #[cfg(windows)]
             super::load_certs_windows::load(&mut builder);
         }
         Self {
+            leaf,
             verified: !skip_cert_check,
             ctx: builder.build(),
             sni,
@@ -70,6 +94,7 @@ impl StreamOutboundFactory for SslStreamFactory {
     ) -> FlowResult<(Box<dyn Stream>, Buffer)> {
         let Self {
             ctx,
+            leaf,
             verified,
             sni,
             alpn_set,
@@ -154,7 +179,9 @@ impl StreamOutboundFactory for SslStreamFactory {
         });
         if let Err(error) = Pin::new(&mut ssl_stream).do_handshake().await {
             let verify = ssl_stream.ssl().verify_result().as_raw();
-            if verify != 0 {
+            if leaf.is_some() && matches!(verify, 18 | 19 | 20 | 21) {
+                log::code("TLS 对端证书与绑定证书不符或链无效", verify);
+            } else if verify != 0 {
                 log::verify_error(verify);
             } else if let Some(io) = error.io_error() {
                 log::io("TLS 握手期间连接中断", io);
@@ -164,6 +191,19 @@ impl StreamOutboundFactory for SslStreamFactory {
                 log::code("TLS 协商失败，SSL 错误码", error.code().as_raw());
             }
             return Err(FlowError::UnexpectedData);
+        }
+        if let Some(expected) = leaf {
+            // Match the exact DER leaf even if the imported certificate is
+            // capable of signing other valid certificates.
+            let actual = ssl_stream
+                .ssl()
+                .peer_certificate()
+                .and_then(|c| c.to_der().ok());
+            if !matches!((expected.to_der(), actual), (Ok(a), Some(b)) if a == b) {
+                log::event("TLS 节点证书已变化，拒绝发送认证数据");
+                return Err(FlowError::UnexpectedData);
+            }
+            log::event("TLS 节点绑定证书完全匹配");
         }
         log::event(match (*verified, ssl_stream.ssl().version_str()) {
             (true, "TLSv1.3") => "TLS 1.3 证书校验通过",

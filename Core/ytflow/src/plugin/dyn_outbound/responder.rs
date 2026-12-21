@@ -23,6 +23,8 @@ impl Responder {
 #[derive(Serialize)]
 struct Info<'a> {
     probe: &'a Report,
+    leaf_key: Option<String>,
+    pinned: bool,
     current_proxy_idx: Option<u32>,
     current_proxy_name: Option<String>,
 }
@@ -47,7 +49,9 @@ struct ListProxiesRes<'a> {
 
 impl PluginResponder for Responder {
     fn collect_info(&self, _hashcode: &mut u32) -> Option<Vec<u8>> {
-        let (current_proxy_idx, current_proxy_name) = (**self.dyn_outbound.current.load())
+        let current = self.dyn_outbound.current.load_full();
+        let selected = current.as_ref().as_ref();
+        let (current_proxy_idx, current_proxy_name) = selected
             .as_ref()
             .map(|c| (c.idx as u32, c.name.clone()))
             .unzip();
@@ -55,6 +59,8 @@ impl PluginResponder for Responder {
         let report = monitor.report.lock().unwrap();
         let info = Info {
             probe: &report,
+            leaf_key: selected.and_then(|s| s.leaf_key.clone()),
+            pinned: selected.is_some_and(|s| s.pinned),
             current_proxy_idx,
             current_proxy_name,
         };
@@ -63,6 +69,13 @@ impl PluginResponder for Responder {
 
     fn on_request(&self, func: &str, params: &[u8]) -> PluginRequestResult<Vec<u8>> {
         Ok(match func {
+            "reload_leaf" => {
+                let key: String = from_slice(params)?;
+                let mut monitor = self.monitor.lock().unwrap();
+                monitor.stop();
+                let ok = self.dyn_outbound.reload_leaf(&key);
+                to_vec(vec![], &ok).unwrap()
+            }
             "diagnostics" => to_vec(vec![], &crate::plugin::diagnostics::snapshot()).unwrap(),
             "clear_diagnostics" => {
                 crate::plugin::diagnostics::clear();

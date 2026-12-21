@@ -50,7 +50,7 @@ async fn run() {
         resolver: Arc::downgrade(&resolver),
     });
     let udp: Arc<dyn DatagramSessionFactory> = Arc::new(Null);
-    let outbound = DynOutbound::new(
+    let mut outbound = DynOutbound::new(
         db,
         PluginCache::new(1.into(), None),
         vec![],
@@ -58,6 +58,7 @@ async fn run() {
         Arc::downgrade(&udp),
     );
     outbound.load_proxies().unwrap();
+    let pinned = env::var_os("LEAF").is_some();
     let ports = env::var("ANY_TARGETS").unwrap();
     for (i, p) in ports.split(',').enumerate() {
         let host = if i % 2 == 0 { "127.0.0.1" } else { "::1" };
@@ -68,12 +69,36 @@ async fn run() {
         let mut ctx = FlowContext::new(([127, 0, 0, 1], 0).into(), dest.clone());
         if i == 0 {
             assert!(outbound.create_outbound(&mut ctx, b"").await.is_err());
+            if pinned {
+                outbound.manual_select(0).unwrap();
+                let mut dial = FlowContext::new(([127, 0, 0, 1], 0).into(), dest.clone());
+                assert!(outbound.create_outbound(&mut dial, b"").await.is_err());
+                assert!(diagnostics::snapshot().contains("自签名证书不受信任 [18]"));
+                outbound = outbound.with_leaf_reader(|_| Ok(Some(vec![0; 8])));
+                assert!(outbound.manual_select(0).is_err());
+                outbound = outbound.with_leaf_reader(|_| {
+                    Ok(Some(std::fs::read(env::var("OTHER").unwrap()).unwrap()))
+                });
+                outbound.manual_select(0).unwrap();
+                let mut dial = FlowContext::new(([127, 0, 0, 1], 0).into(), dest.clone());
+                assert!(outbound.create_outbound(&mut dial, b"").await.is_err());
+                assert!(!diagnostics::snapshot().contains("认证数据已发出"));
+                outbound = outbound.with_leaf_reader(|key| {
+                    assert_eq!(key.len(), 64);
+                    Ok(Some(std::fs::read(env::var("LEAF").unwrap()).unwrap()))
+                });
+                println!("PASS AnyTLS error 18, malformed and wrong local certificates fail before authentication");
+            }
             for bad in [1, 2] {
                 outbound.manual_select(bad).unwrap();
                 let mut badctx = FlowContext::new(([127, 0, 0, 1], 0).into(), dest.clone());
                 assert!(outbound.create_outbound(&mut badctx, b"").await.is_err());
             }
-            assert!(diagnostics::snapshot().contains("不匹配"));
+            assert!(diagnostics::snapshot().contains("请检查 SNI"));
+            if pinned {
+                assert!(diagnostics::snapshot().contains("绑定证书完全匹配"));
+                println!("PASS exact node certificate, hostname still checked");
+            }
             outbound.manual_select(0).unwrap();
             println!("PASS AnyTLS no selection, mismatched hostname and wrong password rejected");
         }

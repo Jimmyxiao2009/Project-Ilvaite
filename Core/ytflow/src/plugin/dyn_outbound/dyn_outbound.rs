@@ -14,6 +14,7 @@ pub struct FixedOutbound {
     pub udp_next: Weak<dyn DatagramSessionFactory>,
 }
 pub struct DynOutbound {
+    pub(super) read_leaf: fn(&str) -> Result<Option<Vec<u8>>, ()>,
     pub(super) db: Database,
     pub(super) plugin_cache: PluginCache,
     pub(super) fixed_outbounds: Vec<FixedOutbound>,
@@ -35,6 +36,7 @@ impl DynOutbound {
         udp_next: Weak<dyn DatagramSessionFactory>,
     ) -> Self {
         Self {
+            read_leaf: super::select::local_leaf,
             db,
             plugin_cache,
             fixed_outbounds,
@@ -43,6 +45,12 @@ impl DynOutbound {
             tcp_next,
             udp_next,
         }
+    }
+
+    /// Trusted host storage, independent of downloaded proxy configuration.
+    pub fn with_leaf_reader(mut self, read: fn(&str) -> Result<Option<Vec<u8>>, ()>) -> Self {
+        self.read_leaf = read;
+        self
     }
 
     pub fn load_proxies(&self) -> DataResult<()> {

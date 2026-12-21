@@ -113,6 +113,15 @@ impl<'f, I1: IntoIterator<Item = &'f str> + 'f, I2: IntoIterator<Item = &'f str>
         rt_handle: &tokio::runtime::Handle,
         db: Option<&crate::data::Database>,
     ) -> ProxyLoadResult<'f> {
+        self.load_with_leaf(rt_handle, db, None)
+    }
+
+    pub(crate) fn load_with_leaf(
+        self,
+        rt_handle: &tokio::runtime::Handle,
+        db: Option<&crate::data::Database>,
+        leaf: Option<openssl::x509::X509>,
+    ) -> ProxyLoadResult<'f> {
         use std::mem::ManuallyDrop;
 
         let Self {
@@ -150,6 +159,7 @@ impl<'f, I1: IntoIterator<Item = &'f str> + 'f, I2: IntoIterator<Item = &'f str>
                 tun: ManuallyDrop::new(HashMap::new()),
             },
         );
+        partial_set.node_leaf = leaf;
         partial_set.load_all();
 
         let mut plugin_set = partial_set.fully_constructed;

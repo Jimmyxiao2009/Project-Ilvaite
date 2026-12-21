@@ -19,6 +19,8 @@ pub struct PluginSet {
 }
 
 pub(super) struct PartialPluginSet<'f> {
+    // From local phone storage only. Never deserialize trust from a subscription.
+    pub(super) node_leaf: Option<openssl::x509::X509>,
     pub(super) plugins: BTreeMap<String, Option<Box<dyn super::factory::Factory + 'f>>>,
     pub(super) db: Option<&'f Database>,
     pub(super) resource_registry: Box<dyn ResourceRegistry>,
@@ -73,6 +75,7 @@ impl<'a> PartialPluginSet<'a> {
         fully_constructed: PluginSet,
     ) -> Self {
         Self {
+            node_leaf: None,
             fully_constructed,
             resource_registry,
             db,
