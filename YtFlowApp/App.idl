@@ -147,7 +147,7 @@ namespace YtFlowApp
         {
             get;
         };
-        Windows.UI.Xaml.Controls.GridView ProxyGroupGridView
+        Windows.UI.Xaml.Controls.ListView ProxyGroupGridView
         {
             get;
         };

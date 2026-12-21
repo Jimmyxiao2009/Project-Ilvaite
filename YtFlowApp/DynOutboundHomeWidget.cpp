@@ -94,8 +94,8 @@ namespace winrt::YtFlowApp::implementation
             for (auto const &node : m_nodes)
             {
                 auto model = get_self<DynOutboundProxyModel>(node);
-                auto idx = model->Idx();
-                model->SetLatency(idx < delays.size() ? delays[idx].get<int>() : 0, running);
+                auto nodeIdx = model->Idx();
+                model->SetLatency(nodeIdx < delays.size() ? delays[nodeIdx].get<int>() : 0, running);
             }
         }
         catch (...)

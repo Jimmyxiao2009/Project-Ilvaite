@@ -68,7 +68,14 @@ async fn dial_socket_v4(
     if ip.is_loopback() {
         socket.bind(&SocketAddrV4::new(Ipv4Addr::LOCALHOST, 0).into())?
     } else {
-        bind_v4(&mut socket)?
+        bind_v4(&mut socket).map_err(|err| {
+            if let FlowError::Io(e) = &err {
+                log::io("TCP IPv4 绑定网卡失败", e);
+            } else {
+                log::event("TCP IPv4 绑定网卡失败");
+            }
+            err
+        })?
     };
     let socket = TcpSocket::from_std_stream(socket.into());
     log::event("TCP IPv4 正在连接");
@@ -95,7 +102,14 @@ async fn dial_socket_v6(
     if ip.is_loopback() {
         socket.bind(&SocketAddrV6::new(Ipv6Addr::LOCALHOST, 0, 0, 0).into())?
     } else {
-        bind_v6(&mut socket)?
+        bind_v6(&mut socket).map_err(|err| {
+            if let FlowError::Io(e) = &err {
+                log::io("TCP IPv6 绑定网卡失败", e);
+            } else {
+                log::event("TCP IPv6 绑定网卡失败");
+            }
+            err
+        })?
     };
     let socket = TcpSocket::from_std_stream(socket.into());
     log::event("TCP IPv6 正在连接");
@@ -127,7 +141,11 @@ pub async fn dial_stream(
             dial_socket_v6(ip, port, &bind_v6).await?
         }
         (HostName::DomainName(domain), Some(bind_v4), None) => {
-            let ips = resolver.resolve_ipv4(domain).await?;
+            let ips = resolver.resolve_ipv4(domain).await.map_err(|e| {
+                log::event("DNS IPv4 解析失败");
+                e
+            })?;
+            log::code("DNS IPv4 返回地址数", ips.len() as i32);
             let mut ret = Err(FlowError::NoOutbound);
             let mut futs = FuturesUnordered::new();
             for ip in ips {
@@ -161,7 +179,11 @@ pub async fn dial_stream(
             }
         }
         (HostName::DomainName(domain), None, Some(bind_v6)) => {
-            let ips = resolver.resolve_ipv6(domain).await?;
+            let ips = resolver.resolve_ipv6(domain).await.map_err(|e| {
+                log::event("DNS IPv6 解析失败");
+                e
+            })?;
+            log::code("DNS IPv6 返回地址数", ips.len() as i32);
             let mut ret = Err(FlowError::NoOutbound);
             let mut futs = FuturesUnordered::new();
             for ip in ips {
@@ -202,7 +224,12 @@ pub async fn dial_stream(
             });
             let mut ret = Err(FlowError::NoOutbound);
             let mut futs = FuturesUnordered::new();
+            let mut resolved = false;
             while let Some(ip) = ip_rx.recv().await {
+                if !resolved {
+                    resolved = true;
+                    log::event("DNS 已取得出站地址");
+                }
                 futs.push({
                     let (bind_v4, bind_v6) = (&bind_v4, &bind_v6);
                     async move {
@@ -227,6 +254,9 @@ pub async fn dial_stream(
                     break;
                 }
             }
+            if !resolved {
+                log::event("DNS 未取得 IPv4 或 IPv6 地址");
+            }
             loop {
                 match ret {
                     Ok(stream) => break stream,
@@ -240,7 +270,10 @@ pub async fn dial_stream(
                 }
             }
         }
-        _ => return Err(FlowError::NoOutbound),
+        _ => {
+            log::event("TCP 当前网卡不支持目标地址类型");
+            return Err(FlowError::NoOutbound);
+        }
     };
     log::event("TCP 已连接");
     if !initial_data.is_empty() {

@@ -39,6 +39,7 @@ for name in ("HomePage", "HomeProfileControl", "LibraryPage", "DynOutboundHomeWi
             width = n.get(prop, "")
             assert not width.isdigit() or int(width) <= 180, (name, prop, width)
 assert control("LibraryPage", "ProxyGroupGridView").tag.endswith("}ListView")
+assert "Controls.ListView ProxyGroupGridView" in (app / "App.idl").read_text(encoding="utf-8-sig")
 assert control("DynOutboundHomeWidget", "ProbeButton").get("Click") == "Probe_Click"
 assert control("DynOutboundHomeWidget", "AutoSwitch").get("Toggled") == "AutoSwitch_Toggled"
 assert any("Latency" in n.get("Text", "") for n in picker.iter())
