@@ -77,6 +77,7 @@ python scripts/audit_appx.py ../release
 | 1.0.0.3 | fa21571 | 50692353380 | 2843520F25815177E1B6CFD9FAB6FCAFD7ACA0C601163B166E70DAB8A48D9426 |
 | 1.0.0.4 | 08721da | 50731570840 | 565D68D1F2AD49E26500464FFF7EB02EB2F7E56D5C8C0B1157326EBE6DCB9577 |
 | 1.0.0.5 | d56e98c | 50740231519 | 00112188D61DE6E5A80FF788B81F56041190F343378C677D772407B52DD7E7F1 |
+| 1.0.0.6 | bc4dbad | 50798250668 | D5A39CD66A18C977B52B526375CAA2C3830E59C6E04F7A3E06667C9C5BBB1B56 |
 
 独立的验证工具、完整出站测试和本文档在后续提交中提供，请使用 ilvaite-r1 分支的测试脚本。测试工具不会打入手机包。桌面参考端为 Xray-core 26.11.9。Windows 脚本以 Python 提供 TCP 和 TLS 通道，测试生产代码中的 VLESS 编解码。使用独立虚拟环境，运行时仅对回环地址开放临时端口。固定服务端校验值后再解压执行。
 
@@ -104,3 +105,17 @@ gh workflow run tests.yml -R Jimmyxiao2009/Project-Ilvaite --ref ilvaite-r1
 参照 [tests.yml](../.github/workflows/tests.yml) 的最后两步可在 Linux x64 重现。预先编译两个集成测试，创建 Python 测试环境。参考服务端 anytls-go 固定到 `9666872946857b50a74fdb692896d77b53773cb2`，仅将默认空 SAN 证书的生成替换为加载临时 localhost 证书，未改协议逻辑。Python 只负责测试进程、证书、TCP 回显和 UDP DNS。Rust 测试进程通过 SSL_CERT_FILE 使用临时测试信任，系统信任库保持不变。仅使用回环地址和合成订阅。
 
 构建前可用 `Get-FileHash Core/ytflow/assets/country.mmdb` 核对 [GeoIP 数据摘要](../Core/ytflow/assets/country.md)。手机不需要另外下载国家数据库。
+
+## 1.0.0.6 自签名证书复测
+
+在 Linux 上按上文运行 tests.yml。脚本分别运行默认信任及单独绑定模式。后一种测试的 SSL_CERT_FILE 仅包含另一张证书，以验证错误 18 及本地绑定的效果。使用独立测试数据库，证书和密钥随临时目录清理。
+
+Windows 桌面可用以下命令检查手机端用到的 WinRT 证书和指纹 API。需要 .NET Framework 4.8 及 15063 SDK，未启动应用或修改信任库。
+
+~~~powershell
+$fx = "$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319"
+$metadata = "${env:ProgramFiles(x86)}/Windows Kits/10/UnionMetadata/10.0.15063.0/Windows.winmd"
+& "$fx/csc.exe" /nologo /r:"$metadata" /r:"$fx/System.Runtime.dll" /r:"$fx/System.Runtime.WindowsRuntime.dll" /out:..\CertificateTest.exe tests\anytls\CertificateTest.cs
+if ($LASTEXITCODE) { throw 'Certificate test compilation failed' }
+../CertificateTest.exe
+~~~
