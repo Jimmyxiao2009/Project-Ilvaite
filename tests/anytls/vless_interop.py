@@ -35,7 +35,7 @@ def make_tls(folder):
     return {"certificateFile": str(certfile), "keyFile": str(keyfile)}
 
 
-def run(tls):
+def run(tls, ss=False):
     with ExitStack() as stack:
         folder = Path(stack.enter_context(tempfile.TemporaryDirectory()))
         with endpoint() as tmp:
@@ -47,6 +47,9 @@ def run(tls):
         inbound = {"listen": address[0], "port": address[1], "protocol": "vless",
                    "settings": {"clients": [{"id": "11111111-1111-1111-1111-111111111111"}],
                                 "decryption": "none"}, "streamSettings": stream}
+        if ss:
+            inbound = {"listen": address[0], "port": address[1], "protocol": "shadowsocks",
+                       "settings": {"method": "aes-128-gcm", "password": "test-pass", "network": "tcp,udp"}}
         targets = {(udp, v6): stack.enter_context(endpoint(v6, udp))
                    for udp in (False, True) for v6 in (False, True)}
         rules = [{"action": "allow", "ip": [s.getsockname()[0]], "port": s.getsockname()[1],
@@ -73,7 +76,7 @@ def run(tls):
                 print("PASS TLS hostname mismatch rejected (Python)")
             else:
                 raise AssertionError("mismatched hostname accepted")
-        if sys.argv[2] == "--native":
+        if sys.argv[2] == "--native" or ss:
             for (udp, _), dest in targets.items():
                 dest.settimeout(180)
                 threading.Thread(target=serve,args=(dest,udp),daemon=True).start()
@@ -81,8 +84,13 @@ def run(tls):
                        XRAY_TARGETS=",".join(str(s.getsockname()[1]) for s in targets.values()))
             if tls:
                 env["SSL_CERT_FILE"] = cert["certificateFile"]
+            if ss:
+                env.update(SS_TEST="1", ANY_DB=str(folder/"ss.db"),
+                           ANY_PORT=env["XRAY_PORT"], ANY_TARGETS=env["XRAY_TARGETS"])
             subprocess.run(["cargo", "test", "--locked", "--target", "x86_64-unknown-linux-gnu",
-                            "-p", "ytflow", "--features", "plugins", "--test", "native_vless",
+                            "-p", "ytflow-app-util" if ss else "ytflow",
+                            "--features", "ytflow/plugins" if ss else "plugins",
+                            "--test", "native_anytls" if ss else "native_vless",
                             "--", "--nocapture"], env=env, check=True,timeout=240)
             return
         for udp in (False,True):
@@ -116,5 +124,8 @@ def run(tls):
 
 
 if __name__ == "__main__":
-    run(False)
-    run(True)
+    if sys.argv[2] == "--native-ss":
+        run(False, ss=True)
+    else:
+        run(False)
+        run(True)

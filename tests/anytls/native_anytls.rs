@@ -13,7 +13,7 @@ use ytflow::{
 use ytflow_app_util::{proxy::data::compose_data_proxy_v1, subscription::decode_subscription};
 
 #[test]
-fn full_anytls() {
+fn full_subscription() {
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -40,24 +40,29 @@ async fn run() {
         yaml.push_str(&format!("  - {{name: private-label, type: anytls, server: 127.0.0.1, port: {port}, password: {password}, sni: {sni}, udp: true, skip-cert-verify: true, client-fingerprint: chrome, tfo: true, alpn: [h2, http/1.1]}}\n"));
         links.push_str(&format!("anytls://{password}@127.0.0.1:{port}?fp=chrome&insecure=1&sni={sni}&type=tcp#private-label\n"));
     }
-    let feed = if env::var_os("LEAF").is_some() {
+    let ss = env::var_os("SS_TEST").is_some();
+    let feed = if ss {
+        yaml.push_str(&format!("  - {{name: relay, type: ss, server: 127.0.0.1, port: {port}, password: test-pass, cipher: aes-128-gcm, udp: true}}\n"));
+        yaml
+    } else if env::var_os("LEAF").is_some() {
         yaml
     } else {
         base64::engine::general_purpose::STANDARD.encode(links)
     };
     let (sub, _) = decode_subscription(feed.as_bytes()).unwrap();
-    assert_eq!(sub.proxies.len(), 3);
+    assert_eq!(sub.proxies.len(), if ss { 4 } else { 3 });
     for proxy in sub.proxies {
         let bytes = compose_data_proxy_v1(&proxy).unwrap();
         Proxy::create(group.into(), proxy.name, bytes, 0, &conn).unwrap();
     }
     let resolver: Arc<dyn Resolver> = Arc::new(Null);
-    let raw: Arc<dyn StreamOutboundFactory> = Arc::new(SocketOutboundFactory {
+    let sockets = Arc::new(SocketOutboundFactory {
         bind_addr_v4: Some("0.0.0.0:0".parse().unwrap()),
         bind_addr_v6: None,
         resolver: Arc::downgrade(&resolver),
     });
-    let udp: Arc<dyn DatagramSessionFactory> = Arc::new(Null);
+    let raw: Arc<dyn StreamOutboundFactory> = sockets.clone();
+    let udp: Arc<dyn DatagramSessionFactory> = sockets;
     let mut outbound = DynOutbound::new(
         db,
         PluginCache::new(1.into(), None),
@@ -75,7 +80,9 @@ async fn run() {
             port: p.parse().unwrap(),
         };
         let mut ctx = FlowContext::new(([127, 0, 0, 1], 0).into(), dest.clone());
-        if i == 0 {
+        if ss && i == 0 {
+            outbound.manual_select(3).unwrap();
+        } else if i == 0 {
             assert!(outbound.create_outbound(&mut ctx, b"").await.is_err());
             if pinned {
                 outbound.manual_select(0).unwrap();
@@ -150,6 +157,7 @@ async fn run() {
             outbound.manual_select(0).unwrap();
             println!("PASS AnyTLS no selection, mismatched hostname and wrong password rejected");
         }
+        let protocol = if ss { "Shadowsocks AES-128-GCM" } else { "AnyTLS" };
         if i < 2 {
             let data = vec![0x51; 70000];
             let (inner, prefix) = outbound
@@ -172,7 +180,7 @@ async fn run() {
                 async { rx.read_exact(&mut got).await.unwrap() }
             );
             assert!(got == data);
-            println!("PASS AnyTLS production TLS TCP {host}");
+            println!("PASS {protocol} production TCP {host}");
         } else {
             let mut session = outbound.bind(Box::new(ctx)).await.unwrap();
             let query = b"\x12\x34\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00\x03www\x07example\x03org\x00\x00\x01\x00\x01";
@@ -183,11 +191,15 @@ async fn run() {
             assert_eq!(&reply[..4], b"\x12\x34\x81\x80");
             assert!(reply.ends_with(&[192, 0, 2, 10]));
             poll_fn(|cx| session.poll_shutdown(cx)).await.unwrap();
-            println!("PASS AnyTLS production TLS UDP DNS {host}");
+            println!("PASS {protocol} production UDP DNS {host}");
         }
     }
     let log = diagnostics::snapshot();
-    assert!(log.contains("证书校验通过") && log.contains("已收到开流确认"));
+    if ss {
+        assert!(!log.contains("AnyTLS 开始"));
+    } else {
+        assert!(log.contains("证书校验通过") && log.contains("已收到开流确认"));
+    }
     for forbidden in [
         "test-pass",
         "wrong-pass",
@@ -198,5 +210,5 @@ async fn run() {
     ] {
         assert!(!log.contains(forbidden));
     }
-    println!("PASS AnyTLS diagnostics omit private fields");
+    println!("PASS proxy diagnostics omit private fields");
 }

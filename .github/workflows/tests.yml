@@ -49,6 +49,7 @@ jobs:
           mkdir -p ytflow-app-util/tests
           cp ../tests/anytls/native_anytls.rs ytflow-app-util/tests/
           cargo test --locked --target x86_64-unknown-linux-gnu -p ytflow-app-util --features ytflow/plugins --test native_anytls --no-run
+          /tmp/xray-tests/bin/python ../tests/anytls/vless_interop.py /tmp/xray --native-ss
           git clone --depth=1 --branch v0.0.13 https://github.com/anytls/anytls-go.git /tmp/anytls-go
           cd /tmp/anytls-go
           test "$(git rev-parse HEAD)" = 9666872946857b50a74fdb692896d77b53773cb2
