@@ -14,28 +14,34 @@ use super::initial_data_extract_stream::InitialDataExtractStream;
 use crate::flow::*;
 use crate::plugin::diagnostics as log;
 
-// Untrusted, scoped to one selection. Never substitute a second candidate.
+// Untrusted and scoped to this selection. Only an explicit local decision can
+// add a certificate to the verifier. Never replace an earlier observation.
 #[derive(Default, Clone)]
 pub(crate) struct ObservedLeaf(Arc<Mutex<Observation>>);
 
 #[derive(Default)]
-enum Observation {
-    #[default]
-    Empty,
-    Single(Vec<u8>),
-    Conflict,
-    TooLarge,
+struct Observation {
+    first: Option<Vec<u8>>,
+    multiple: bool,
+    large: bool,
 }
 
 impl ObservedLeaf {
     fn record(&self, der: Vec<u8>) {
         let Ok(mut state) = self.0.lock() else { return };
-        match &*state {
-            Observation::Empty if der.len() > 3000 => *state = Observation::TooLarge,
-            Observation::Empty => *state = Observation::Single(der),
-            Observation::Single(previous) if previous != &der => *state = Observation::Conflict,
-            _ => (),
+        if der.len() > 3000 {
+            state.large = true;
+        } else if let Some(first) = &state.first {
+            if *first != der {
+                state.multiple = true;
+            }
+        } else {
+            state.first = Some(der);
         }
+    }
+
+    pub(crate) fn status(&self) -> &'static str {
+        self.0.lock().map(|s| s.status()).unwrap_or("unavailable")
     }
 
     pub(crate) fn snapshot(&self) -> (&'static str, String) {
@@ -43,22 +49,32 @@ impl ObservedLeaf {
         let Ok(state) = self.0.lock() else {
             return ("unavailable", String::new());
         };
-        match &*state {
-            Observation::Single(der) => (
-                "ready",
-                base64::engine::general_purpose::STANDARD.encode(der),
-            ),
-            Observation::Conflict => ("conflict", String::new()),
-            Observation::TooLarge => ("large", String::new()),
-            Observation::Empty => ("empty", String::new()),
+        (
+            state.status(),
+            state
+                .first
+                .as_ref()
+                .map(|der| base64::engine::general_purpose::STANDARD.encode(der))
+                .unwrap_or_default(),
+        )
+    }
+}
+
+impl Observation {
+    fn status(&self) -> &'static str {
+        match (&self.first, self.multiple, self.large) {
+            (Some(_), true, _) | (Some(_), _, true) => "multiple",
+            (Some(_), _, _) => "ready",
+            (None, _, true) => "large",
+            _ => "empty",
         }
     }
 }
 
 #[derive(Clone)]
-pub(crate) enum NodeLeaf {
-    Trusted(X509),
-    Observe(ObservedLeaf),
+pub(crate) struct NodeLeaf {
+    pub trusted: Vec<X509>,
+    pub candidate: ObservedLeaf,
 }
 
 #[test]
@@ -70,7 +86,7 @@ fn observed_certificate_cannot_be_silently_replaced() {
     assert_eq!(a.snapshot(), ("ready", "AQ==".to_string()));
     a.record(vec![2]);
     a.record(vec![1]);
-    assert_eq!(a.snapshot(), ("conflict", String::new()));
+    assert_eq!(a.snapshot(), ("multiple", "AQ==".to_string()));
     let b = ObservedLeaf::default();
     b.record(vec![0; 3001]);
     assert_eq!(b.snapshot(), ("large", String::new()));
@@ -78,7 +94,7 @@ fn observed_certificate_cannot_be_silently_replaced() {
 
 pub struct SslStreamFactory {
     ctx: ssl::SslConnector,
-    leaf: Option<X509>,
+    leaf: Vec<X509>,
     sni: Option<String>,
     alpn_set: bool,
     verified: bool,
@@ -114,9 +130,8 @@ impl SslStreamFactory {
     ) -> Self {
         let skip_cert_check = skip_cert_check && node.is_none();
         let (leaf, observation) = match node {
-            Some(NodeLeaf::Trusted(cert)) => (Some(cert), None),
-            Some(NodeLeaf::Observe(candidate)) => (None, Some(candidate)),
-            None => (None, None),
+            Some(node) => (node.trusted, Some(node.candidate)),
+            None => (Vec::new(), None),
         };
         let alpn = encode_alpn(&alpn);
         let mut alpn_set = false;
@@ -129,28 +144,30 @@ impl SslStreamFactory {
         if skip_cert_check {
             builder.set_verify_callback(openssl::ssl::SslVerifyMode::NONE, |_, _| true);
         }
-        if let Some(cert) = &leaf {
+        if !leaf.is_empty() {
             // Never modify the shared Windows store. Hostname, validity and
             // server purpose are still checked by the default OpenSSL verifier.
             let mut store = X509StoreBuilder::new().expect("TLS certificate store");
-            store
-                .add_cert(cert.clone())
-                .expect("fresh certificate store");
+            for cert in &leaf {
+                store
+                    .add_cert(cert.clone())
+                    .expect("distinct local certificates");
+            }
             builder.set_cert_store(store.build());
         } else if !skip_cert_check {
             #[cfg(windows)]
             super::load_certs_windows::load(&mut builder);
-            if let Some(candidate) = observation {
-                // Preserve OpenSSL's verdict. Never send credentials on a rejected handshake.
-                builder.set_verify_callback(ssl::SslVerifyMode::PEER, move |ok, ctx| {
-                    if !ok && ctx.error_depth() == 0 && ctx.error().as_raw() == 18 {
-                        if let Some(der) = ctx.current_cert().and_then(|cert| cert.to_der().ok()) {
-                            candidate.record(der);
-                        }
+        }
+        if let Some(candidate) = observation {
+            // Preserve OpenSSL's verdict. Never send credentials on a rejected handshake.
+            builder.set_verify_callback(ssl::SslVerifyMode::PEER, move |ok, ctx| {
+                if !ok && ctx.error_depth() == 0 && ctx.error().as_raw() == 18 {
+                    if let Some(der) = ctx.current_cert().and_then(|cert| cert.to_der().ok()) {
+                        candidate.record(der);
                     }
-                    ok
-                });
-            }
+                }
+                ok
+            });
         }
         Self {
             leaf,
@@ -257,8 +274,8 @@ impl StreamOutboundFactory for SslStreamFactory {
         });
         if let Err(error) = Pin::new(&mut ssl_stream).do_handshake().await {
             let verify = ssl_stream.ssl().verify_result().as_raw();
-            if leaf.is_some() && matches!(verify, 18 | 19 | 20 | 21) {
-                log::code("TLS 对端证书与绑定证书不符或链无效", verify);
+            if !leaf.is_empty() && matches!(verify, 18 | 19 | 20 | 21) {
+                log::code("TLS 未匹配已绑定证书或链无效，请核对新证书", verify);
             } else if verify != 0 {
                 log::verify_error(verify);
             } else if let Some(io) = error.io_error() {
@@ -270,14 +287,17 @@ impl StreamOutboundFactory for SslStreamFactory {
             }
             return Err(FlowError::UnexpectedData);
         }
-        if let Some(expected) = leaf {
+        if !leaf.is_empty() {
             // Match the exact DER leaf even if the imported certificate is
             // capable of signing other valid certificates.
             let actual = ssl_stream
                 .ssl()
                 .peer_certificate()
                 .and_then(|c| c.to_der().ok());
-            if !matches!((expected.to_der(), actual), (Ok(a), Some(b)) if a == b) {
+            if !actual.is_some_and(|der| {
+                leaf.iter()
+                    .any(|cert| cert.to_der().is_ok_and(|expected| expected == der))
+            }) {
                 log::event("TLS 节点证书已变化，拒绝发送认证数据");
                 return Err(FlowError::UnexpectedData);
             }
@@ -299,7 +319,7 @@ impl StreamOutboundFactory for SslStreamFactory {
         Pin::new(&mut ssl_stream).write_all(initial_data).await?;
 
         let mut flow = CompatFlow::new(ssl_stream, 4096);
-        flow.tls_state = match (leaf.is_some(), *verified) {
+        flow.tls_state = match (!leaf.is_empty(), *verified) {
             (true, true) => TlsState::Pinned,
             (false, true) => TlsState::Verified,
             (_, false) => TlsState::Encrypted,

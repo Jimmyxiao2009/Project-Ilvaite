@@ -26,6 +26,8 @@ struct Info<'a> {
     hints: Option<&'a super::select::SourceHints>,
     leaf_key: Option<String>,
     pinned: bool,
+    pin_count: usize,
+    candidate: &'static str,
     current_proxy_idx: Option<u32>,
     current_proxy_name: Option<String>,
 }
@@ -62,7 +64,11 @@ impl PluginResponder for Responder {
             probe: &report,
             hints: selected.and_then(|s| s.hints.as_ref()),
             leaf_key: selected.and_then(|s| s.leaf_key.clone()),
-            pinned: selected.is_some_and(|s| s.pinned),
+            pinned: selected.is_some_and(|s| s.pin_count != 0),
+            pin_count: selected.map_or(0, |s| s.pin_count),
+            candidate: selected
+                .and_then(|s| s.observed.as_ref())
+                .map_or("empty", |o| o.status()),
             current_proxy_idx,
             current_proxy_name,
         };
@@ -94,6 +100,15 @@ impl PluginResponder for Responder {
             "clear_diagnostics" => {
                 crate::plugin::diagnostics::clear();
                 to_vec(vec![], &()).unwrap()
+            }
+            "probe_current" => {
+                let key: String = from_slice(params)?;
+                let ok = self
+                    .monitor
+                    .lock()
+                    .unwrap()
+                    .current(&self.dyn_outbound, &key);
+                to_vec(vec![], &ok).unwrap()
             }
             "probe" => {
                 let automatic: bool = from_slice(params)?;

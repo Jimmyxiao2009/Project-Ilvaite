@@ -22,6 +22,7 @@ const DEADLINE: Duration = Duration::from_secs(8);
 pub(super) struct Report {
     pub running: bool,
     pub automatic: bool,
+    pub current_delay: Option<i32>,
     pub done: usize,
     // Each slot includes the fixed-outbound offset. 0 pending, -1 failed, >0 ms.
     pub delays: Vec<i32>,
@@ -49,11 +50,54 @@ impl Monitor {
         report.generation = report.generation.wrapping_add(1);
         report.running = false;
         report.automatic = false;
+        report.current_delay = None;
         report.switched = false;
         report.switch_error = false;
         if let Some(worker) = self.worker.take() {
             worker.abort();
         }
+    }
+
+    // Reuse the selected chain so a rejected leaf is visible to the review UI.
+    // Do not merge this result into the indexed list (it may have been reordered).
+    pub fn current(&mut self, outbound: &DynOutbound, key: &str) -> bool {
+        let current = outbound.current.load_full();
+        let Some(selected) = current.as_ref() else {
+            return false;
+        };
+        if selected.leaf_key.as_deref() != Some(key) {
+            return false;
+        }
+        {
+            let report = self.report.lock().unwrap();
+            if report.automatic || report.running {
+                return false;
+            }
+        }
+        self.stop();
+        let state = self.report.clone();
+        let generation = {
+            let mut report = state.lock().unwrap();
+            report.running = true;
+            report.current_delay = Some(0);
+            report.generation
+        };
+        self.worker = Some(tokio::spawn(async move {
+            let Some(selected) = current.as_ref() else {
+                return;
+            };
+            let delay = log::trace(async {
+                log::code("测试当前节点，序号", selected.idx as i32 + 1);
+                check(&selected.tcp).await
+            })
+            .await;
+            let mut report = state.lock().unwrap();
+            if report.generation == generation {
+                report.current_delay = Some(delay);
+                report.running = false;
+            }
+        }));
+        true
     }
 
     pub fn refresh(&mut self, outbound: &DynOutbound) {

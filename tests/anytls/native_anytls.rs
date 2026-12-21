@@ -129,15 +129,48 @@ async fn run() {
                 println!("PASS rejected certificate review RPC, selection isolation and capture");
                 outbound = outbound.with_leaf_reader(|_| Ok(Some(vec![0; 8])));
                 assert!(outbound.manual_select(0).is_err());
-                outbound = outbound.with_leaf_reader(|_| {
+                outbound = outbound.with_leaf_reader(|key| {
+                    if key.len() != 64 {
+                        return Ok(None);
+                    }
                     Ok(Some(std::fs::read(env::var("OTHER").unwrap()).unwrap()))
                 });
                 outbound.manual_select(0).unwrap();
                 let mut dial = FlowContext::new(([127, 0, 0, 1], 0).into(), dest.clone());
                 assert!(outbound.create_outbound(&mut dial, b"").await.is_err());
                 assert!(!diagnostics::snapshot().contains("认证数据已发出"));
+                outbound.manual_select(0).unwrap();
+                let shared = Arc::new(outbound);
+                let rpc = Responder::new(shared.clone());
+                let info = || -> serde_json::Value {
+                    cbor4ii::serde::from_slice(&rpc.collect_info(&mut 0).unwrap()).unwrap()
+                };
+                let start = |key: &str| -> bool {
+                    let params = cbor4ii::serde::to_vec(vec![], &key).unwrap();
+                    cbor4ii::serde::from_slice(&rpc.on_request("probe_current", &params).unwrap())
+                        .unwrap()
+                };
+                assert_eq!(info()["pin_count"], 1);
+                assert_eq!(info()["candidate"], "empty");
+                assert!(!start("other"));
+                assert!(start(info()["leaf_key"].as_str().unwrap()));
+                while info()["probe"]["running"] == true {
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+                assert_eq!(info()["probe"]["current_delay"], -1);
+                assert_eq!(info()["candidate"], "ready");
+                assert!(!diagnostics::snapshot().contains("认证数据已发出"));
+                drop(rpc);
+                outbound = Arc::try_unwrap(shared).ok().unwrap();
+                println!("PASS current node check detects another self-signed leaf before authentication");
                 outbound = outbound.with_leaf_reader(|key| {
-                    assert_eq!(key.len(), 64);
+                    if key.len() == 64 {
+                        return Ok(Some(std::fs::read(env::var("OTHER").unwrap()).unwrap()));
+                    }
+                    if key.ends_with(".2") {
+                        return Ok(None);
+                    }
+                    assert!(key.ends_with(".1"));
                     Ok(Some(
                         std::fs::read(format!("{}.reviewed", env::var("LEAF").unwrap())).unwrap(),
                     ))
@@ -152,12 +185,16 @@ async fn run() {
             assert!(diagnostics::snapshot().contains("请检查 SNI"));
             if pinned {
                 assert!(diagnostics::snapshot().contains("绑定证书完全匹配"));
-                println!("PASS exact node certificate, hostname still checked");
+                println!("PASS second approved node certificate, hostname still checked");
             }
             outbound.manual_select(0).unwrap();
             println!("PASS AnyTLS no selection, mismatched hostname and wrong password rejected");
         }
-        let protocol = if ss { "Shadowsocks AES-128-GCM" } else { "AnyTLS" };
+        let protocol = if ss {
+            "Shadowsocks AES-128-GCM"
+        } else {
+            "AnyTLS"
+        };
         if i < 2 {
             let data = vec![0x51; 70000];
             let (inner, prefix) = outbound
@@ -174,7 +211,10 @@ async fn run() {
             let mut got = vec![0; data.len()];
             tokio::join!(
                 async {
-                    tx.write_all(&data[37..]).await.unwrap();
+                    // SS AEAD frames have a 14-bit payload length.
+                    for chunk in data[37..].chunks(if ss { 4096 } else { 70000 }) {
+                        tx.write_all(chunk).await.unwrap();
+                    }
                     tx.flush().await.unwrap();
                 },
                 async { rx.read_exact(&mut got).await.unwrap() }

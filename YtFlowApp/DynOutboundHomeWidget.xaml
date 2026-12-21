@@ -34,12 +34,16 @@
             Foreground="{ThemeResource SystemControlPageTextBaseMediumBrush}" TextWrapping="Wrap" FontSize="13" />
         <StackPanel x:Name="LeafPanel" Visibility="Collapsed" Margin="0,8,0,0">
             <TextBlock x:Name="TlsPolicy" TextWrapping="Wrap" FontSize="14" Margin="0,0,0,6"/>
+            <Button x:Name="CurrentProbe" Click="CurrentProbe_Click" MinHeight="44" HorizontalAlignment="Stretch"
+                Margin="0,0,0,6" Content="测试当前节点" />
+            <TextBlock x:Name="LeafStatus" TextWrapping="Wrap" FontSize="14" Margin="0,0,0,6"
+                Foreground="{ThemeResource SystemControlForegroundAccentBrush}" />
             <Button x:Name="LeafButton" MinHeight="44" HorizontalAlignment="Stretch" Content="节点证书"
                 Click="Leaf_Click" />
             <StackPanel x:Name="LeafTools" Visibility="Collapsed" Margin="0,6,0,0">
-                <TextBlock Text="遇到自签名错误 [18] 时，关闭自动切换和测速，用当前节点打开网页，再查看收到的证书。请独立核对 SHA-256，勿使用安装证书或私钥。"
+                <TextBlock Text="关闭自动切换，点“测试当前节点”。首次信任前请独立核对每张证书的 SHA-256。无法确认时请取消。"
                     TextWrapping="Wrap" FontSize="14"/>
-                <TextBlock Text="同组相同地址、端口和 TLS 配置共用绑定。更改后请断开重连以结束旧连接。"
+                <TextBlock Text="同组相同地址、端口和 TLS 配置最多绑定 4 张。添加不会覆盖旧证书。移除会清空全部绑定。更改后请断开重连以结束旧连接。"
                     TextWrapping="Wrap" FontSize="13" Margin="0,4,0,0"/>
                 <Button x:Name="ReviewLeafButton" MinHeight="44" HorizontalAlignment="Stretch" Margin="0,8,0,0"
                     Content="查看收到的证书" Click="ReviewLeaf_Click"/>
@@ -48,7 +52,7 @@
                     <Button MinHeight="44" Margin="0,0,4,0" HorizontalAlignment="Stretch"
                         Content="选择证书" Click="ImportLeaf_Click"/>
                     <Button MinHeight="44" Margin="4,0,0,0" Grid.Column="1" HorizontalAlignment="Stretch"
-                        Content="移除绑定" Click="RemoveLeaf_Click"/>
+                        Content="移除全部" Click="RemoveLeaf_Click"/>
                 </Grid>
                 <TextBlock x:Name="LeafHint" TextWrapping="Wrap" FontSize="14" Margin="0,6,0,0"/>
             </StackPanel>

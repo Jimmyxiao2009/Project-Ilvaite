@@ -81,15 +81,25 @@ namespace winrt::YtFlowApp::implementation
                 }
                 if (TlsPolicy().Text() != policy) TlsPolicy().Text(policy);
             }
-            if (!leafKey.empty() && m_leafPinned != pinned)
+            m_pinCount = doc.at("pin_count").get<uint32_t>();
+            if (!leafKey.empty())
             {
-                m_leafPinned = pinned;
-                ReviewLeafButton().Visibility(pinned ? Visibility::Collapsed : Visibility::Visible);
-                LeafButton().Content(box_value(pinned ? hstring{L"节点证书 · 已绑定"} : hstring{L"节点证书"}));
+                auto const &candidate = doc.at("candidate");
+                hstring hint;
+                if (candidate == "multiple")
+                    hint = L"收到多张不同证书。仅展示第一张，请逐张独立核对。";
+                else if (candidate == "ready")
+                    hint = L"收到未信任的自签名证书 [18]。点“节点证书”核对。";
+                else if (candidate == "large")
+                    hint = L"证书过大，无法保存。";
+                if (pinned) hint = hstring{L"已绑定 "} + to_hstring(m_pinCount) + L" / 4 张。" + hint;
+                if (LeafStatus().Text() != hint) LeafStatus().Text(hint);
             }
             auto const &probe = doc.at("probe");
             auto const running = probe.at("running").get<bool>();
             auto const automatic = probe.at("automatic").get<bool>();
+            auto const &single = probe.at("current_delay");
+            CurrentProbe().IsEnabled(!running && !automatic && !m_busy && !m_changingLeaf);
             auto const done = probe.at("done").get<uint32_t>();
             auto const &delays = probe.at("delays");
             if (AutoSwitch().IsOn() != automatic)
@@ -102,7 +112,7 @@ namespace winrt::YtFlowApp::implementation
             {
                 m_running = running;
                 ProbeButton().Content(box_value(running ? hstring{L"停止测速"} : hstring{L"全部测速"}));
-                ProbeProgress().Visibility(running ? Visibility::Visible : Visibility::Collapsed);
+                ProbeProgress().Visibility(running && !single.is_number() ? Visibility::Visible : Visibility::Collapsed);
             }
             ProbeProgress().Maximum(static_cast<double>(delays.size() + (delays.empty() ? 1 : 0)));
             ProbeProgress().Value(done);
@@ -118,7 +128,14 @@ namespace winrt::YtFlowApp::implementation
                 }
             }
             hstring status;
-            if (running) status = hstring{L"正在测速  "} + to_hstring(done) + L" / " + to_hstring(delays.size());
+            if (single.is_number())
+            {
+                auto const delay = single.get<int>();
+                if (running) status = L"正在测试当前节点…";
+                else if (delay > 0) status = hstring{L"当前节点 HTTPS 204 成功 · "} + to_hstring(delay) + L" ms";
+                else status = L"当前节点未通过 HTTPS 204 测试，请查看证书状态和连接日志。";
+            }
+            else if (running) status = hstring{L"正在测速  "} + to_hstring(done) + L" / " + to_hstring(delays.size());
             else if (probe.at("switch_error").get<bool>()) status = L"切换失败，已保留原节点";
             else if (done && passed)
             {
@@ -179,7 +196,17 @@ namespace winrt::YtFlowApp::implementation
         }
         auto const key = m_leafKey;
         auto const name = ProxyNameText().Text();
+        auto const count = m_pinCount;
+        if (!remove && count >= 4)
+        {
+            LeafHint().Text(L"已绑定 4 张。若证书持续变化，请先联系服务商核实。");
+            co_return;
+        }
         auto const setting = hstring{L"Ilvaite.Leaf.v1."} + key;
+        auto const slot = [setting](uint32_t n) -> hstring {
+            if (!n) return setting;
+            return setting + L"." + to_hstring(n);
+        };
         m_changingLeaf = true;
         bool saved = false;
         hstring message = L"已取消";
@@ -187,7 +214,8 @@ namespace winrt::YtFlowApp::implementation
         {
             hstring encoded;
             std::vector<uint8_t> candidate;
-            hstring details = L"移除该节点的绑定，恢复系统证书校验？";
+            bool multiple = false;
+            hstring details = L"移除此节点的所有证书绑定，恢复系统证书校验？";
             bool ready = remove;
             if (!remove)
             {
@@ -197,14 +225,14 @@ namespace winrt::YtFlowApp::implementation
                     candidate = co_await lifetime->ReadCandidate(key);
                     auto const doc = nlohmann::json::from_cbor(candidate);
                     auto const state = doc.at(0).get<std::string>();
-                    if (state == "ready")
+                    multiple = state == "multiple";
+                    if (state == "ready" || multiple)
                     {
                         der = CryptographicBuffer::DecodeFromBase64String(to_hstring(doc.at(1).get<std::string>()));
                     }
-                    else if (state == "conflict") message = L"此节点返回了不同证书，已停止绑定，请联系服务商。";
                     else if (state == "large") message = L"证书超过 3000 字节，无法在本机绑定。";
-                    else if (state == "empty") message = L"尚未收到自签名证书。请用当前节点访问网页，日志出现代理连接错误 [18] 后再试。全部测速不计入。";
-                    else message = L"请重新选择未绑定的单跳 AnyTLS 节点。";
+                    else if (state == "empty") message = L"尚未收到新的自签名证书。请点“测试当前节点”后再试。";
+                    else message = L"请重新选择单跳 AnyTLS 节点。";
                     co_await resume_foreground(lifetime->Dispatcher());
                 }
                 else
@@ -254,6 +282,8 @@ namespace winrt::YtFlowApp::implementation
                         ? L"这张证书来自未通过验证的连接。首次绑定可能信任冒充者，导致凭据或流量泄露。请独立核对 SHA-256，无法确认请取消。\n\n"
                         : L"请向服务商独立核对服务器证书 SHA-256。若不一致请取消。\n\n";
                     details = hstring{prompt} + hstring{digest};
+                    if (multiple) details = hstring{L"此节点返回不同证书。仅添加下方指纹对应的一张。\n\n"} + details;
+                    if (count) details = details + L"\n\n原有绑定仍有效。";
                     encoded = CryptographicBuffer::EncodeToBase64String(der);
                     ready = true;
                 }
@@ -277,16 +307,29 @@ namespace winrt::YtFlowApp::implementation
                     {
                         auto latest = co_await lifetime->ReadCandidate(key);
                         co_await resume_foreground(lifetime->Dispatcher());
-                        if (latest != candidate || m_leafPinned) throw hresult_invalid_argument();
+                        if (latest != candidate || count != m_pinCount) throw hresult_invalid_argument();
                     }
                     if (key != m_leafKey || m_running || AutoSwitch().IsOn()) throw hresult_invalid_argument();
                     auto values = ApplicationData::Current().LocalSettings().Values();
-                    if (review && values.HasKey(setting)) throw hresult_invalid_argument();
+                    if (count != m_pinCount) throw hresult_invalid_argument();
                     if (remove)
                     {
-                        if (values.HasKey(setting)) values.Remove(setting);
+                        for (uint32_t n = 4; n > 0; --n)
+                        {
+                            auto const k = slot(n - 1);
+                            if (values.HasKey(k)) values.Remove(k);
+                        }
                     }
-                    else values.Insert(setting, box_value(encoded));
+                    else
+                    {
+                        for (uint32_t n = 0; n < count; ++n)
+                        {
+                            if (unbox_value<hstring>(values.Lookup(slot(n))) == encoded)
+                                throw hresult_invalid_argument();
+                        }
+                        if (values.HasKey(slot(count))) throw hresult_invalid_argument();
+                        values.Insert(slot(count), box_value(encoded));
+                    }
                     saved = true;
                     auto bytes = co_await lifetime->m_sendRequest("reload_leaf", nlohmann::json::to_cbor(to_string(key)));
                     bool const ok = nlohmann::json::from_cbor(bytes).get<bool>();
@@ -368,6 +411,12 @@ namespace winrt::YtFlowApp::implementation
         }
     }
 
+    void DynOutboundHomeWidget::CurrentProbe_Click(IInspectable const &, RoutedEventArgs const &)
+    {
+        if (!m_changingLeaf && !m_running && !AutoSwitch().IsOn() && !m_leafKey.empty())
+            RunProbe(false, false, true);
+    }
+
     void DynOutboundHomeWidget::Probe_Click(IInspectable const &, RoutedEventArgs const &)
     {
         RunProbe(m_running, AutoSwitch().IsOn());
@@ -378,7 +427,7 @@ namespace winrt::YtFlowApp::implementation
         if (!m_syncing) RunProbe(!AutoSwitch().IsOn(), AutoSwitch().IsOn());
     }
 
-    fire_and_forget DynOutboundHomeWidget::RunProbe(bool stop, bool automatic)
+    fire_and_forget DynOutboundHomeWidget::RunProbe(bool stop, bool automatic, bool current)
     {
         auto const lifetime = get_strong();
         if (m_busy || m_selecting) co_return;
@@ -388,8 +437,13 @@ namespace winrt::YtFlowApp::implementation
         SelectProxyButton().IsEnabled(false);
         try
         {
-            if (!stop && m_nodes.empty()) co_await LoadNodes();
-            if (stop || !m_nodes.empty())
+            if (current)
+            {
+                auto const reply = co_await lifetime->m_sendRequest("probe_current", nlohmann::json::to_cbor(to_string(m_leafKey)));
+                if (!nlohmann::json::from_cbor(reply).get<bool>()) throw hresult_invalid_argument();
+            }
+            else if (!stop && m_nodes.empty()) co_await LoadNodes();
+            if (!current && (stop || !m_nodes.empty()))
             {
                 co_await lifetime->m_sendRequest(stop ? "stop_probe" : "probe", nlohmann::json::to_cbor(automatic));
             }

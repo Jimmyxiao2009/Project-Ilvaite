@@ -83,7 +83,7 @@ pub(super) struct SourceHints {
 pub(super) struct Selection {
     pub(super) hints: Option<SourceHints>,
     pub(super) leaf_key: Option<String>,
-    pub(super) pinned: bool,
+    pub(super) pin_count: usize,
     pub(super) observed: Option<ObservedLeaf>,
     pub(super) idx: usize,
     identity: Option<[u8; 32]>,
@@ -208,7 +208,7 @@ impl super::DynOutbound {
             identity: None,
             leaf_key: None,
             hints: None,
-            pinned: false,
+            pin_count: 0,
             observed: None,
             name: outbound.name.to_owned(),
             tcp,
@@ -244,26 +244,39 @@ impl super::DynOutbound {
             .and_then(|_| plugins.last())
             .and_then(|p| cbor4ii::serde::from_slice::<Source>(&p.param).ok())
             .and_then(|s| s.hints);
-        let leaf = leaf_key
-            .as_deref()
-            .map(self.read_leaf)
-            .transpose()
-            .map_err(|_| SelectError::BadCertificate)?
-            .flatten()
-            .map(|der| {
-                let cert =
-                    openssl::x509::X509::from_der(&der).map_err(|_| SelectError::BadCertificate)?;
-                if cert.to_der().ok().as_ref() != Some(&der) {
+        let mut trusted: Vec<openssl::x509::X509> = Vec::new();
+        if let Some(key) = leaf_key.as_deref() {
+            // Slot zero is the original v1 setting. A subscription cannot supply pins.
+            for n in 0..4 {
+                let slot = if n == 0 {
+                    key.to_owned()
+                } else {
+                    format!("{key}.{n}")
+                };
+                let Some(der) = (self.read_leaf)(&slot).map_err(|_| SelectError::BadCertificate)?
+                else {
+                    break;
+                };
+                if der.is_empty() || der.len() > 3000 {
                     return Err(SelectError::BadCertificate);
                 }
-                Ok(cert)
-            })
-            .transpose()?;
-        let pinned = leaf.is_some();
-        let observed = (leaf_key.is_some() && !pinned).then(ObservedLeaf::default);
-        let leaf = leaf
-            .map(NodeLeaf::Trusted)
-            .or_else(|| observed.clone().map(NodeLeaf::Observe));
+                let cert =
+                    openssl::x509::X509::from_der(&der).map_err(|_| SelectError::BadCertificate)?;
+                if cert.to_der().ok().as_ref() != Some(&der)
+                    || trusted
+                        .iter()
+                        .any(|c| c.to_der().ok().as_ref() == Some(&der))
+                {
+                    return Err(SelectError::BadCertificate);
+                }
+                trusted.push(cert);
+            }
+        }
+        let pin_count = trusted.len();
+        let observed = leaf_key.as_ref().map(|_| ObservedLeaf::default());
+        let leaf = observed
+            .clone()
+            .map(|candidate| NodeLeaf { trusted, candidate });
         let plugins = plugins.into_iter().map(|p| p.into()).collect_vec();
 
         let mut preset_stream_outbounds = BTreeMap::new();
@@ -321,7 +334,7 @@ impl super::DynOutbound {
             leaf_key,
             hints,
             observed,
-            pinned,
+            pin_count,
             _plugin_set: Some(load_res.plugin_set),
         })
     }

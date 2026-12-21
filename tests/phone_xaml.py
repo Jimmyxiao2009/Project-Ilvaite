@@ -51,6 +51,8 @@ print("PASS: offline mode, node check controls and phone layout constraints")
 assert control("DynOutboundHomeWidget", "LogButton").get("Click") == "Log_Click"
 assert control("DynOutboundHomeWidget", "LogText").get("IsReadOnly") == "True"
 control("DynOutboundHomeWidget", "NodeStatus")
+assert control("DynOutboundHomeWidget", "CurrentProbe").get("Click") == "CurrentProbe_Click"
+control("DynOutboundHomeWidget", "LeafStatus")
 assert control("DynOutboundHomeWidget", "LeafPanel").get("Visibility") == "Collapsed"
 assert control("DynOutboundHomeWidget", "LeafButton").get("Click") == "Leaf_Click"
 assert {n.get("Click") for n in control("DynOutboundHomeWidget", "LeafTools").iter() if n.get("Click")} == {"ImportLeaf_Click", "RemoveLeaf_Click", "ReviewLeaf_Click"}
