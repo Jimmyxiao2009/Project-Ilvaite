@@ -67,14 +67,16 @@ Copy-Item staging/*/Dependencies/ARM/*.appx ../release/Dependencies/
 python scripts/audit_appx.py ../release
 ~~~
 
-## 中文版及 VLESS 预览版
+## 中文版及后续预览版
 
-运行 gh 时显式指定 -R Jimmyxiao2009/Project-Ilvaite。两个版本均使用各自工作流中已通过 MakeAppx 重打包的 ARM32 构件。选择与版本对应的提交检出并按本页开头步骤签名。签名验证使用 Windows PowerShell 7.4 及以上版本，检查 CMS、签名中的块映射摘要、块哈希和主包证书。另用 audit_appx.py 检查体系结构、包清单和依赖。手机上的证书信任仍需实机验证。
+运行 gh 时显式指定 -R Jimmyxiao2009/Project-Ilvaite。以下各版本均使用各自工作流中已通过 MakeAppx 重打包的 ARM32 构件。选择与版本对应的提交检出并按本页开头步骤签名。签名验证使用 Windows PowerShell 7.4 及以上版本，检查 CMS、签名中的块映射摘要、块哈希和主包证书。另用 audit_appx.py 检查体系结构、包清单和依赖。手机上的证书信任仍需实机验证。
 
 | 版本 | 源码 | ARM32 运行号 | 分发 ZIP SHA256 |
 | --- | --- | --- | --- |
 | 1.0.0.2 | 332e831 | 50691624211 | 0A6B75CE00183FC5E07392521AABB8B5A4B72CEB59E6260662F8F1CE4788C8FF |
 | 1.0.0.3 | fa21571 | 50692353380 | 2843520F25815177E1B6CFD9FAB6FCAFD7ACA0C601163B166E70DAB8A48D9426 |
+| 1.0.0.4 | 08721da | 50731570840 | 565D68D1F2AD49E26500464FFF7EB02EB2F7E56D5C8C0B1157326EBE6DCB9577 |
+| 1.0.0.5 | d56e98c | 50740231519 | 00112188D61DE6E5A80FF788B81F56041190F343378C677D772407B52DD7E7F1 |
 
 独立的验证工具、完整出站测试和本文档在后续提交中提供，请使用 ilvaite-r1 分支的测试脚本。测试工具不会打入手机包。桌面参考端为 Xray-core 26.11.9。Windows 脚本以 Python 提供 TCP 和 TLS 通道，测试生产代码中的 VLESS 编解码。使用独立虚拟环境，运行时仅对回环地址开放临时端口。固定服务端校验值后再解压执行。
 
@@ -90,3 +92,15 @@ cargo +nightly-2024-02-10 build --locked --manifest-path "$repo/tests/anytls/Car
 ~~~
 
 Linux 测试由 [Core tests](../.github/workflows/tests.yml) 驱动。测试先编译原生测试程序，再启动 Xray 和 TCP 回显、UDP DNS 端口。native_vless.rs 通过生产 VlessOutbound、SslStreamFactory 和 CompatStream 收发数据，底层测试套接字只能连接 127.0.0.1。临时测试根只在测试进程中指定。未调用 UWP VPN、WinRT 证书库、蜂窝调制解调器或手机电源管理。
+
+## 1.0.0.5 AnyTLS 互操作复测
+
+在本版提交 `d56e98c` 或后续分支执行以下命令。测试脚本和工作流不会编入 APPX。
+
+~~~powershell
+gh workflow run tests.yml -R Jimmyxiao2009/Project-Ilvaite --ref ilvaite-r1
+~~~
+
+参照 [tests.yml](../.github/workflows/tests.yml) 的最后两步可在 Linux x64 重现。预先编译两个集成测试，创建 Python 测试环境。参考服务端 anytls-go 固定到 `9666872946857b50a74fdb692896d77b53773cb2`，仅将默认空 SAN 证书的生成替换为加载临时 localhost 证书，未改协议逻辑。Python 只负责测试进程、证书、TCP 回显和 UDP DNS。Rust 测试进程通过 SSL_CERT_FILE 使用临时测试信任，系统信任库保持不变。仅使用回环地址和合成订阅。
+
+构建前可用 `Get-FileHash Core/ytflow/assets/country.mmdb` 核对 [GeoIP 数据摘要](../Core/ytflow/assets/country.md)。手机不需要另外下载国家数据库。
