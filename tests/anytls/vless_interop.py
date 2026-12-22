@@ -57,6 +57,14 @@ def run(tls, ss=False, ws=False):
                    for udp in (False, True) for v6 in (False, True)}
         rules = [{"action": "allow", "ip": [s.getsockname()[0]], "port": s.getsockname()[1],
                   "network": "udp" if udp else "tcp"} for (udp, _), s in targets.items()]
+        if ws:
+            extra = stack.enter_context(endpoint(False, True))
+            extra.settimeout(180)
+            rules.append({"action":"allow","ip":["127.0.0.1"],"port":extra.getsockname()[1],"network":"udp"})
+            def reply_udp():
+                for _ in range(4):
+                    serve(extra, True)
+            threading.Thread(target=reply_udp,daemon=True).start()
         rules.append({"action":"block", "ip":["0.0.0.0/0","::/0"]})
         cfg = folder/"config.json"
         config = {"inbounds": [inbound], "outbounds": [{"protocol":"freedom","settings":{"finalRules":rules}}]}
@@ -111,6 +119,7 @@ def run(tls, ss=False, ws=False):
                 env["SSL_CERT_FILE"] = cert["certificateFile"]
             if ws:
                 env["PROBE_PORT"] = str(port)
+                env["XUDP_ECHO"] = str(extra.getsockname()[1])
             if ss or ws:
                 env["WS_TEST" if ws else "SS_TEST"] = "1"
                 env.update(ANY_DB=str(folder/"nodes.db"),

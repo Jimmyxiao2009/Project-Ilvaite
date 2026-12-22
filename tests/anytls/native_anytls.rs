@@ -311,6 +311,27 @@ async fn run() {
             assert_eq!(peer, dest);
             assert_eq!(&reply[..4], b"\x12\x34\x81\x80");
             assert!(reply.ends_with(&[192, 0, 2, 10]));
+            if ws {
+                let mut other = dest.clone();
+                other.port = env::var("XUDP_ECHO").unwrap().parse().unwrap();
+                other.host = HostName::Ip("127.0.0.1".parse().unwrap());
+                for seq in [1u8, 2] {
+                    let mut datagram = query.to_vec();
+                    datagram[1] = seq;
+                    poll_fn(|cx| session.poll_send_ready(cx)).await;
+                    session.send_to(other.clone(), datagram);
+                    let (from, response) = tokio::time::timeout(
+                        Duration::from_secs(5),
+                        poll_fn(|cx| session.poll_recv_from(cx)),
+                    )
+                    .await
+                    .unwrap()
+                    .unwrap();
+                    assert_eq!(from, other);
+                    assert_eq!(&response[..4], &[0x12, seq, 0x81, 0x80]);
+                }
+                println!("PASS XUDP continuation to a second target from {host}");
+            }
             poll_fn(|cx| session.poll_shutdown(cx)).await.unwrap();
             println!("PASS {protocol} production UDP DNS {host}");
         }
