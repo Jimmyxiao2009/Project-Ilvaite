@@ -98,8 +98,20 @@ impl Options {
     }
 }
 
+#[derive(Serialize)]
+pub(super) struct Review {
+    pub group: u32,
+    pub idx: usize,
+    pub key: String,
+    pub der: String,
+}
+
 #[derive(Default, Serialize)]
 pub(super) struct Report {
+    // DER only leaves the VPN plugin on an explicit review request.
+    #[serde(skip)]
+    pub reviews: Vec<Review>,
+    pub review_count: usize,
     pub options: Options,
     pub total: usize,
     pub running: bool,
@@ -157,6 +169,8 @@ impl Monitor {
     pub fn stop(&mut self) {
         let mut report = self.report.lock().unwrap();
         report.generation = report.generation.wrapping_add(1);
+        report.reviews.clear();
+        report.review_count = 0;
         report.running = false;
         report.automatic = false;
         report.current_delay = None;
@@ -273,6 +287,8 @@ impl Monitor {
                     report.switch_error = false;
                     let indices = options.indices(&outbound);
                     report.total = indices.len();
+                    report.reviews.clear();
+                    report.review_count = 0;
                     report.delays = vec![-2; first + count];
                     for &idx in &indices {
                         report.delays[idx] = 0;
@@ -286,10 +302,18 @@ impl Monitor {
                         async move { (idx, measure(outbound, idx, options).await) }
                     })
                     .buffer_unordered(options.parallel);
-                while let Some((idx, delay)) = jobs.next().await {
+                while let Some((idx, (delay, review))) = jobs.next().await {
                     let mut report = state.lock().unwrap();
                     if report.generation != generation {
                         return;
+                    }
+                    if let Some(item) = review {
+                        if report.reviews.len() < 128
+                            && !report.reviews.iter().any(|r| r.key == item.key)
+                        {
+                            report.reviews.push(item);
+                            report.review_count = report.reviews.len();
+                        }
                     }
                     report.delays[idx] = delay;
                     report.done += 1;
@@ -352,14 +376,30 @@ fn best(delays: &[i32]) -> Option<usize> {
         .map(|(idx, _)| idx)
 }
 
-async fn measure(outbound: &DynOutbound, idx: usize, options: &Options) -> i32 {
+async fn measure(outbound: &DynOutbound, idx: usize, options: &Options) -> (i32, Option<Review>) {
     log::trace(async {
         log::code("测速开始，节点序号", idx as i32 + 1);
         let Ok(candidate) = outbound.load_proxy(idx) else {
             log::event("测速无法加载节点");
-            return -1;
+            return (-1, None);
         };
-        check(&candidate.tcp, options).await
+        let delay = check(&candidate.tcp, options).await;
+        let review = (|| {
+            if delay >= 0 || candidate.pin_count != 0 {
+                return None;
+            }
+            let (group, key) = candidate.review_key.as_ref()?;
+            let ("ready", der) = candidate.observed.as_ref()?.snapshot() else {
+                return None;
+            };
+            Some(Review {
+                group: *group,
+                idx,
+                key: key.clone(),
+                der,
+            })
+        })();
+        (delay, review)
     })
     .await
 }

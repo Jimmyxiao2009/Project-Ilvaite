@@ -82,6 +82,7 @@ pub(super) struct SourceHints {
 
 pub(super) struct Selection {
     pub(super) hints: Option<SourceHints>,
+    pub(super) review_key: Option<(u32, String)>,
     pub(super) leaf_key: Option<String>,
     pub(super) pin_count: usize,
     pub(super) observed: Option<ObservedLeaf>,
@@ -224,6 +225,7 @@ impl super::DynOutbound {
         Ok(Selection {
             idx,
             identity: None,
+            review_key: None,
             leaf_key: None,
             hints: None,
             pin_count: 0,
@@ -256,12 +258,38 @@ impl super::DynOutbound {
         {
             return Err(SelectError::BadPluginName);
         }
-        let leaf_key = leaf_key(group, &plugins);
+        let mut leaf_key = leaf_key(group, &plugins);
         let hints = leaf_key
             .as_ref()
             .and_then(|_| plugins.last())
             .and_then(|p| cbor4ii::serde::from_slice::<Source>(&p.param).ok())
             .and_then(|s| s.hints);
+        // Batch pins use a distinct namespace. Strict siblings sharing the
+        // same redirect and SNI never inherit a subscription review decision.
+        // Existing manual pins take precedence, including after an upgrade.
+        let mut review_key = None;
+        if hints.as_ref().and_then(|h| h.skip_cert_verify) == Some(true)
+            && self
+                .proxy_list
+                .load()
+                .1
+                .iter()
+                .any(|g| g.id.0 == group && g.r#type == "subscription")
+        {
+            if let Some(key) = leaf_key.as_ref() {
+                if (self.read_leaf)(key)
+                    .map_err(|_| SelectError::BadCertificate)?
+                    .is_none()
+                {
+                    let key = format!(
+                        "{:x}",
+                        Sha256::digest(format!("ilvaite.review.v1/{key}").as_bytes())
+                    );
+                    review_key = Some((group, key.clone()));
+                    leaf_key = Some(key);
+                }
+            }
+        }
         let mut trusted: Vec<openssl::x509::X509> = Vec::new();
         if let Some(key) = leaf_key.as_deref() {
             // Slot zero is the original v1 setting. A subscription cannot supply pins.
@@ -351,6 +379,7 @@ impl super::DynOutbound {
             tcp,
             udp,
             identity: Some(identity(group, version, &proxy)),
+            review_key,
             leaf_key,
             hints,
             observed,
