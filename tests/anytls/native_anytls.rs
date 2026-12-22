@@ -80,8 +80,18 @@ async fn run() {
         let proxy = Proxy::query_all_by_group(group.into(), &conn)
             .unwrap()
             .remove(3);
-        let inputs = serde_json::json!([{"name":"ws","proxy":proxy.proxy.into_vec(),"proxy_version":0,
-           "profile":{"source":"proxies: []","groups":[{"name":"pick","kind":"fallback","members":["ws"]}]}}]);
+        // Match the UWP ProxyInput JSON binary_t -> CBOR byte string, not an integer array.
+        #[derive(serde::Serialize)]
+        struct Input {
+            name: &'static str,
+            proxy: serde_bytes::ByteBuf,
+            proxy_version: u16,
+            profile: serde_json::Value,
+        }
+        let inputs = [Input {
+            name:"ws",proxy:proxy.proxy,proxy_version:0,
+            profile:serde_json::json!({"source":"proxies: []","groups":[{"name":"pick","kind":"fallback","members":["ws"]}]}),
+        }];
         let inputs = cbor4ii::serde::to_vec(vec![], &inputs).unwrap();
         Proxy::batch_update_by_group(
             test_group.into(),
