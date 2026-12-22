@@ -187,6 +187,14 @@ impl super::DynOutbound {
             });
             e
         })?;
+        self.install_selection(new_selection);
+        Ok(())
+    }
+
+    // Adopt the verified chain rather than rebuilding it after a probe. This
+    // preserves its authenticated AnyTLS session pool and learned policy.
+    pub(super) fn install_selection(&self, new_selection: Selection) {
+        let idx = new_selection.idx;
         if let Some(key) = new_selection.identity {
             if self.plugin_cache.set(SAVED, &key).is_err() {
                 log::event("节点选择保存失败");
@@ -194,7 +202,6 @@ impl super::DynOutbound {
         }
         self.current.store(Arc::new(Some(new_selection)));
         log::code("节点加载成功，序号", idx as i32 + 1);
-        Ok(())
     }
     pub(super) fn load_fixed_outbound(&self, idx: usize) -> Result<Selection, SelectError> {
         let outbound = self

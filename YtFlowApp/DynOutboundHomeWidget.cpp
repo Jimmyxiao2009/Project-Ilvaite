@@ -117,10 +117,12 @@ namespace winrt::YtFlowApp::implementation
             ProbeProgress().Maximum(static_cast<double>(delays.size() + (delays.empty() ? 1 : 0)));
             ProbeProgress().Value(done);
             uint32_t passed = 0;
+            uint32_t certReview = 0;
             int best = 0;
             for (auto const &d : delays)
             {
                 int const ms = d.get<int>();
+                if (ms == -2) ++certReview;
                 if (ms > 0)
                 {
                     ++passed;
@@ -144,6 +146,8 @@ namespace winrt::YtFlowApp::implementation
             }
             else if (done) status = L"未测到可用节点，已保留原选择";
             else status = L"点“全部测速”检查所有节点";
+            if (!single.is_number() && certReview)
+                status = status + L" · " + to_hstring(certReview) + L" 个待核对证书";
             if (ProbeStatus().Text() != status) ProbeStatus().Text(status);
             for (auto const &node : m_nodes)
             {
