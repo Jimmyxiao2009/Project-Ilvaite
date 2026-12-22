@@ -1,5 +1,6 @@
 """Run the production proxy pipeline against anytls-go. Loopback fixtures only."""
 import os
+import ssl
 from pathlib import Path
 from cryptography import x509
 from cryptography.hazmat.primitives.serialization import Encoding
@@ -54,6 +55,74 @@ def run(pinned):
                         "--test", "native_anytls", "--", "--nocapture"], env=env, check=True, timeout=110)
 
 
+def mixed():
+    with ExitStack() as stack:
+        folder = Path(stack.enter_context(tempfile.TemporaryDirectory()))
+        origins = folder / "origins"
+        origins.mkdir()
+        trusted = make_tls(origins)
+        certs, ports = [], []
+        for i in range(2):
+            node = folder / str(i)
+            node.mkdir()
+            cert = make_tls(node)
+            certs.append(cert)
+            (node / "leaf.der").write_bytes(x509.load_pem_x509_certificate(
+                Path(cert["certificateFile"]).read_bytes()).public_bytes(Encoding.DER))
+            with endpoint() as tmp:
+                address = tmp.getsockname()
+            ports.append(address[1])
+            server = subprocess.Popen([sys.argv[1], "-l", "%s:%d" % address,
+                                       "-p", "test-pass"], cwd=node)
+            stack.callback(stop, server)
+            for _ in range(80):
+                if server.poll() is not None:
+                    raise RuntimeError("test server exited")
+                try:
+                    socket.create_connection(address, timeout=1).close()
+                    break
+                except ConnectionRefusedError:
+                    time.sleep(.05)
+            else:
+                raise TimeoutError("test server startup")
+
+        def origin(listener, cert):
+            ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            ctx.load_cert_chain(cert["certificateFile"], cert["keyFile"])
+            while True:
+                try:
+                    conn, _ = listener.accept()
+                except OSError:
+                    return
+                try:
+                    with conn, ctx.wrap_socket(conn, server_side=True) as stream:
+                        stream.settimeout(5)
+                        req = stream.makefile("rb")
+                        if req.readline() == b"GET /check HTTP/1.1\r\n":
+                            while req.readline() not in (b"", b"\r\n"):
+                                pass
+                            stream.sendall(b"HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n")
+                except OSError:
+                    pass
+
+        # Deliberately reuse the first node leaf on the untrusted destination.
+        # A leak of proxy pins into target verification would make this succeed.
+        for cert in [trusted, certs[0]]:
+            listener = stack.enter_context(endpoint())
+            ports.append(listener.getsockname()[1])
+            threading.Thread(target=origin, args=(listener, cert), daemon=True).start()
+        for _ in range(2):
+            echo = stack.enter_context(endpoint())
+            ports.append(echo.getsockname()[1])
+            threading.Thread(target=serve, args=(echo, False), daemon=True).start()
+        env = dict(os.environ, SSL_CERT_FILE=trusted["certificateFile"],
+                   BATCH_ROOT=str(folder), BATCH_PORTS=",".join(map(str, ports)))
+        subprocess.run(["cargo", "test", "--locked", "--target", "x86_64-unknown-linux-gnu",
+                        "-p", "ytflow-app-util", "--features", "ytflow/plugins",
+                        "--test", "native_anytls", "--", "--nocapture"], env=env, check=True, timeout=110)
+
+
 if __name__ == "__main__":
     run(False)
     run(True)
+    mixed()

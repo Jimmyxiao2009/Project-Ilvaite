@@ -54,7 +54,7 @@ impl Options {
         if uri.scheme_str() != Some("https")
             || authority.contains('@')
             || host.len() > 253
-            || !host.contains('.')
+            || (!host.contains('.') && host != "localhost")
             || host.split('.').any(|s| {
                 s.is_empty()
                     || s.len() > 63

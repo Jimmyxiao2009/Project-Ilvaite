@@ -26,6 +26,9 @@ fn full_subscription() {
 }
 
 async fn run() {
+    if let Ok(root) = env::var("BATCH_ROOT") {
+        return mixed(std::path::Path::new(&root)).await;
+    }
     let port: u16 = env::var("ANY_PORT").unwrap().parse().unwrap();
     let db = Database::open(env::var("ANY_DB").unwrap()).unwrap();
     let mut conn = db.connect().unwrap();
@@ -407,4 +410,175 @@ async fn run() {
         assert!(!log.contains(forbidden));
     }
     println!("PASS proxy diagnostics omit private fields");
+}
+
+async fn mixed(root: &std::path::Path) {
+    use serde_json::{json, Value};
+    let ports: Vec<u16> = env::var("BATCH_PORTS")
+        .unwrap()
+        .split(',')
+        .map(|s| s.parse().unwrap())
+        .collect();
+    let db = Database::open(root.join("batch.db").to_str().unwrap().to_string()).unwrap();
+    let mut conn = db.connect().unwrap();
+    let group = ProxyGroup::create_subscription(
+        "mixed".into(),
+        "clash".into(),
+        "https://example.invalid".into(),
+        &mut conn,
+    )
+    .unwrap();
+    let mut yaml = String::from("proxies:\n");
+    for (i, field) in [
+        "skip-cert-verify: true",
+        "insecure: true",
+        "skip-cert-verify: false",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let port = ports[i % 2];
+        yaml.push_str(&format!("  - {{name: node-{i}, type: anytls, server: 127.0.0.1, port: {port}, password: test-pass, sni: localhost, udp: true, {field}, alpn: [h2, http/1.1]}}\n"));
+    }
+    yaml.push_str("  - {name: offline, type: http, server: 127.0.0.1, port: 1}\n");
+    let (sub, _) = decode_subscription(yaml.as_bytes()).unwrap();
+    assert_eq!(sub.proxies.len(), 4);
+    for proxy in sub.proxies {
+        let bytes = compose_data_proxy_v1(&proxy).unwrap();
+        Proxy::create(group.into(), proxy.name, bytes, 0, &conn).unwrap();
+    }
+    let resolver: Arc<dyn Resolver> = Arc::new(Null);
+    let sockets = Arc::new(SocketOutboundFactory {
+        bind_addr_v4: Some("0.0.0.0:0".parse().unwrap()),
+        bind_addr_v6: None,
+        resolver: Arc::downgrade(&resolver),
+    });
+    let raw: Arc<dyn StreamOutboundFactory> = sockets.clone();
+    let udp: Arc<dyn DatagramSessionFactory> = sockets;
+    let outbound = DynOutbound::new(
+        db,
+        PluginCache::new(1.into(), None),
+        vec![],
+        Arc::downgrade(&raw),
+        Arc::downgrade(&udp),
+    )
+    .with_leaf_reader(|key| {
+        let path = std::path::PathBuf::from(env::var("BATCH_ROOT").unwrap()).join(key);
+        if !path.exists() {
+            return Ok(None);
+        }
+        std::fs::read(path).map(Some).map_err(|_| ())
+    });
+    outbound.load_proxies().unwrap();
+    let shared = Arc::new(outbound);
+    shared.manual_select(0).unwrap();
+    let rpc = Responder::new(shared.clone());
+    let call = |cmd: &str, args: Value| -> Value {
+        let p = cbor4ii::serde::to_vec(vec![], &args).unwrap();
+        cbor4ii::serde::from_slice(&rpc.on_request(cmd, &p).unwrap()).unwrap()
+    };
+    let info =
+        || -> Value { cbor4ii::serde::from_slice(&rpc.collect_info(&mut 0).unwrap()).unwrap() };
+    let measure = |auto: bool, fallback: bool, port: u16, current: bool| {
+        assert_eq!(
+            call(
+                "measure",
+                json!([0,auto,current,info()["current_proxy_idx"],{
+                    "url":format!("https://localhost:{port}/check"),"parallel":2,"seconds":4,"fallback":fallback,"group":group
+                }])
+            ),
+            true
+        );
+    };
+    let wait = || async {
+        while info()["probe"]["running"] == true {
+            tokio::time::sleep(Duration::from_millis(15)).await;
+        }
+    };
+    measure(false, false, ports[2], false);
+    wait().await;
+    assert_eq!(
+        info()["probe"]["delays"],
+        json!([-1, -1, -1, -1]),
+        "{}",
+        diagnostics::snapshot()
+    );
+    assert_eq!(
+        info()["probe"]["review_count"],
+        2,
+        "{}",
+        diagnostics::snapshot()
+    );
+    assert!(call("review_batch", json!([9, group])).is_null());
+    assert!(call("review_batch", json!([0, group + 1])).is_null());
+    let reviewed = call("review_batch", json!([0, group]));
+    assert_eq!(reviewed.as_array().unwrap().len(), 2);
+    for (i, item) in reviewed.as_array().unwrap().iter().enumerate() {
+        assert_eq!(item["idx"], i);
+        let key = item["key"].as_str().unwrap();
+        assert!(key.len() == 64 && key.bytes().all(|b| b.is_ascii_hexdigit()));
+        let der = base64::engine::general_purpose::STANDARD
+            .decode(item["der"].as_str().unwrap())
+            .unwrap();
+        // Independent fixture identities stand in for the reviewer's fingerprint check.
+        assert_eq!(
+            der,
+            std::fs::read(root.join(format!("{i}/leaf.der"))).unwrap()
+        );
+        std::fs::write(root.join(key), der).unwrap();
+    }
+    assert_eq!(call("reload_batch", json!([0, group])), true);
+    assert_eq!(info()["pin_count"], 1);
+    measure(false, false, ports[2], true);
+    wait().await;
+    assert!(
+        info()["probe"]["current_delay"].as_i64().unwrap() > 0,
+        "{}",
+        diagnostics::snapshot()
+    );
+    for fallback in [false, true] {
+        measure(true, fallback, ports[2], false);
+        wait().await;
+        let report = info();
+        let delays = &report["probe"]["delays"];
+        for i in [0usize, 1] {
+            assert!(
+                delays[i].as_i64().unwrap() > 0,
+                "{report}\n{}",
+                diagnostics::snapshot()
+            );
+        }
+        assert_eq!(delays[2], -1);
+        assert_eq!(delays[3], -1);
+        assert_eq!(report["probe"]["review_count"], 0);
+        assert_eq!(report["probe"]["switched"], true);
+        let best = if fallback || delays[0].as_i64() <= delays[1].as_i64() {
+            0
+        } else {
+            1
+        };
+        assert_eq!(report["current_proxy_idx"], best);
+        call("stop_probe", Value::Null);
+    }
+    measure(false, false, ports[3], false);
+    wait().await;
+    assert_eq!(info()["probe"]["delays"], json!([-1, -1, -1, -1]));
+    assert_eq!(info()["probe"]["review_count"], 0);
+    for i in 0..2 {
+        shared.manual_select(i).unwrap();
+        let dest = DestinationAddr {
+            host: HostName::Ip("127.0.0.1".parse().unwrap()),
+            port: ports[4 + i],
+        };
+        let mut ctx = FlowContext::new(([127, 0, 0, 1], 0).into(), dest);
+        let (inner, prefix) = shared.create_outbound(&mut ctx, b"echo").await.unwrap();
+        let mut stream = CompatStream {
+            inner,
+            reader: StreamReader::new(4096, prefix),
+        };
+        let mut got = [0; 4];
+        stream.read_exact(&mut got).await.unwrap();
+        assert_eq!(&got, b"echo");
+    }
+    println!("PASS mixed AnyTLS batch review, two independent pins, strict sibling isolation, HTTPS target isolation, current, best, fallback and production TCP");
 }
