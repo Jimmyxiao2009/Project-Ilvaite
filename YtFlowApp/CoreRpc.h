@@ -26,23 +26,21 @@ namespace winrt::YtFlowApp::implementation
     NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(RpcPluginInfo, id, name, plugin, info, hashcode)
     struct CoreRpc final
     {
-        CoreRpc()
-        {
-        }
-
-        static concurrency::task<CoreRpc> Connect();
+        CoreRpc() = default;
+        CoreRpc(CoreRpc const &) = delete;
+        IAsyncAction Connect();
+        void Close() const noexcept;
+        bool Closed() const { return m_closed.load(); }
 
         concurrency::task<std::vector<RpcPluginInfo>> CollectAllPluginInfo(
             std::shared_ptr<std::map<uint32_t, uint32_t>> hashcodes) const &;
         concurrency::task<std::vector<uint8_t>> SendRequestToPlugin(uint32_t pluginId, std::string_view func,
                                                                     std::vector<uint8_t> params) const &;
 
-        Windows::Networking::Sockets::StreamSocket m_socket{nullptr};
-
       private:
-        CoreRpc(Windows::Networking::Sockets::StreamSocket socket) : m_socket(socket)
-        {
-        }
+        Windows::Networking::Sockets::StreamSocket m_socket;
+        mutable std::atomic<bool> m_closed{false};
+        concurrency::task<nlohmann::json> Exchange(std::vector<uint8_t> request) const;
 
         static concurrency::task<std::vector<uint8_t>> ReadChunk(Windows::Storage::Streams::IInputStream stream);
 

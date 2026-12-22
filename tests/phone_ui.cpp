@@ -1,9 +1,26 @@
 #include "../YtFlowApp/PhoneUi.h"
 #include <cassert>
+#include "../YtFlowApp/PhoneSession.h"
 
 int main()
 {
     using namespace PhoneUi;
+    Session rpc;
+    for (int i = 0; i < 1000; ++i)
+    {
+        const auto epoch = rpc.generation;
+        const auto revision = rpc.revision;
+        assert(rpc.CanApply(epoch, revision));
+        rpc.polling = true;
+        rpc.BeginCommand();
+        assert(!rpc.CanApply(epoch, revision));
+        --rpc.commands;
+        assert(!rpc.CanApply(epoch, revision));
+        for (int tick = 0; tick < 9; ++tick) assert(!rpc.TimedOut());
+        assert(rpc.TimedOut());
+        rpc.Reset();
+        assert(!rpc.Busy() && !rpc.connected && !rpc.CanApply(epoch, revision));
+    }
     for (int w : {320, 360, 384, 414})
     {
         auto bars = SafeArea(w, 640, 0, 24, w, 568);

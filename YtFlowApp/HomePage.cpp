@@ -28,9 +28,9 @@ namespace winrt::YtFlowApp::implementation
 
     void HomePage::OnNavigatedFrom(Navigation::NavigationEventArgs const & /* args */)
     {
+        ++m_navigation;
         m_connStatusChangeSubscription$.unsubscribe();
-        m_refreshPluginStatus$.unsubscribe();
-        ClearWidgets();
+        StopRpc();
     }
 
     IAsyncAction HomePage::EnsureDatabase()
@@ -51,17 +51,32 @@ namespace winrt::YtFlowApp::implementation
 
     HomePage::RequestSender HomePage::MakeRequestSender(uint32_t pluginId)
     {
-        auto weak = get_weak();
-        return [weak = std::move(weak), pluginId](std::string_view func, std::vector<uint8_t> param) {
-            return [](auto weak, auto id, auto func, auto param) -> task<std::vector<uint8_t>> {
-                auto self{weak.get()};
+        return [weak = get_weak(), epoch = m_session.generation, pluginId](std::string_view func, std::vector<uint8_t> param) {
+            return [](auto weak, auto epoch, auto id, std::string func, auto param) -> task<std::vector<uint8_t>> {
+                auto self = weak.get();
                 if (!self) throw hresult_canceled();
-                auto rpc = self->m_rpc.load();
-                if (!rpc) throw hresult_canceled();
-                auto const ret{co_await rpc->SendRequestToPlugin(id, func, std::move(param))};
-                self->m_triggerInfoUpdate$.get_subscriber().on_next(true);
+                auto dispatcher = self->Dispatcher();
+                co_await resume_foreground(dispatcher);
+                if (self->m_session.generation != epoch || !self->m_session.connected) throw hresult_canceled();
+                auto rpc = self->m_rpc;
+                self->m_session.BeginCommand();
+                std::exception_ptr error;
+                std::vector<uint8_t> ret;
+                try { ret = co_await rpc->SendRequestToPlugin(id, func, std::move(param)); }
+                catch (...) { error = std::current_exception(); }
+                co_await resume_foreground(dispatcher);
+                if (self->m_session.generation != epoch) throw hresult_canceled();
+                --self->m_session.commands;
+                if (rpc->Closed())
+                {
+                    self->ResetRpc();
+                    self->VpnState().Text(L"正在恢复控制连接…");
+                    throw hresult_canceled();
+                }
+                if (!self->m_session.Busy()) self->PollRpc();
+                if (error) std::rethrow_exception(error);
                 co_return ret;
-            }(weak, pluginId, func, param);
+            }(weak, epoch, pluginId, std::string(func), std::move(param));
         };
     }
 
@@ -222,7 +237,15 @@ namespace winrt::YtFlowApp::implementation
         {
             m_vpnTask.Cancel();
         }
-        m_vpnTask = []() -> IAsyncAction { co_await ConnectionState::Instance->Disconnect(); }();
+        StopRpc();
+        m_vpnTask = []() -> IAsyncAction {
+            try
+            {
+                auto result = co_await ConnectionState::Instance->Disconnect();
+                if (result != VpnManagementErrorStatus::Ok) NotifyUser(L"系统未能断开 VPN，已重新读取连接状态。", L"断开失败");
+            }
+            catch (...) { NotifyException(L"断开 VPN"); }
+        }();
     }
     void HomePage::OpenNodes_Click(IInspectable const &, RoutedEventArgs const &)
     {

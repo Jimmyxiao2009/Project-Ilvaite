@@ -12,6 +12,16 @@ namespace winrt::YtFlowApp::implementation
 
     void HomePage::ClearWidgets()
     {
+        for (auto const &[id, handle] : m_widgets)
+        {
+            if (auto widget = handle.widget.get())
+            {
+                if (auto routes = widget.try_as<YtFlowApp::SwitchHomeWidget>())
+                    get_self<SwitchHomeWidget>(routes)->Detach();
+                if (auto nodes = widget.try_as<YtFlowApp::DynOutboundHomeWidget>())
+                    get_self<DynOutboundHomeWidget>(nodes)->Detach();
+            }
+        }
         ConnectedView().SelectedIndex(0);
         auto items = ConnectedView().Items();
         while (items.Size() > 2) items.RemoveAt(1);

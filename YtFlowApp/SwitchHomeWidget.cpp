@@ -94,7 +94,7 @@ namespace winrt::YtFlowApp::implementation
                 Choices().Children().Append(option);
             }
         }
-        Render(info.current);
+        if (!m_busy) Render(info.current);
     }
 
     fire_and_forget SwitchHomeWidget::Choose(uint32_t index)
@@ -107,12 +107,13 @@ namespace winrt::YtFlowApp::implementation
         bool accepted = false;
         try
         {
-            auto const reply = co_await lifetime->m_sendRequest("s", nlohmann::json::to_cbor(index));
-            // The responder returns the previous index, or null for an invalid choice.
-            accepted = nlohmann::json::from_cbor(reply).is_number_unsigned();
+            auto const reply = co_await lifetime->m_sendRequest("set_mode", nlohmann::json::to_cbor(index));
+            auto const applied = nlohmann::json::from_cbor(reply);
+            accepted = applied.is_number_unsigned() && applied.get<uint32_t>() == index;
         }
         catch (...) {}
         co_await resume_foreground(lifetime->Dispatcher());
+        if (m_detached) co_return;
         Render(accepted ? index : m_current);
         SwitchStatus().Text(accepted ? L"" : L"未确认切换，请检查 VPN 连接");
         for (auto const &child : Choices().Children()) child.as<RadioButton>().IsEnabled(true);

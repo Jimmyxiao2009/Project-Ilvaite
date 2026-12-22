@@ -48,6 +48,7 @@ namespace winrt::YtFlowApp::implementation
     {
         try
         {
+            auto const navigation = ++m_navigation;
             static IAsyncAction loadDbTask = {nullptr};
             if (loadDbTask == nullptr)
             {
@@ -59,9 +60,10 @@ namespace winrt::YtFlowApp::implementation
             {
                 // Ensure profile exists
                 const auto &profile = co_await ConnectionState::GetInstalledVpnProfile();
+                if (navigation != m_navigation) co_return;
                 if (profile == nullptr)
                 {
-                    if (Frame() == nullptr || Frame().CurrentSourcePageType().Name != xaml_typename<YtFlowApp::HomePage>().Name) co_return;
+                    if (navigation != m_navigation || Frame() == nullptr || Frame().CurrentSourcePageType().Name != xaml_typename<YtFlowApp::HomePage>().Name) co_return;
                     Frame().Navigate(xaml_typename<FirstTimePage>());
                     co_return;
                 }
@@ -78,7 +80,7 @@ namespace winrt::YtFlowApp::implementation
             auto conn = FfiDbInstance.Connect();
             auto profiles = conn.GetProfiles();
             co_await resume_foreground(Dispatcher());
-            if (Frame() == nullptr || Frame().CurrentSourcePageType().Name != xaml_typename<YtFlowApp::HomePage>().Name) co_return;
+            if (navigation != m_navigation || Frame() == nullptr || Frame().CurrentSourcePageType().Name != xaml_typename<YtFlowApp::HomePage>().Name) co_return;
             std::vector<YtFlowApp::ProfileModel> profileModels;
             profileModels.reserve(profiles.size());
             std::transform(profiles.begin(), profiles.end(), std::back_inserter(profileModels),
@@ -90,10 +92,12 @@ namespace winrt::YtFlowApp::implementation
                 co_return;
             }
             m_profiles = single_threaded_observable_vector(std::move(profileModels));
+            m_connStatusChangeSubscription$.unsubscribe();
             m_connStatusChangeSubscription$ =
                 ConnectionState::Instance->ConnectStatusChange$.observe_on(ObserveOnDispatcher())
                     .subscribe(
-                        [=](auto state) {
+                        [lifetime, navigation, this](auto state) {
+                            if (navigation != m_navigation) return;
                             try
                             {
                                 auto const localSettings = appData.LocalSettings().Values();
@@ -109,11 +113,12 @@ namespace winrt::YtFlowApp::implementation
                                 switch (state)
                                 {
                                 case VpnManagementConnectionStatus::Disconnected:
-                                    m_refreshPluginStatus$.unsubscribe();
+                                    StopRpc();
                                     VisualStateManager::GoToState(*lifetime, L"Disconnected", true);
-                                    ClearWidgets();
+
                                     break;
                                 case VpnManagementConnectionStatus::Disconnecting:
+                                    StopRpc();
                                     VisualStateManager::GoToState(*lifetime, L"Disconnecting", true);
                                     break;
                                 case VpnManagementConnectionStatus::Connected:
@@ -136,6 +141,7 @@ namespace winrt::YtFlowApp::implementation
                                     VisualStateManager::GoToState(*lifetime, L"Connected", true);
                                     break;
                                 case VpnManagementConnectionStatus::Connecting:
+                                    StopRpc();
                                     VisualStateManager::GoToState(*lifetime, L"Connecting", true);
                                     break;
                                 }

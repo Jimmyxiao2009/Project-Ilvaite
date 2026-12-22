@@ -25,9 +25,11 @@ namespace winrt::YtFlowApp::implementation
         weak_ref<Windows::UI::Xaml::Controls::TextBlock> m_summary;
         fire_and_forget Choose(uint32_t index);
         void Render(uint32_t index);
+        void Detach() { m_detached = true; m_summary = decltype(m_summary){}; }
         void UpdateInfo();
 
       private:
+        bool m_detached{};
         hstring m_name;
         uint32_t m_current{};
         bool m_busy{};

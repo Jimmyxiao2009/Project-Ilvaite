@@ -251,6 +251,7 @@ namespace winrt::YtFlowApp::implementation
                     else if (state == "empty") message = L"尚未收到新的自签名证书。请点“测试当前节点”后再试。";
                     else message = L"请重新选择单跳 AnyTLS 节点。";
                     co_await resume_foreground(lifetime->Dispatcher());
+                    if (m_detached) co_return;
                 }
                 else
                 {
@@ -305,7 +306,7 @@ namespace winrt::YtFlowApp::implementation
                     ready = true;
                 }
             }
-            if (ready && key == m_leafKey)
+            if (!m_detached && ready && key == m_leafKey)
             {
                 Controls::ContentDialog dialog;
                 Controls::TextBlock body;
@@ -324,9 +325,11 @@ namespace winrt::YtFlowApp::implementation
                     {
                         auto latest = co_await lifetime->ReadCandidate(key);
                         co_await resume_foreground(lifetime->Dispatcher());
+                        if (m_detached) co_return;
                         if (latest != candidate || count != m_pinCount) throw hresult_invalid_argument();
                     }
                     if (key != m_leafKey || m_running || AutoSwitch().IsOn()) throw hresult_invalid_argument();
+                    if (m_detached) co_return;
                     auto values = ApplicationData::Current().LocalSettings().Values();
                     if (count != m_pinCount) throw hresult_invalid_argument();
                     if (remove)
@@ -361,6 +364,7 @@ namespace winrt::YtFlowApp::implementation
             else message = L"未更改。请确认节点未切换，文件为单张公钥证书（DER 最多 3000 字节）。";
         }
         co_await resume_foreground(lifetime->Dispatcher());
+        if (m_detached) co_return;
         m_changingLeaf = false;
         if (key == m_leafKey) LeafHint().Text(message);
     }
@@ -400,6 +404,7 @@ namespace winrt::YtFlowApp::implementation
         }
         catch (...) {}
         co_await resume_foreground(lifetime->Dispatcher());
+        if (m_detached) co_return;
         m_reading = false;
         if (ok)
         {
@@ -467,9 +472,10 @@ namespace winrt::YtFlowApp::implementation
         }
         catch (...)
         {
-            NotifyException(L"测速");
+            if (!m_detached) NotifyException(L"测速");
         }
         co_await resume_foreground(lifetime->Dispatcher());
+        if (m_detached) co_return;
         m_busy = false;
         ProbeButton().IsEnabled(true);
         AutoSwitch().IsEnabled(true);
@@ -493,9 +499,10 @@ namespace winrt::YtFlowApp::implementation
         }
         catch (...)
         {
-            NotifyException(L"加载节点");
+            if (!m_detached) NotifyException(L"加载节点");
         }
         co_await resume_foreground(lifetime->Dispatcher());
+        if (m_detached) co_return;
         m_busy = false;
         SelectProxyButton().IsEnabled(true);
         ProbeButton().IsEnabled(true);
@@ -521,6 +528,7 @@ namespace winrt::YtFlowApp::implementation
             models.push_back(make<DynOutboundProxyModel>(item.idx, name, group));
         }
         co_await resume_foreground(lifetime->Dispatcher());
+        if (m_detached) co_return;
         m_nodes = std::move(models);
         m_keys = std::move(keys);
         UpdateInfo();
@@ -598,9 +606,10 @@ namespace winrt::YtFlowApp::implementation
         }
         catch (...)
         {
-            NotifyException(L"切换节点");
+            if (!m_detached) NotifyException(L"切换节点");
         }
         co_await resume_foreground(lifetime->Dispatcher());
+        if (m_detached) co_return;
         m_selecting = false;
         ProxyItemGridView().IsEnabled(true);
     }

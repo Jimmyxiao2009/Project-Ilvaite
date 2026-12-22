@@ -31,6 +31,7 @@ namespace winrt::YtFlowApp::implementation
         bool BackToList();
         void Details_Click(IInspectable const &, Windows::UI::Xaml::RoutedEventArgs const &);
         void Sort_Click(IInspectable const &, Windows::UI::Xaml::RoutedEventArgs const &);
+        void Detach() { m_detached = true; m_summary = decltype(m_summary){}; }
         void UpdateInfo();
         void Leaf_Click(Windows::Foundation::IInspectable const &, Windows::UI::Xaml::RoutedEventArgs const &);
         void ReviewLeaf_Click(Windows::Foundation::IInspectable const &, Windows::UI::Xaml::RoutedEventArgs const &);
@@ -42,6 +43,7 @@ namespace winrt::YtFlowApp::implementation
         void CopyLog_Click(Windows::Foundation::IInspectable const &, Windows::UI::Xaml::RoutedEventArgs const &);
 
       private:
+        bool m_detached{};
         fire_and_forget ReadLog(bool clear);
         bool m_reading{};
         hstring m_leafKey;

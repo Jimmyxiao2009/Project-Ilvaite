@@ -25,18 +25,24 @@ namespace winrt::YtFlowApp::implementation
         return id == that.id && hashcode == that.hashcode;
     }
 
-    task<CoreRpc> CoreRpc::Connect()
+    IAsyncAction CoreRpc::Connect()
     {
-        StreamSocket socket;
-        socket.Control().NoDelay(true);
+        m_socket.Control().NoDelay(true);
         auto const port = Windows::Storage::ApplicationData::Current()
                               .LocalSettings()
                               .Values()
                               .TryLookup(L"YTFLOW_CORE_RPC_PORT")
                               .try_as<hstring>()
                               .value_or(L"9097");
-        co_await socket.ConnectAsync(HostName{L"127.0.0.1"}, port);
-        co_return CoreRpc(std::move(socket));
+        co_await m_socket.ConnectAsync(HostName{L"127.0.0.1"}, port);
+    }
+
+    void CoreRpc::Close() const noexcept
+    {
+        if (!m_closed.exchange(true))
+        {
+            try { m_socket.Close(); } catch (...) {}
+        }
     }
 
     task<std::vector<uint8_t>> CoreRpc::ReadChunk(IInputStream stream)
@@ -56,6 +62,7 @@ namespace winrt::YtFlowApp::implementation
             readLen -= len;
         }
         uint32_t const chunkSize{reader.ReadUInt32()};
+        if (!chunkSize || chunkSize > 4 * 1024 * 1024) throw hresult_invalid_argument();
         while (readLen < chunkSize)
         {
             auto const len = co_await reader.LoadAsync(chunkSize - readLen);
@@ -77,96 +84,85 @@ namespace winrt::YtFlowApp::implementation
     task<std::vector<RpcPluginInfo>> CoreRpc::CollectAllPluginInfo(
         std::shared_ptr<std::map<uint32_t, uint32_t>> hashcodes) const &
     {
-        auto const writeStream{m_socket.OutputStream()};
-        auto readStream{m_socket.InputStream()};
-        auto const ioLock{m_ioLock};
-
-        auto const _scope = co_await ioLock->scoped_lock_async();
-
+        // Encode before suspension. A Release build must run all encoder calls.
+        auto require = [](CborError result) {
+            if (result != CborNoError) throw hresult_invalid_argument();
+        };
         // Use tinycbor instead of nlohmann/json here because the latter does
         // not support using a non-string value as key.
         CborEncoder enc, mainMapEnc, cMapEnc, hashMapEnc;
         std::vector<uint8_t> reqData(hashcodes->size() * 10 + 16);
         cbor_encoder_init(&enc, reqData.data() + 4, reqData.size() - 4, 0);
-        assert(cbor_encoder_create_map(&enc, &mainMapEnc, 1) == CborNoError);
+        require(cbor_encoder_create_map(&enc, &mainMapEnc, 1));
         {
-            assert(cbor_encode_text_string(&mainMapEnc, "c", 1) == CborNoError);
-            assert(cbor_encoder_create_map(&mainMapEnc, &cMapEnc, 1) == CborNoError);
+            require(cbor_encode_text_string(&mainMapEnc, "c", 1));
+            require(cbor_encoder_create_map(&mainMapEnc, &cMapEnc, 1));
             {
-                assert(cbor_encode_text_string(&cMapEnc, "h", 1) == CborNoError);
-                assert(cbor_encoder_create_map(&cMapEnc, &hashMapEnc, hashcodes->size()) == CborNoError);
+                require(cbor_encode_text_string(&cMapEnc, "h", 1));
+                require(cbor_encoder_create_map(&cMapEnc, &hashMapEnc, hashcodes->size()));
                 for (auto const &[k, v] : *hashcodes)
                 {
-                    assert(cbor_encode_int(&hashMapEnc, k) == CborNoError);
-                    assert(cbor_encode_int(&hashMapEnc, v) == CborNoError);
+                    require(cbor_encode_int(&hashMapEnc, k));
+                    require(cbor_encode_int(&hashMapEnc, v));
                 }
-                assert(cbor_encoder_close_container(&cMapEnc, &hashMapEnc) == CborNoError);
+                require(cbor_encoder_close_container(&cMapEnc, &hashMapEnc));
             }
-            assert(cbor_encoder_close_container(&mainMapEnc, &cMapEnc) == CborNoError);
+            require(cbor_encoder_close_container(&mainMapEnc, &cMapEnc));
         }
-        assert(cbor_encoder_close_container(&enc, &mainMapEnc) == CborNoError);
+        require(cbor_encoder_close_container(&enc, &mainMapEnc));
         auto const reqDataLen{cbor_encoder_get_buffer_size(&enc, reqData.data() + 4)};
 
-        reqData[0] = static_cast<uint8_t>(reqDataLen >> 24);
-        reqData[1] = static_cast<uint8_t>(reqDataLen >> 16);
-        reqData[2] = static_cast<uint8_t>(reqDataLen >> 8);
-        reqData[3] = static_cast<uint8_t>(reqDataLen);
-        auto reqBuf{winrt::make<VectorBuffer>(std::move(reqData))};
-        get_self<VectorBuffer>(reqBuf)->m_length = static_cast<uint32_t>(reqDataLen + 4);
-        co_await writeStream.WriteAsync(std::move(reqBuf));
-        co_await writeStream.FlushAsync();
-
-        auto const resData = co_await ReadChunk(std::move(readStream));
-        auto res{json::from_cbor(resData)};
-        if (res.at("c") != "Ok")
-        {
-            RpcException ex;
-            ex.msg = res.at("e");
-            throw std::move(ex);
-        }
-
-        std::vector<RpcPluginInfo> const ret = std::move(res.at("d"));
-        co_return ret;
+        reqData.resize(reqDataLen + 4);
+        auto res = co_await Exchange(std::move(reqData));
+        co_return res.at("d").get<std::vector<RpcPluginInfo>>();
     }
 
-    task<std::vector<uint8_t>> CoreRpc::SendRequestToPlugin(uint32_t pluginIdParam, std::string_view funcParam,
-                                                            std::vector<uint8_t> paramsParam) const &
+    task<std::vector<uint8_t>> CoreRpc::SendRequestToPlugin(uint32_t pluginId, std::string_view func,
+                                                            std::vector<uint8_t> params) const &
     {
-        auto const pluginId = pluginIdParam;
-        auto const func = funcParam;
-        auto params = std::move(paramsParam);
-
-        auto const writeStream{m_socket.OutputStream()};
-        auto readStream{m_socket.InputStream()};
-        auto const ioLock{m_ioLock};
-
-        auto const _scope = co_await ioLock->scoped_lock_async();
-
-        json reqDoc{"{ \"p\": {} }"_json};
-        auto &reqDocInner{reqDoc["p"]};
-        reqDocInner["id"] = pluginId;
-        reqDocInner["fn"] = func;
-        reqDocInner["p"] = json::binary_t{std::move(params)};
-        auto reqData{json::to_cbor(reqDoc)};
-
-        auto const reqDataLen{reqData.size()};
-        reqData.insert(reqData.begin(), {static_cast<uint8_t>(reqDataLen >> 24), static_cast<uint8_t>(reqDataLen >> 16),
-                                         static_cast<uint8_t>(reqDataLen >> 8), static_cast<uint8_t>(reqDataLen)});
-        auto reqBuf{winrt::make<VectorBuffer>(std::move(reqData))};
-        get_self<VectorBuffer>(reqBuf)->m_length = static_cast<uint32_t>(reqDataLen + 4);
-        co_await writeStream.WriteAsync(std::move(reqBuf));
-        co_await writeStream.FlushAsync();
-
-        auto const resData = co_await ReadChunk(std::move(readStream));
-        auto res{json::from_cbor(resData)};
-        if (res.at("c") != "Ok")
-        {
-            RpcException ex;
-            ex.msg = res.at("e");
-            throw std::move(ex);
-        }
-
-        co_return std::vector(std::move(res.at("d")).get_binary());
+        auto reqDoc = json::object();
+        auto &plugin = reqDoc["p"];
+        plugin["id"] = pluginId;
+        plugin["fn"] = std::string(func);
+        plugin["p"] = json::binary_t{std::move(params)};
+        auto data = json::to_cbor(reqDoc);
+        data.insert(data.begin(), 4, uint8_t{});
+        auto res = co_await Exchange(std::move(data));
+        co_return std::vector<uint8_t>(res.at("d").get_binary());
     }
 
+    task<json> CoreRpc::Exchange(std::vector<uint8_t> request) const
+    {
+        auto const lock = m_ioLock;
+        auto const guard = co_await lock->scoped_lock_async();
+        if (Closed()) throw hresult_canceled();
+        auto const size = request.size() - 4;
+        if (!size || size > 4 * 1024 * 1024) throw hresult_invalid_argument();
+        for (size_t i = 0; i < 4; ++i) request[i] = static_cast<uint8_t>(size >> (24 - 8 * i));
+        auto buffer = winrt::make<VectorBuffer>(std::move(request));
+        auto const length = static_cast<uint32_t>(size + 4);
+        get_self<VectorBuffer>(buffer)->m_length = length;
+        json response;
+        try
+        {
+            auto output = m_socket.OutputStream();
+            auto const written = co_await output.WriteAsync(buffer);
+            if (written != length || !(co_await output.FlushAsync())) throw hresult_error(E_FAIL);
+            auto bytes = co_await ReadChunk(m_socket.InputStream());
+            response = json::from_cbor(bytes);
+        }
+        catch (...)
+        {
+            // A partial frame invalidates the socket before the next waiter runs.
+            Close();
+            throw;
+        }
+        if (response.at("c") != "Ok")
+        {
+            RpcException error;
+            error.msg = response.value("e", std::string("RPC rejected"));
+            throw error;
+        }
+        co_return response;
+    }
 }

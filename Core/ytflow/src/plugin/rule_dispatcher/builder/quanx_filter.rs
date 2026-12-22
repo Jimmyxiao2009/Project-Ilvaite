@@ -2,7 +2,7 @@ use std::str::FromStr;
 use std::{borrow::Cow, collections::BTreeMap};
 
 use aho_corasick::AhoCorasick;
-use cidr::{Cidr, Ipv4Cidr, Ipv6Cidr};
+use cidr::{Ipv4Cidr, Ipv6Cidr};
 use itertools::Itertools;
 
 use crate::plugin::rule_dispatcher::set::{IdRangeHandle, RuleMappedAhoCorasick};

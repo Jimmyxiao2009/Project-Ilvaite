@@ -34,26 +34,25 @@ namespace winrt::YtFlowApp::implementation
         auto const focus${ObserveApplicationLeavingBackground()};
         auto const unfocus${ObserveApplicationEnteredBackground()};
 
+        // Read the OS status on the same dispatcher as management requests.
+        // An old OS sample must never reopen RPC during DisconnectProfileAsync.
         ConnectStatusChange$ = ManualManagement$.get_observable()
-                                   .merge(focus$.start_with(true).flat_map([=](bool) {
-                                       return rxcpp::observable<>::interval(1s, rxcpp::observe_on_event_loop())
-                                           .map([=](auto) {
-                                               try
-                                               {
-                                                   return profile.ConnectionStatus();
-                                               }
-                                               catch (...)
-                                               {
-                                                   // Hack for Windows Phone
-                                                   return VpnManagementConnectionStatus::Disconnected;
-                                               }
-                                           })
-                                           .take_until(unfocus$);
-                                   }))
-                                   .distinct_until_changed()
-                                   .subscribe_on(ObserveOnDispatcher())
-                                   .replay(1)
-                                   .ref_count();
+            .merge(focus$.start_with(true).flat_map([this, unfocus$](bool) {
+                return rxcpp::observable<>::interval(1s, rxcpp::observe_on_event_loop())
+                    .observe_on(ObserveOnDispatcher())
+                    .filter([this](auto) { return !m_changing; })
+                    .map([this](auto) -> std::optional<VpnManagementConnectionStatus> {
+                        try { return m_profile.ConnectionStatus(); }
+                        catch (...) { return std::nullopt; }
+                    })
+                    .filter([](auto const &state) { return state.has_value(); })
+                    .map([](auto const &state) { return *state; })
+                    .take_until(unfocus$);
+            }))
+            .distinct_until_changed()
+            .subscribe_on(ObserveOnDispatcher())
+            .publish()
+            .ref_count();
     }
 
     IAsyncOperation<VpnPlugInProfile> ConnectionState::GetInstalledVpnProfile()
@@ -81,26 +80,57 @@ namespace winrt::YtFlowApp::implementation
         co_return nullptr;
     }
 
+    void ConnectionState::Finish(uint64_t operation, VpnManagementConnectionStatus state, bool success)
+    {
+        if (operation != m_operation) return;
+        m_changing = false;
+        if (!success)
+        {
+            try { state = m_profile.ConnectionStatus(); } catch (...) {}
+        }
+        ManualManagement$.get_subscriber().on_next(state);
+    }
+
     IAsyncOperation<VpnManagementErrorStatus> ConnectionState::Connect()
     {
-        auto const &subscriber = ManualManagement$.get_subscriber();
-        subscriber.on_next(VpnManagementConnectionStatus::Connecting);
-        auto ret = co_await Agent.ConnectProfileAsync(m_profile);
-        if (ret == VpnManagementErrorStatus::Ok)
+        using State = VpnManagementConnectionStatus;
+        auto const operation = ++m_operation;
+        m_changing = true;
+        ManualManagement$.get_subscriber().on_next(State::Connecting);
+        try
         {
-            subscriber.on_next(VpnManagementConnectionStatus::Connected);
+            auto cancel = co_await get_cancellation_token();
+            cancel.enable_propagation();
+            auto result = co_await Agent.ConnectProfileAsync(m_profile);
+            bool const ok = result == VpnManagementErrorStatus::Ok;
+            Finish(operation, ok ? State::Connected : State::Disconnected, ok);
+            co_return result;
         }
-        co_return ret;
+        catch (...)
+        {
+            Finish(operation, State::Disconnected, false);
+            throw;
+        }
     }
     IAsyncOperation<VpnManagementErrorStatus> ConnectionState::Disconnect()
     {
-        auto const &subscriber = ManualManagement$.get_subscriber();
-        subscriber.on_next(VpnManagementConnectionStatus::Disconnecting);
-        auto ret = co_await Agent.DisconnectProfileAsync(m_profile);
-        if (ret == VpnManagementErrorStatus::Ok)
+        using State = VpnManagementConnectionStatus;
+        auto const operation = ++m_operation;
+        m_changing = true;
+        ManualManagement$.get_subscriber().on_next(State::Disconnecting);
+        try
         {
-            subscriber.on_next(VpnManagementConnectionStatus::Disconnected);
+            auto cancel = co_await get_cancellation_token();
+            cancel.enable_propagation();
+            auto result = co_await Agent.DisconnectProfileAsync(m_profile);
+            bool const ok = result == VpnManagementErrorStatus::Ok;
+            Finish(operation, ok ? State::Disconnected : State::Connected, ok);
+            co_return result;
         }
-        co_return ret;
+        catch (...)
+        {
+            Finish(operation, State::Connected, false);
+            throw;
+        }
     }
 }

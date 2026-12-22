@@ -7,7 +7,7 @@ on:
         type: boolean
         default: false
   push:
-    branches: [ilvaite-r1]
+    branches: [ilvaite-r1, ilvaite-r2]
     paths-ignore: ['tests/**', '**.md', '.github/workflows/tests.yml', 'docs/**']
 permissions:
   contents: read

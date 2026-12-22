@@ -157,6 +157,7 @@ impl<'de> Factory for SwitchFactory<'de> {
             choices,
             switch: switch.clone(),
             cache,
+            transaction: Default::default(),
         };
 
         set.fully_constructed

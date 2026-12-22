@@ -37,5 +37,8 @@ namespace winrt::YtFlowApp::implementation
 
       private:
         VpnPlugInProfile m_profile;
+        uint64_t m_operation{};
+        bool m_changing{};
+        void Finish(uint64_t operation, VpnManagementConnectionStatus fallback, bool success);
     };
 }

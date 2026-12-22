@@ -5,6 +5,7 @@
 #include <rxcpp/rx.hpp>
 
 #include "CoreRpc.h"
+#include "PhoneSession.h"
 
 namespace winrt::YtFlowApp::implementation
 {
@@ -63,11 +64,18 @@ namespace winrt::YtFlowApp::implementation
 
         rxcpp::composite_subscription m_connStatusChangeSubscription$;
         rxcpp::composite_subscription m_refreshPluginStatus$;
-        rxcpp::subjects::subject<bool> m_triggerInfoUpdate$;
+        void StopRpc();
+        void ResetRpc();
+        void TickRpc();
+        fire_and_forget PollRpc();
+        Windows::UI::Xaml::DispatcherTimer m_pollTimer{nullptr};
+        PhoneUi::Session m_session;
+        uint64_t m_navigation{};
+        std::shared_ptr<std::map<uint32_t, uint32_t>> m_hashes;
         std::map<uint32_t, WidgetHandle> m_widgets;
         Collections::IObservableVector<YtFlowApp::ProfileModel> m_profiles{nullptr};
         IAsyncAction m_vpnTask{nullptr};
-        std::atomic<std::shared_ptr<CoreRpc>> m_rpc;
+        std::shared_ptr<CoreRpc> m_rpc;
         bool isDialogShown{false};
     };
 }
