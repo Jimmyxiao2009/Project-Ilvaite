@@ -1,6 +1,7 @@
 #pragma once
 
 #include <rxcpp/rx.hpp>
+#include <optional>
 
 using namespace winrt;
 using namespace Windows::Foundation;
@@ -29,8 +30,8 @@ namespace winrt::YtFlowApp::implementation
         static std::optional<ConnectionState> Instance;
         static inline VpnManagementAgent Agent{};
 
-        rxcpp::observable<VpnManagementConnectionStatus> ConnectStatusChange$;
-        rxcpp::subjects::subject<VpnManagementConnectionStatus> ManualManagement$;
+        using Sample = std::optional<VpnManagementConnectionStatus>;
+        rxcpp::observable<Sample> Watch();
 
         IAsyncOperation<VpnManagementErrorStatus> Connect();
         IAsyncOperation<VpnManagementErrorStatus> Disconnect();
@@ -38,7 +39,10 @@ namespace winrt::YtFlowApp::implementation
       private:
         VpnPlugInProfile m_profile;
         uint64_t m_operation{};
-        bool m_changing{};
+        Sample m_changing;
+        Sample Snapshot() const;
+        rxcpp::observable<Sample> m_changes;
+        rxcpp::subjects::subject<Sample> ManualManagement$;
         void Finish(uint64_t operation, VpnManagementConnectionStatus fallback, bool success);
     };
 }

@@ -46,7 +46,7 @@ namespace winrt::YtFlowApp::implementation
         hstring const dbPath = dbFolder.Path() + L"\\main.db";
         appData.LocalSettings().Values().Insert(L"YTFLOW_DB_PATH", box_value(dbPath));
 
-        FfiDbInstance = FfiDb::Open(dbPath);
+        if (FfiDbInstance == nullptr) FfiDbInstance = FfiDb::Open(dbPath);
     }
 
     HomePage::RequestSender HomePage::MakeRequestSender(uint32_t pluginId)

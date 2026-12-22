@@ -12,6 +12,7 @@ namespace winrt::YtFlowApp::implementation
 
     void HomePage::ClearWidgets()
     {
+        if (m_widgets.empty()) return;
         for (auto const &[id, handle] : m_widgets)
         {
             if (auto widget = handle.widget.get())

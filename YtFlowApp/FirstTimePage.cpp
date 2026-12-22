@@ -28,6 +28,7 @@ namespace winrt::YtFlowApp::implementation
         if (m_currentActivated)
         {
             Window::Current().Activated(m_currentActivated);
+            m_currentActivated = {};
         }
     }
     fire_and_forget FirstTimePage::Current_Activated(IInspectable const &, WindowActivatedEventArgs const &args)
@@ -39,8 +40,9 @@ namespace winrt::YtFlowApp::implementation
                 co_return;
             }
 
+            auto lifetime = get_strong();
             auto const profile = co_await ConnectionState::GetInstalledVpnProfile();
-            if (profile == nullptr)
+            if (profile == nullptr || !m_currentActivated || ConnectionState::Instance.has_value())
             {
                 co_return;
             }

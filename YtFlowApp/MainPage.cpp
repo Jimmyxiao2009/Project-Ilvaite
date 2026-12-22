@@ -62,8 +62,9 @@ namespace winrt::YtFlowApp::implementation
         m_size = Viewport().SizeChanged(refresh);
         m_activation = Window::Current().Activated(refresh);
         UpdateViewport();
+        // SelectionChanged can be skipped when the first item is already selected.
         if (!ContentFrame().Content())
-            NavigationViewControl().SelectedItem(NavigationViewControl().MenuItems().GetAt(0));
+            ContentFrame().Navigate(xaml_typename<YtFlowApp::HomePage>());
 
         m_key = Window::Current().CoreWindow().Dispatcher().AcceleratorKeyActivated(
             {this, &MainPage::CoreDispatcher_AcceleratorKeyActivated});
@@ -191,15 +192,20 @@ namespace winrt::YtFlowApp::implementation
         auto weak = get_weak();
         m_connStatusChangeSubscription =
             rxcpp::observable<>::interval(500ms, rxcpp::observe_on_event_loop())
+                .observe_on(ObserveOnDispatcher())
                 .filter([](auto) { return ConnectionState::Instance.has_value(); })
                 .first()
-                .flat_map([](auto) { return ConnectionState::Instance->ConnectStatusChange$; })
-                .observe_on(ObserveOnDispatcher())
+                .flat_map([](auto) { return ConnectionState::Instance->Watch(); })
                 .subscribe([=](auto e) {
                     if (auto self{weak.get()})
                     {
                         TextBlock content{nullptr};
-                        switch (e)
+                        if (!e)
+                        {
+                            self->AppConnectedStatePlaceholder().Content(nullptr);
+                            return;
+                        }
+                        switch (*e)
                         {
                         case VpnManagementConnectionStatus::Disconnected:
                             self->AppConnectedStatePlaceholder().Content(nullptr);

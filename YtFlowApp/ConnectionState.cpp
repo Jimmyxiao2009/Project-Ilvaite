@@ -1,5 +1,6 @@
 ﻿#include "pch.h"
 #include "ConnectionState.h"
+#include "PhoneStatus.h"
 #include <cwctype>
 #include <winrt/Windows.Networking.Connectivity.h>
 #include <ytflow_core.h>
@@ -36,23 +37,29 @@ namespace winrt::YtFlowApp::implementation
 
         // Read the OS status on the same dispatcher as management requests.
         // An old OS sample must never reopen RPC during DisconnectProfileAsync.
-        ConnectStatusChange$ = ManualManagement$.get_observable()
+        m_changes = ManualManagement$.get_observable()
             .merge(focus$.start_with(true).flat_map([this, unfocus$](bool) {
                 return rxcpp::observable<>::interval(1s, rxcpp::observe_on_event_loop())
                     .observe_on(ObserveOnDispatcher())
-                    .filter([this](auto) { return !m_changing; })
-                    .map([this](auto) -> std::optional<VpnManagementConnectionStatus> {
-                        try { return m_profile.ConnectionStatus(); }
-                        catch (...) { return std::nullopt; }
-                    })
-                    .filter([](auto const &state) { return state.has_value(); })
-                    .map([](auto const &state) { return *state; })
+                    .map([this](auto) { return Snapshot(); })
                     .take_until(unfocus$);
             }))
-            .distinct_until_changed()
-            .subscribe_on(ObserveOnDispatcher())
             .publish()
             .ref_count();
+    }
+
+    ConnectionState::Sample ConnectionState::Snapshot() const
+    {
+        if (m_changing) return m_changing;
+        try { return m_profile.ConnectionStatus(); }
+        catch (...) { return std::nullopt; }
+    }
+
+    rxcpp::observable<ConnectionState::Sample> ConnectionState::Watch()
+    {
+        // Called and subscribed on the UI dispatcher. The shell can be listening
+        // long before Home loads. Deduplicate only within each subscription.
+        return PhoneUi::WatchStatus(m_changes, Snapshot());
     }
 
     IAsyncOperation<VpnPlugInProfile> ConnectionState::GetInstalledVpnProfile()
@@ -83,20 +90,16 @@ namespace winrt::YtFlowApp::implementation
     void ConnectionState::Finish(uint64_t operation, VpnManagementConnectionStatus state, bool success)
     {
         if (operation != m_operation) return;
-        m_changing = false;
-        if (!success)
-        {
-            try { state = m_profile.ConnectionStatus(); } catch (...) {}
-        }
-        ManualManagement$.get_subscriber().on_next(state);
+        m_changing.reset();
+        ManualManagement$.get_subscriber().on_next(success ? Sample{state} : Snapshot());
     }
 
     IAsyncOperation<VpnManagementErrorStatus> ConnectionState::Connect()
     {
         using State = VpnManagementConnectionStatus;
         auto const operation = ++m_operation;
-        m_changing = true;
-        ManualManagement$.get_subscriber().on_next(State::Connecting);
+        m_changing = State::Connecting;
+        ManualManagement$.get_subscriber().on_next(m_changing);
         try
         {
             auto cancel = co_await get_cancellation_token();
@@ -116,8 +119,8 @@ namespace winrt::YtFlowApp::implementation
     {
         using State = VpnManagementConnectionStatus;
         auto const operation = ++m_operation;
-        m_changing = true;
-        ManualManagement$.get_subscriber().on_next(State::Disconnecting);
+        m_changing = State::Disconnecting;
+        ManualManagement$.get_subscriber().on_next(m_changing);
         try
         {
             auto cancel = co_await get_cancellation_token();

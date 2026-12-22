@@ -86,3 +86,15 @@ print("PASS: system bar events, pivot pages, full-height picker, route controls 
 for name in ("ProbeGroup", "ProbeStrategy", "ProbeUrl", "ProbeTimeout", "ProbeParallel"):
     control("DynOutboundHomeWidget",name)
 assert not any(n.get("{http://schemas.microsoft.com/winfx/2006/xaml}Name")=="CurrentProbe" for n in control("DynOutboundHomeWidget","LeafPanel").iter())
+
+startup = control("HomePage", "StartupView")
+assert startup.get("Visibility", "Visible") == "Visible"
+assert control("HomePage", "StartupText").get("Text")
+assert control("HomePage", "RetryHome").get("Click") == "RetryHome_Click"
+for key in ("ConnectingView", "ConnectedView", "DisconnectedView"):
+    assert control("HomePage", key).get("Visibility") == "Collapsed"
+assert "ContentFrame().Navigate(xaml_typename<YtFlowApp::HomePage>()" in shell
+init = (app / "HomePageInit.cpp").read_text(encoding="utf-8-sig")
+assert init.index("Bindings->Update()") < init.index("Instance->Watch()")
+assert "xaml_typename<FirstTimePage>" in init and "xaml_typename<NewProfilePage>" in init
+print("PASS: initial home, retry, first-run routes and status binding order")

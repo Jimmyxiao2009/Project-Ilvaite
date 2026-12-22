@@ -11,6 +11,13 @@
     NavigationCacheMode="Required">
 
     <Grid x:Name="MainContainer">
+        <ScrollViewer x:Name="StartupView" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="16,4,16,24">
+                <TextBlock Text="VPN" FontSize="32" FontWeight="SemiLight"/>
+                <TextBlock x:Name="StartupText" Text="正在读取系统 VPN 配置…" TextWrapping="Wrap" Margin="0,8,0,16"/>
+                <Button x:Name="RetryHome" Click="RetryHome_Click" Content="重新读取" MinHeight="44" Visibility="Collapsed"/>
+            </StackPanel>
+        </ScrollViewer>
         <StackPanel x:Name="ConnectingView" Visibility="Collapsed" VerticalAlignment="Center" Margin="16,0">
             <ProgressRing x:Name="ConnectingRing" IsActive="False" />
             <TextBlock Text="正在连接…" HorizontalAlignment="Center" Margin="0,12"/>
@@ -35,7 +42,7 @@
                                     <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                     <StackPanel Margin="0,0,12,0">
                                         <TextBlock Text="当前节点" FontSize="14" Foreground="{ThemeResource SystemControlPageTextBaseMediumBrush}"/>
-                                        <TextBlock x:Name="NodeSummary" FontSize="19" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock x:Name="NodeSummary" Text="管理节点与订阅" FontSize="19" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"/>
                                     </StackPanel>
                                     <FontIcon Grid.Column="1" Glyph="&#xE76C;" FontSize="16" VerticalAlignment="Center"/>
                                 </Grid>
@@ -46,7 +53,7 @@
                                     <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                     <StackPanel Margin="0,0,12,0">
                                         <TextBlock Text="路由模式" FontSize="14" Foreground="{ThemeResource SystemControlPageTextBaseMediumBrush}"/>
-                                        <TextBlock x:Name="RouteSummary" FontSize="19" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock x:Name="RouteSummary" Text="查看路由设置" FontSize="19" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"/>
                                     </StackPanel>
                                     <FontIcon Grid.Column="1" Glyph="&#xE76C;" FontSize="16" VerticalAlignment="Center"/>
                                 </Grid>
@@ -151,46 +158,6 @@
                     </StackPanel>
                 </ContentDialog.Content>
             </ContentDialog>
-
-        <VisualStateManager.VisualStateGroups>
-            <VisualStateGroup>
-                <VisualState x:Name="Disconnected">
-                    <VisualState.Setters>
-                        <Setter Target="DisconnectedView.Visibility" Value="Visible" />
-                        <Setter Target="ConnectingView.Visibility" Value="Collapsed" />
-                        <Setter Target="ConnectedView.Visibility" Value="Collapsed" />
-                    </VisualState.Setters>
-
-                </VisualState>
-                <VisualState x:Name="Connecting">
-                    <VisualState.Setters>
-                        <Setter Target="ConnectingRing.IsActive" Value="True" />
-                        <Setter Target="DisconnectedView.Visibility" Value="Collapsed" />
-                        <Setter Target="ConnectingView.Visibility" Value="Visible" />
-                        <Setter Target="ConnectedView.Visibility" Value="Collapsed" />
-                    </VisualState.Setters>
-
-                </VisualState>
-                <VisualState x:Name="Disconnecting">
-                    <VisualState.Setters>
-                        <Setter Target="VpnState.Text" Value="正在断开…"/>
-                        <Setter Target="DisconnectButton.IsEnabled" Value="False"/>
-                        <Setter Target="DisconnectedView.Visibility" Value="Collapsed" />
-                        <Setter Target="ConnectingView.Visibility" Value="Collapsed" />
-                        <Setter Target="ConnectedView.Visibility" Value="Visible" />
-                    </VisualState.Setters>
-
-                </VisualState>
-                <VisualState x:Name="Connected">
-                    <VisualState.Setters>
-                        <Setter Target="DisconnectedView.Visibility" Value="Collapsed" />
-                        <Setter Target="ConnectingView.Visibility" Value="Collapsed" />
-                        <Setter Target="ConnectedView.Visibility" Value="Visible" />
-                    </VisualState.Setters>
-
-                </VisualState>
-            </VisualStateGroup>
-        </VisualStateManager.VisualStateGroups>
 
     </Grid>
 </Page>

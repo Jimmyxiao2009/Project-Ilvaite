@@ -23,7 +23,8 @@ namespace winrt::YtFlowApp::implementation
 
         HomePage();
 
-        fire_and_forget OnNavigatedTo(Windows::UI::Xaml::Navigation::NavigationEventArgs const &args);
+        void RetryHome_Click(IInspectable const &, Windows::UI::Xaml::RoutedEventArgs const &);
+        void OnNavigatedTo(Windows::UI::Xaml::Navigation::NavigationEventArgs const &args);
         void OnNavigatedFrom(Windows::UI::Xaml::Navigation::NavigationEventArgs const &args);
         static Windows::Foundation::IAsyncAction EnsureDatabase();
 
@@ -58,6 +59,10 @@ namespace winrt::YtFlowApp::implementation
 
         uint32_t m_hintVersion{};
         fire_and_forget LoadRouteHint();
+        fire_and_forget LoadHome();
+        fire_and_forget CheckStartupDelay(uint64_t navigation);
+        void StartupMessage(hstring const &message, bool retry);
+        void ShowStatus(std::optional<Windows::Networking::Vpn::VpnManagementConnectionStatus> state);
         void ClearWidgets();
         void SubscribeRefreshPluginStatus();
         std::optional<WidgetHandle> CreateWidgetHandle(RpcPluginInfo const &info);
