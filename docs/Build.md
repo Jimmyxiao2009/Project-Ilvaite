@@ -27,6 +27,16 @@ python scripts/audit_appx.py ../release
 
 签名脚本使用 Windows PowerShell 7 和 Windows SDK SignTool。开发证书仅用于本机侧载测试，私钥使用当前 Windows 用户的 DPAPI 保护。更新时必须保留同一密钥目录和 Windows 用户，不上传密钥目录。脚本不安装证书或修改信任。Store 上架需使用正式发布身份和平台批准的 VPN 能力。
 
+## 发布手机附件
+
+每版保留完整的 Ilvaite-版本号-ARM32.zip，另提供 Ilvaite_版本号_ARM.appx 和 Ilvaite.cer 两个独立下载。完整包内的主包和公开证书放在 ZIP 根目录。先将 ZIP 上传到草稿，再发布 Release 或预发布版。用维护者账号发布后，phone-assets.yml 自动验证 ZIP 的 SHA-256、主包签名、文件块和证书指纹，并补齐两个附件。工作流无需签名私钥。
+
+如果发布使用了 GitHub Actions 的默认令牌或附件上传晚于发布事件，请手动运行以下命令。将标签替换为目标版本。已有同名文件必须与包内文件一致。更换开发证书时需先核实并更新 Publish-PhoneAssets.ps1 中的指纹。
+
+~~~powershell
+gh workflow run phone-assets.yml -f tag=r1-routing.1
+~~~
+
 ## 复测
 
 在应用根目录以外的空目录运行独立测试，避免应用的 build-std 配置影响测试。使用 Windows x64 Rust 1.78 nightly 和 Python 3.10 以上。将 $repo 设为源码绝对路径。
