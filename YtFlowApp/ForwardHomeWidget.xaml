@@ -9,48 +9,28 @@
     Loaded="UserControl_Loaded"
     Unloaded="UserControl_Unloaded">
 
-    <UserControl.Resources>
-        <ResourceDictionary>
-            <Style TargetType="TextBlock" x:Key="MetricLabelStyle">
-                <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-                <Setter Property="FontSize" Value="13" />
-                <Setter Property="Foreground" Value="{ThemeResource SystemControlPageTextBaseMediumBrush}" />
-            </Style>
-            <Style TargetType="TextBlock" x:Key="MetricTextStyle">
-                <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-                <Setter Property="FontSize" Value="18" />
-            </Style>
-        </ResourceDictionary>
-    </UserControl.Resources>
-
-    <Grid Padding="0,14" BorderThickness="0,1,0,0" BorderBrush="{ThemeResource SystemControlForegroundBaseLowBrush}">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-        </Grid.RowDefinitions>
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="*" />
-            <ColumnDefinition Width="*" />
-        </Grid.ColumnDefinitions>
-        <TextBlock Text="实时流量" FontWeight="SemiBold" Margin="0,0,0,10" />
-        <TextBlock x:Name="PluginNameText" Grid.Column="1" HorizontalAlignment="Right"
-            TextTrimming="CharacterEllipsis" Style="{StaticResource MetricLabelStyle}" />
-        <TextBlock Grid.Row="1" Grid.Column="0" Text="↓ 下载" Foreground="{ThemeResource SystemControlForegroundAccentBrush}" />
-        <TextBlock Grid.Row="2" Grid.Column="0" x:Name="DownlinkText" Text="0 B/s" Style="{StaticResource MetricTextStyle}" />
-        <TextBlock Grid.Row="3" Grid.Column="0" x:Name="DownTotalText" Text="0 B" Style="{StaticResource MetricLabelStyle}" />
-        <StackPanel Grid.Row="4" Grid.Column="0" Orientation="Horizontal" Margin="0,12,0,0">
-            <TextBlock Text="TCP  " Style="{StaticResource MetricLabelStyle}" />
-            <TextBlock x:Name="TcpCountText" Text="0" FontSize="13" />
-        </StackPanel>
-        <TextBlock Grid.Row="1" Grid.Column="1" Text="↑ 上传" Foreground="{ThemeResource SystemControlForegroundAccentBrush}" />
-        <TextBlock Grid.Row="2" Grid.Column="1" x:Name="UplinkText" Text="0 B/s" Style="{StaticResource MetricTextStyle}" />
-        <TextBlock Grid.Row="3" Grid.Column="1" x:Name="UpTotalText" Text="0 B" Style="{StaticResource MetricLabelStyle}" />
-        <StackPanel Grid.Row="4" Grid.Column="1" Orientation="Horizontal" Margin="0,12,0,0">
-            <TextBlock Text="UDP  " Style="{StaticResource MetricLabelStyle}" />
-            <TextBlock x:Name="UdpCountText" Text="0" FontSize="13" />
-        </StackPanel>
-    </Grid>
+    <StackPanel Padding="0,10,0,12" BorderThickness="0,1,0,0" BorderBrush="{ThemeResource SystemControlForegroundBaseLowBrush}">
+        <TextBlock x:Name="PluginNameText" FontSize="18" TextWrapping="Wrap" Margin="0,0,0,6"
+            Foreground="{ThemeResource SystemControlForegroundAccentBrush}"/>
+        <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0" Margin="0,0,6,0">
+                <TextBlock Text="↓ 下载" FontSize="14"/>
+                <Viewbox Stretch="Uniform" HorizontalAlignment="Left" Height="38">
+                    <TextBlock x:Name="DownlinkText" Text="—" FontSize="27" FontWeight="SemiLight"/>
+                </Viewbox>
+                <TextBlock x:Name="DownTotalText" Text="—" TextWrapping="Wrap" FontSize="15"/>
+            </StackPanel>
+            <StackPanel Grid.Column="1" Margin="6,0,0,0">
+                <TextBlock Text="↑ 上传" FontSize="14"/>
+                <Viewbox Stretch="Uniform" HorizontalAlignment="Left" Height="38">
+                    <TextBlock x:Name="UplinkText" Text="—" FontSize="27" FontWeight="SemiLight"/>
+                </Viewbox>
+                <TextBlock x:Name="UpTotalText" Text="—" TextWrapping="Wrap" FontSize="15"/>
+            </StackPanel>
+        </Grid>
+        <TextBlock TextWrapping="Wrap" FontSize="13" Margin="0,6,0,0" Foreground="{ThemeResource SystemControlPageTextBaseMediumBrush}">
+            <Run Text="TCP 连接 "/><Run x:Name="TcpCountText" Text="—"/><Run Text="     UDP 会话 "/><Run x:Name="UdpCountText" Text="—"/>
+        </TextBlock>
+    </StackPanel>
 </UserControl>

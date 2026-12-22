@@ -7,6 +7,7 @@
 #include "DynOutboundProxyModel.h"
 #include "UI.h"
 #include "PhoneUi.h"
+#include <algorithm>
 #include <winrt/Windows.ApplicationModel.DataTransfer.h>
 #include <winrt/Windows.Storage.Pickers.h>
 #include <winrt/Windows.Storage.FileProperties.h>
@@ -50,10 +51,15 @@ namespace winrt::YtFlowApp::implementation
             auto const doc = nlohmann::json::from_cbor(*m_sharedInfo);
             auto const &name = doc.at("current_proxy_name");
             auto const label = name.is_string() ? to_hstring(name.get<std::string>()) : hstring{L"尚未选择"};
-            if (ProxyNameText().Text() != label) ProxyNameText().Text(label);
+            if (ProxyNameText().Text() != label || DiagnosticName().Text() != label)
+            {
+                ProxyNameText().Text(label);
+                DiagnosticName().Text(label);
+            }
+            if (auto summary = m_summary.get(); summary && summary.Text() != label) summary.Text(label);
             auto const &idx = doc.at("current_proxy_idx");
-            hstring state = L"未加载节点，点“选择节点”后再试";
-            if (idx.is_number()) state = hstring{L"已加载节点 #"} + to_hstring(idx.get<uint32_t>() + 1) + L" · 连接结果请查看日志";
+            hstring state = L"请在节点列表中点选一项";
+            if (idx.is_number()) state = hstring{L"已加载节点 #"} + to_hstring(idx.get<uint32_t>() + 1);
             if (NodeStatus().Text() != state) NodeStatus().Text(state);
             auto const &key = doc.at("leaf_key");
             auto leafKey = key.is_string() ? to_hstring(key.get<std::string>()) : hstring{};
@@ -145,11 +151,22 @@ namespace winrt::YtFlowApp::implementation
             else if (done) status = L"未测到可用节点，已保留原选择";
             else status = L"点“全部测速”检查所有节点";
             if (ProbeStatus().Text() != status) ProbeStatus().Text(status);
+            bool changed = false;
             for (auto const &node : m_nodes)
             {
                 auto model = get_self<DynOutboundProxyModel>(node);
                 auto nodeIdx = model->Idx();
-                model->SetLatency(nodeIdx < delays.size() ? delays[nodeIdx].get<int>() : 0, running);
+                auto const ms = nodeIdx < delays.size() ? delays[nodeIdx].get<int>() : 0;
+                changed |= model->Delay() != ms;
+                model->SetLatency(ms, running && !single.is_number());
+                model->SetCurrent(idx.is_number() && nodeIdx == idx.get<uint32_t>() && model->Name() == label);
+            }
+            if (running || changed) m_sorted = false;
+            if (!running && !m_sorted && SortFast().IsChecked().Value()) ShowMatches();
+            if (!m_initialLoad)
+            {
+                m_initialLoad = true;
+                SelectProxyButton_Click(nullptr, nullptr);
             }
         }
         catch (...)
@@ -456,21 +473,23 @@ namespace winrt::YtFlowApp::implementation
         m_busy = false;
         ProbeButton().IsEnabled(true);
         AutoSwitch().IsEnabled(true);
-        SelectProxyButton().IsEnabled(m_nodes.empty());
+        SelectProxyButton().IsEnabled(true);
         UpdateInfo();
     }
 
     fire_and_forget DynOutboundHomeWidget::SelectProxyButton_Click(IInspectable const &, RoutedEventArgs const &)
     {
         auto const lifetime = get_strong();
-        if (m_busy) co_return;
+        if (m_busy || m_selecting) co_return;
         m_busy = true;
         SelectProxyButton().IsEnabled(false);
         ProbeButton().IsEnabled(false);
         AutoSwitch().IsEnabled(false);
+        bool loaded = false;
         try
         {
             co_await LoadNodes();
+            loaded = true;
         }
         catch (...)
         {
@@ -478,9 +497,10 @@ namespace winrt::YtFlowApp::implementation
         }
         co_await resume_foreground(lifetime->Dispatcher());
         m_busy = false;
-        SelectProxyButton().IsEnabled(m_nodes.empty());
+        SelectProxyButton().IsEnabled(true);
         ProbeButton().IsEnabled(true);
         AutoSwitch().IsEnabled(true);
+        if (!loaded && m_nodes.empty()) NoNodes().Text(L"加载失败，请点刷新重试");
     }
 
     Windows::Foundation::IAsyncAction DynOutboundHomeWidget::LoadNodes()
@@ -503,9 +523,8 @@ namespace winrt::YtFlowApp::implementation
         co_await resume_foreground(lifetime->Dispatcher());
         m_nodes = std::move(models);
         m_keys = std::move(keys);
-        ShowMatches();
-        ProxySelectionView().Visibility(Visibility::Visible);
         UpdateInfo();
+        ShowMatches();
     }
 
     void DynOutboundHomeWidget::ShowMatches()
@@ -515,6 +534,17 @@ namespace winrt::YtFlowApp::implementation
         for (size_t i = 0; i < m_keys.size(); ++i)
         {
             if (m_keys[i].find(query) != std::wstring::npos) matches.push_back(m_nodes[i]);
+        }
+        if (SortFast().IsChecked().Value())
+        {
+            auto rank = [](auto const &model) {
+                auto ms = get_self<DynOutboundProxyModel>(model)->Delay();
+                return ms > 0 ? ms : (ms == 0 ? 1000000 : 1000001);
+            };
+            std::stable_sort(matches.begin(), matches.end(), [&](auto const &a, auto const &b) {
+                return rank(a) < rank(b);
+            });
+            m_sorted = true;
         }
         NoNodes().Text(m_nodes.empty() ? L"请先在“节点”中导入链接或订阅" : L"未找到匹配的节点");
         NoNodes().Visibility(matches.empty() ? Visibility::Visible : Visibility::Collapsed);
@@ -526,19 +556,28 @@ namespace winrt::YtFlowApp::implementation
         if (!m_nodes.empty()) ShowMatches();
     }
 
-    void DynOutboundHomeWidget::ClosePicker()
+    void DynOutboundHomeWidget::Sort_Click(IInspectable const &, RoutedEventArgs const &)
+    {
+        ShowMatches();
+    }
+
+    void DynOutboundHomeWidget::Details_Click(IInspectable const &, RoutedEventArgs const &)
     {
         ProxySelectionView().Visibility(Visibility::Collapsed);
-        ProxyItemGridView().ItemsSource(nullptr);
-        m_nodes.clear();
-        m_keys.clear();
-        NodeSearch().Text(L"");
-        SelectProxyButton().IsEnabled(true);
+        Diagnostics().Visibility(Visibility::Visible);
+    }
+
+    bool DynOutboundHomeWidget::BackToList()
+    {
+        if (Diagnostics().Visibility() != Visibility::Visible) return false;
+        Diagnostics().Visibility(Visibility::Collapsed);
+        ProxySelectionView().Visibility(Visibility::Visible);
+        return true;
     }
 
     void DynOutboundHomeWidget::ProxySelectionBackButton_Click(IInspectable const &, RoutedEventArgs const &)
     {
-        if (!m_selecting && !m_busy) ClosePicker();
+        BackToList();
     }
 
     fire_and_forget DynOutboundHomeWidget::ProxyItem_Click(IInspectable const &, Controls::ItemClickEventArgs const &args)
@@ -546,7 +585,7 @@ namespace winrt::YtFlowApp::implementation
         auto const lifetime = get_strong();
         if (m_selecting || m_busy) co_return;
         m_selecting = true;
-        bool success = false;
+        ProxyItemGridView().IsEnabled(false);
         try
         {
             auto const proxyIdx = args.ClickedItem().as<DynOutboundProxyModel>()->Idx();
@@ -555,7 +594,7 @@ namespace winrt::YtFlowApp::implementation
             {
                 NotifyUser(to_hstring(doc.get<std::string_view>()), L"切换节点失败");
             }
-            else success = true;
+            else if (!doc.is_null()) throw hresult_invalid_argument();
         }
         catch (...)
         {
@@ -563,6 +602,6 @@ namespace winrt::YtFlowApp::implementation
         }
         co_await resume_foreground(lifetime->Dispatcher());
         m_selecting = false;
-        if (success) ClosePicker();
+        ProxyItemGridView().IsEnabled(true);
     }
 }

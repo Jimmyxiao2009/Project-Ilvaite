@@ -617,6 +617,7 @@ namespace YtFlowApp
         DynOutboundProxyModel();
 
         String Latency { get; };
+        Windows.UI.Xaml.Visibility MarkerVisibility { get; };
         String Name
         {
             get;

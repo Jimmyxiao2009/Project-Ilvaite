@@ -12,6 +12,18 @@ namespace winrt::YtFlowApp::implementation
         }
 
         hstring Name() const;
+        Windows::UI::Xaml::Visibility MarkerVisibility() const
+        {
+            using Windows::UI::Xaml::Visibility;
+            return m_current ? Visibility::Visible : Visibility::Collapsed;
+        }
+        void SetCurrent(bool value)
+        {
+            if (value == m_current) return;
+            m_current = value;
+            m_propertyChanged(*this, Windows::UI::Xaml::Data::PropertyChangedEventArgs(L"MarkerVisibility"));
+        }
+        int Delay() const { return m_ms; }
         hstring Latency() const { return m_latency; }
         void SetLatency(int ms, bool running);
         hstring GroupName() const;
@@ -24,7 +36,7 @@ namespace winrt::YtFlowApp::implementation
         hstring m_name;
         hstring m_latency;
         int m_ms{};
-        bool m_pending{};
+        bool m_pending{}, m_current{};
         hstring m_groupName;
         event<Windows::UI::Xaml::Data::PropertyChangedEventHandler> m_propertyChanged;
     };

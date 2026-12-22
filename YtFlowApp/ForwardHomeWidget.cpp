@@ -20,7 +20,9 @@ namespace winrt::YtFlowApp::implementation
     {
         InitializeComponent();
 
-        PluginNameText().Text(std::move(pluginName));
+        if (pluginName == L"proxy-forward") pluginName = L"代理流量";
+        else if (pluginName == L"direct-forward") pluginName = L"直连流量";
+        PluginNameText().Text(pluginName);
     }
 
     void ForwardHomeWidget::UpdateInfo()
@@ -94,9 +96,9 @@ namespace winrt::YtFlowApp::implementation
                             if (first || stat.udp_sessions != lastStat->udp_sessions)
                                 self->UdpCountText().Text(to_hstring(stat.udp_sessions));
                             if (first || stat.uplink_written != lastStat->uplink_written)
-                                self->UpTotalText().Text(HumanizeByte(stat.uplink_written));
+                                self->UpTotalText().Text(hstring{L"累计 "} + HumanizeByte(stat.uplink_written));
                             if (first || stat.downlink_written != lastStat->downlink_written)
-                                self->DownTotalText().Text(HumanizeByte(stat.downlink_written));
+                                self->DownTotalText().Text(hstring{L"累计 "} + HumanizeByte(stat.downlink_written));
                             if (active || up || down || first)
                             {
                                 self->UplinkText().Text(HumanizeByteSpeed(up));

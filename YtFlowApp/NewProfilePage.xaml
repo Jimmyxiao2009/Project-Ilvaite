@@ -18,93 +18,22 @@
         <local:SplitRoutingModeToDescConverter x:Key="SplitRoutingModeToDescConverter" />
     </Page.Resources>
 
-    <ScrollViewer>
-        <Grid x:Name="MainGrid" Margin="14, 0, 60, 0">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition x:Name="LeftCol" Width="*" />
-                <ColumnDefinition x:Name="MiddleCol" Width="0" />
-                <ColumnDefinition x:Name="RightCol" Width="0" />
-            </Grid.ColumnDefinitions>
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-            </Grid.RowDefinitions>
-
-            <ContentControl
-                x:Name="HeaderControl"
-                Grid.Row="0"
-                Grid.ColumnSpan="2"
-                Margin="0"
-                Height="60"
-                Style="{StaticResource NavigationViewTitleHeaderContentControlTextStyle}"
-            >
-                新建配置
-            </ContentControl>
-            <ContentControl
-                x:Name="WelcomeHeaderControl"
-                Grid.Row="0"
-                Grid.ColumnSpan="2"
-                Margin="0"
-                Height="60"
-                Style="{StaticResource NavigationViewTitleHeaderContentControlTextStyle}"
-            >
-                创建首个配置
-            </ContentControl>
-
-            <StackPanel x:Name="LeftPanel" Grid.Row="1" Grid.Column="0" HorizontalAlignment="Stretch">
+    <ScrollViewer HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel x:Name="MainGrid" Margin="16,4,16,24">
+            <TextBlock x:Name="HeaderControl" Text="新建配置" FontSize="28" FontWeight="SemiLight"/>
+            <TextBlock x:Name="WelcomeHeaderControl" Text="创建首个配置" FontSize="28" FontWeight="SemiLight"/>
+            <StackPanel x:Name="SavePanel">
+                    <TextBlock Margin="{StaticResource SubheaderMargin}" Style="{ThemeResource BaseTextBlockStyle}">
+                        配置名称
+                    </TextBlock>
+                    <TextBox x:Name="NewProfileNameText" TextChanged="NewProfileNameText_TextChanged"></TextBox>
+                </StackPanel>
+            <StackPanel x:Name="MiddlePanel">
                 <TextBlock Margin="{StaticResource SubheaderMargin}" Style="{ThemeResource BaseTextBlockStyle}">
-                    接入方式
-                </TextBlock>
-                <muxc:RadioButtons x:Name="InboundModeButtons" SelectedIndex="0">
-                    <RadioButton Tag="fake">UWP虚拟地址模式（推荐）</RadioButton>
-                    <RadioButton Tag="full">UWP全部地址模式</RadioButton>
-                </muxc:RadioButtons>
-
-                <muxc:Expander
-                    HorizontalAlignment="Stretch"
-                    HorizontalContentAlignment="Stretch"
-                    Padding="0"
-                    Margin="0, 8, 0, 0"
-                >
-                    <muxc:Expander.Header>
-                        <TextBlock Style="{ThemeResource BaseTextBlockStyle}">
-                            不使用虚拟地址的域名
-                        </TextBlock>
-                    </muxc:Expander.Header>
-                    <TextBox
-                        x:Name="FakeIpFilterTextBox"
-                        Height="250"
-                        AcceptsReturn="True"
-                        TextWrapping="Wrap"
-                        IsSpellCheckEnabled="False"
-                        Text=".msftconnecttest.com&#13;.msftncsi.com&#13;.lan&#13;localhost.ptlogin2.qq.com"
-                    ></TextBox>
-                </muxc:Expander>
-
-
-                <!-- Inbound connections from localhost will be blocked by sandbox. No plan for now. -->
-                <!-- TextBlock Margin="{StaticResource SubheaderMargin}" Style="{ThemeResource BaseTextBlockStyle}">
-                    Additional Inbound ports
-                </TextBlock>
-                <CheckBox IsEnabled="False">
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Stretch">
-                        <TextBlock VerticalAlignment="Center" Margin="0, 0, 10, 0">SOCKS5</TextBlock>
-                        <TextBox PlaceholderText="端口" Text="9080" InputScope="Number" MaxLength="5" />
-                    </StackPanel>
-                </CheckBox -->
-            </StackPanel>
-
-            <StackPanel x:Name="MiddlePanel" Grid.Row="2" Grid.Column="0">
-                <TextBlock Margin="{StaticResource SubheaderMargin}" Style="{ThemeResource BaseTextBlockStyle}">
-                    分流模式
+                    智能分流规则
                 </TextBlock>
                 <muxc:RadioButtons x:Name="SplitRoutingModeButtons" SelectedIndex="0" SelectionChanged="SplitRoutingModeButtons_SelectionChanged">
-                    <muxc:RadioButtons.Header>
-                        预设
-                    </muxc:RadioButtons.Header>
+
                     <muxc:RadioButtons.Template>
                         <!-- Overriding the template to allow heterogeneous item size -->
                         <ControlTemplate TargetType="muxc:RadioButtons">
@@ -134,11 +63,11 @@
                             </StackPanel>
                         </ControlTemplate>
                     </muxc:RadioButtons.Template>
-                    <RadioButton Tag="all" IsChecked="True">全局代理</RadioButton>
-                    <RadioButton Tag="ilvaite-geoip">离线 GeoIP · 大陆直连</RadioButton>
-                    <RadioButton Tag="whitelist">在线规则 · 大陆直连</RadioButton>
-                    <RadioButton Tag="blacklist">仅代理非中国大陆流量</RadioButton>
-                    <RadioButton Tag="overseas">仅代理中国大陆流量</RadioButton>
+                    <RadioButton MinHeight="44" Tag="all" IsChecked="True">无预设规则 · 默认代理</RadioButton>
+                    <RadioButton MinHeight="44" Tag="ilvaite-geoip">离线 GeoIP · 大陆直连</RadioButton>
+                    <RadioButton MinHeight="44" Tag="whitelist">在线规则 · 大陆直连</RadioButton>
+                    <RadioButton MinHeight="44" Tag="blacklist">在线规则 · 境外列表代理</RadioButton>
+                    <RadioButton MinHeight="44" Tag="overseas">在线规则 · 大陆列表代理</RadioButton>
                 </muxc:RadioButtons>
                 <TextBlock
                     Margin="0, 4, 0, 8"
@@ -155,7 +84,7 @@
                     Padding="0, 0, 0, 20"
                 >
                     <muxc:Expander.Header>
-                        <TextBlock Style="{ThemeResource BaseTextBlockStyle}">
+                        <TextBlock TextWrapping="Wrap" Style="{ThemeResource BaseTextBlockStyle}">
                             规则集
                         </TextBlock>
                     </muxc:Expander.Header>
@@ -193,7 +122,7 @@
                     Margin="0, 8, 0, 0"
                 >
                     <muxc:Expander.Header>
-                        <TextBlock Style="{ThemeResource BaseTextBlockStyle}">
+                        <TextBlock TextWrapping="Wrap" Style="{ThemeResource BaseTextBlockStyle}">
                             自定义规则
                         </TextBlock>
                     </muxc:Expander.Header>
@@ -223,7 +152,7 @@
                     </StackPanel>
                 </muxc:Expander>
                 <TextBlock Margin="{StaticResource SubheaderMargin}" Style="{ThemeResource BaseTextBlockStyle}">
-                    规则匹配使用的DNS
+                    规则匹配使用的 DNS
                 </TextBlock>
                 <ComboBox x:Name="RuleResolverComboBox" SelectedIndex="1">
                     <ComboBoxItem Tag="local">系统DNS</ComboBoxItem>
@@ -232,13 +161,47 @@
                 </ComboBox>
             </StackPanel>
 
-            <StackPanel x:Name="RightPanel" Grid.Row="3" Grid.Column="0">
+            <muxc:Expander HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Header="高级设置" Margin="0,12,0,0" Padding="0">
+                <StackPanel>
+            <StackPanel x:Name="LeftPanel" HorizontalAlignment="Stretch">
+                <TextBlock Margin="{StaticResource SubheaderMargin}" Style="{ThemeResource BaseTextBlockStyle}">
+                    接入方式
+                </TextBlock>
+                <muxc:RadioButtons x:Name="InboundModeButtons" SelectedIndex="0">
+                    <RadioButton MinHeight="44" Tag="fake">UWP虚拟地址模式（推荐）</RadioButton>
+                    <RadioButton MinHeight="44" Tag="full">UWP全部地址模式</RadioButton>
+                </muxc:RadioButtons>
+
+                <muxc:Expander
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Stretch"
+                    Padding="0"
+                    Margin="0, 8, 0, 0"
+                >
+                    <muxc:Expander.Header>
+                        <TextBlock TextWrapping="Wrap" Style="{ThemeResource BaseTextBlockStyle}">
+                            不使用虚拟地址的域名
+                        </TextBlock>
+                    </muxc:Expander.Header>
+                    <TextBox
+                        x:Name="FakeIpFilterTextBox"
+                        Height="250"
+                        AcceptsReturn="True"
+                        TextWrapping="Wrap"
+                        IsSpellCheckEnabled="False"
+                        Text=".msftconnecttest.com&#13;.msftncsi.com&#13;.lan&#13;localhost.ptlogin2.qq.com"
+                    ></TextBox>
+                </muxc:Expander>
+
+
+            </StackPanel>
+            <StackPanel x:Name="RightPanel">
                 <TextBlock Margin="{StaticResource SubheaderMargin}" Style="{ThemeResource BaseTextBlockStyle}">
                     出站方式
                 </TextBlock>
                 <CheckBox x:Name="DynOutboundButton" Tag="dyn" IsChecked="True" Unchecked="DynOutboundButton_Unchecked">动态选择节点</CheckBox>
                 <TextBlock x:Name="DynOutboundEnabledText" Margin="0, 4, 0, 8" TextWrapping="Wrap" Foreground="{ThemeResource SystemControlPageTextBaseMediumBrush}">
-                    使用 AnyTLS 或 VLESS 请保持勾选。到“节点”导入链接或订阅，连接后点“选择节点”切换。
+                    使用 AnyTLS 或 VLESS 请保持勾选。到“节点”导入链接或订阅，连接后滑到“节点”页即可切换。
                 </TextBlock>
                 <TextBlock x:Name="DynOutboundDisabledText" Margin="0, 4, 0, 8" Visibility="Collapsed" TextWrapping="Wrap" Foreground="{ThemeResource SystemControlPageTextBaseMediumBrush}">
                     关闭动态选择后，需在配置编辑器中手动填写出站插件参数。
@@ -248,19 +211,14 @@
                 <RadioButton x:Name="VmessWsTlsButton" Tag="vmess_ws_tls" IsEnabled="False" GroupName="OutboundType">VMess + WebSocket + TLS</RadioButton>
                 <RadioButton x:Name="HttpButton" Tag="http" IsEnabled="False" GroupName="OutboundType">HTTP Proxy</RadioButton>
 
-                <StackPanel x:Name="SavePanel" Margin="0, 20, 0, 0">
-                    <TextBlock Margin="{StaticResource SubheaderMargin}" Style="{ThemeResource BaseTextBlockStyle}">
-                        配置名称
-                    </TextBlock>
-                    <TextBox x:Name="NewProfileNameText" TextChanged="NewProfileNameText_TextChanged"></TextBox>
-                    <Button x:Name="SaveButton" Margin="0, 20, 0, 60" Click="SaveButton_Click">新建</Button>
-                </StackPanel>
             </StackPanel>
-
-            <local:NewProfileRulesetControl x:Name="RulesetDialog" Grid.RowSpan="5" />
+                </StackPanel>
+            </muxc:Expander>
+            <Button x:Name="SaveButton" Margin="0,20,0,0" HorizontalAlignment="Stretch" MinHeight="48"
+                Style="{ThemeResource AccentButtonStyle}" Click="SaveButton_Click" Content="创建配置"/>
+            <local:NewProfileRulesetControl x:Name="RulesetDialog" />
             <ContentDialog
                 x:Name="DownloadRulesetConsentDialog"
-                Grid.RowSpan="5"
                 PrimaryButtonText="继续"
                 contract7NotPresent:SecondaryButtonText="关闭"
             >
@@ -278,35 +236,6 @@
                     <Run>点击“继续”表示同意以上来源的条款。</Run>
                 </TextBlock>
             </ContentDialog>
-        </Grid>
-
-        <VisualStateManager.VisualStateGroups>
-            <VisualStateGroup>
-                <VisualState>
-                    <VisualState.StateTriggers>
-                        <AdaptiveTrigger MinWindowWidth="{StaticResource MediumAdaptiveWidth}" />
-                    </VisualState.StateTriggers>
-                    <VisualState.Setters>
-                        <Setter Target="MainGrid.Margin" Value="80, 0, 80, 20" />
-                        <Setter Target="LeftCol.Width" Value="4*" />
-                        <Setter Target="MiddleCol.Width" Value="5*" />
-                        <Setter Target="RightCol.Width" Value="4*" />
-                        <Setter Target="HeaderControl.Margin" Value="0, 40, 0, 0" />
-                        <Setter Target="HeaderControl.Height" Value="80" />
-                        <Setter Target="WelcomeHeaderControl.Margin" Value="0, 40, 0, 0" />
-                        <Setter Target="WelcomeHeaderControl.Height" Value="80" />
-                        <Setter Target="LeftPanel.(Grid.RowSpan)" Value="3" />
-                        <Setter Target="MiddlePanel.(Grid.Column)" Value="1" />
-                        <Setter Target="MiddlePanel.(Grid.Row)" Value="1" />
-                        <Setter Target="MiddlePanel.(Grid.RowSpan)" Value="3" />
-                        <Setter Target="MiddlePanel.Margin" Value="12, 0, 12, 0" />
-                        <Setter Target="RightPanel.(Grid.Column)" Value="2" />
-                        <Setter Target="RightPanel.(Grid.Row)" Value="1" />
-                        <Setter Target="RightPanel.(Grid.RowSpan)" Value="3" />
-                        <Setter Target="SaveButton.Margin" Value="0, 20, 0, 0" />
-                    </VisualState.Setters>
-                </VisualState>
-            </VisualStateGroup>
-        </VisualStateManager.VisualStateGroups>
+        </StackPanel>
     </ScrollViewer>
 </Page>

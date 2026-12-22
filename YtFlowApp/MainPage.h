@@ -16,10 +16,6 @@ namespace winrt::YtFlowApp::implementation
 
         void Page_Loaded(Windows::Foundation::IInspectable const &sender,
                          Windows::UI::Xaml::RoutedEventArgs const &e);
-        void NavigationViewControl_DisplayModeChanged(muxc::NavigationView const &sender,
-                                                      muxc::NavigationViewDisplayModeChangedEventArgs const &args);
-        void CoreTitleBar_IsVisibleChanged(CoreApplicationViewTitleBar const &sender, IInspectable const &args);
-        void Current_Activated(IInspectable const &sender, WindowActivatedEventArgs const &args);
         void NavigationViewControl_Loaded(Windows::Foundation::IInspectable const &sender,
                                           Windows::UI::Xaml::RoutedEventArgs const &e);
         void NavigationViewControl_Unloaded(Windows::Foundation::IInspectable const &sender,
@@ -41,6 +37,10 @@ namespace winrt::YtFlowApp::implementation
                                     Windows::UI::Xaml::Navigation::NavigationEventArgs const &e);
 
       private:
+        void UpdateViewport();
+        event_token m_bounds{}, m_size{}, m_activation{}, m_back{}, m_key{}, m_pointer{};
+        bool m_listening{};
+
         // Vector of std::pair holding the Navigation Tag and the relative Navigation Page.
         static std::vector<std::pair<std::wstring, Windows::UI::Xaml::Interop::TypeName>> m_pages;
 

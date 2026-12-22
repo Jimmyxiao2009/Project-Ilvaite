@@ -14,7 +14,7 @@
         <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
         <TextBlock Grid.ColumnSpan="2" FontSize="20" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"
             Text="{x:Bind Profile.Name}" Margin="0,0,0,10"/>
-        <Button Grid.Row="1" MinHeight="46" HorizontalAlignment="Stretch" Style="{ThemeResource AccentButtonStyle}"
+        <Button Grid.Row="1" MinHeight="46" HorizontalAlignment="Stretch"
             Content="连接" Click="ConnectButton_Click"/>
         <Button Grid.Row="1" Grid.Column="1" Margin="8,0,0,0" MinHeight="46" MinWidth="52" AutomationProperties.Name="配置选项">
             <Button.Content><SymbolIcon Symbol="More" /></Button.Content>

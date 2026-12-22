@@ -10,55 +10,74 @@
     mc:Ignorable="d"
     NavigationCacheMode="Required">
 
-    <ScrollViewer x:Name="MainContainer" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
-        <StackPanel Orientation="Vertical">
-            <TextBlock x:Name="HeaderControl" Margin="16,4,16,16" FontSize="30" FontWeight="SemiLight" Text="Ilvaite" />
-            <StackPanel
-                x:Name="ConnectingView"
-                Visibility="Collapsed"
-                Orientation="Vertical"
-                HorizontalAlignment="Center"
-                VerticalAlignment="Center"
-            >
-                <ProgressRing x:Name="ConnectingRing" Margin="0,60,0,12" IsActive="False" />
-                <TextBlock Foreground="{ThemeResource SystemAccentColor}" FontWeight="SemiBold" Text="正在连接…" />
-                <Button Margin="0, 40, 0, 0" Click="ConnectCancelButton_Click" HorizontalAlignment="Center">取消</Button>
-            </StackPanel>
-
-            <Grid
-                x:Name="ConnectedView"
-                Visibility="Collapsed"
-                Margin="16,0,16,24"
-            >
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                </Grid.RowDefinitions>
-                <Grid>
-                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                    <StackPanel VerticalAlignment="Center" Margin="0,0,8,0">
-                        <TextBlock FontSize="20" Text="VPN 已连接" Foreground="{ThemeResource SystemControlForegroundAccentBrush}" TextWrapping="Wrap"/>
-                        <TextBlock TextTrimming="CharacterEllipsis" Margin="0,3,0,0">
-                            <Run x:Name="CurrentProfileNameRun" />
-                        </TextBlock>
+    <Grid x:Name="MainContainer">
+        <StackPanel x:Name="ConnectingView" Visibility="Collapsed" VerticalAlignment="Center" Margin="16,0">
+            <ProgressRing x:Name="ConnectingRing" IsActive="False" />
+            <TextBlock Text="正在连接…" HorizontalAlignment="Center" Margin="0,12"/>
+            <Button Click="ConnectCancelButton_Click" MinHeight="44" HorizontalAlignment="Center" Content="取消"/>
+        </StackPanel>
+        <Pivot x:Name="ConnectedView" Visibility="Collapsed">
+            <PivotItem Header="概览" Margin="0">
+                <ScrollViewer HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Margin="16,4,16,24">
+                        <Grid>
+                            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,8,0">
+                                <TextBlock x:Name="VpnState" FontSize="20" Text="VPN 已连接" Foreground="{ThemeResource SystemControlForegroundAccentBrush}" TextWrapping="Wrap"/>
+                                <TextBlock TextTrimming="CharacterEllipsis"><Run x:Name="CurrentProfileNameRun"/></TextBlock>
+                            </StackPanel>
+                            <Button x:Name="DisconnectButton" Grid.Column="1" MinHeight="44" Click="DisconnectButton_Click" Content="断开"/>
+                        </Grid>
+                        <StackPanel Margin="0,8,0,4">
+                            <Button x:Name="ChooseNode" Click="NodeShortcut_Click" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                Background="Transparent" Padding="0,8" BorderThickness="0" MinHeight="60">
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,12,0">
+                                        <TextBlock Text="当前节点" FontSize="14" Foreground="{ThemeResource SystemControlPageTextBaseMediumBrush}"/>
+                                        <TextBlock x:Name="NodeSummary" FontSize="19" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"/>
+                                    </StackPanel>
+                                    <FontIcon Grid.Column="1" Glyph="&#xE76C;" FontSize="16" VerticalAlignment="Center"/>
+                                </Grid>
+                            </Button>
+                            <Button x:Name="ChooseRoute" Click="RouteShortcut_Click" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                Background="Transparent" Padding="0,8" BorderThickness="0" MinHeight="60">
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,12,0">
+                                        <TextBlock Text="路由模式" FontSize="14" Foreground="{ThemeResource SystemControlPageTextBaseMediumBrush}"/>
+                                        <TextBlock x:Name="RouteSummary" FontSize="19" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"/>
+                                    </StackPanel>
+                                    <FontIcon Grid.Column="1" Glyph="&#xE76C;" FontSize="16" VerticalAlignment="Center"/>
+                                </Grid>
+                            </Button>
+                        </StackPanel>
+                        <StackPanel x:Name="TrafficPanel"/>
+                        <StackPanel x:Name="NetworkPanel" Margin="0,12,0,0"/>
                     </StackPanel>
-                    <Button Grid.Column="1" MinHeight="44" Click="DisconnectButton_Click" Content="断开"/>
-                </Grid>
-                <StackPanel x:Name="PluginWidgetPanel" Grid.Row="1" Margin="0,16,0,0" />
-                <StackPanel x:Name="ConnectedViewSidePanel" Grid.Row="2" Margin="0,4,0,0" />
-            </Grid>
-            <Grid x:Name="DisconnectedView" Visibility="Collapsed">
-                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                <ListView
-                    x:Name="ProfileListView"
-                    Grid.Row="0"
-                    Grid.Column="0"
-                    ItemsSource="{x:Bind Profiles}"
-                    ScrollViewer.VerticalScrollMode="Disabled"
-                    SelectionMode="None"
-                    VerticalAlignment="Stretch"
-                >
+                </ScrollViewer>
+            </PivotItem>
+            <!-- Each dynamic outbound gets its own full-height node page before routing. -->
+            <PivotItem x:Name="RoutePage" Header="路由" Margin="0">
+                <ScrollViewer HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Margin="16,4,16,24">
+                        <TextBlock x:Name="RouteHint" TextWrapping="Wrap" FontSize="14" Margin="0,0,0,12"/>
+                        <StackPanel x:Name="RoutingPanel"/>
+                        <TextBlock Text="切换只影响新连接。若网页仍走旧线路，请重新打开网页。" TextWrapping="Wrap" Margin="0,8"
+                            FontSize="14" Foreground="{ThemeResource SystemControlPageTextBaseMediumBrush}"/>
+                    </StackPanel>
+                </ScrollViewer>
+            </PivotItem>
+        </Pivot>
+        <Grid x:Name="DisconnectedView" Visibility="Collapsed">
+            <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            <ListView x:Name="ProfileListView" ItemsSource="{x:Bind Profiles}" SelectionMode="None">
+                <ListView.Header>
+                    <StackPanel Margin="16,4,16,12">
+                        <TextBlock Text="VPN" FontSize="32" FontWeight="SemiLight"/>
+                        <TextBlock Text="选择配置以连接" Margin="0,4,0,0" Foreground="{ThemeResource SystemControlPageTextBaseMediumBrush}"/>
+                    </StackPanel>
+                </ListView.Header>
                     <ListView.ItemTemplate>
                         <DataTemplate x:DataType="local:ProfileModel">
                             <local:HomeProfileControl
@@ -80,23 +99,12 @@
                     </ListView.ItemContainerStyle>
                 </ListView>
 
-                <StackPanel
-                    x:Name="SidePanel"
-                    Grid.Row="1"
-                    Grid.Column="0"
-                    Margin="16,12,16,0"
-                >
-                    <Button HorizontalAlignment="Stretch" Click="OpenNodes_Click" MinHeight="48" Content="节点与订阅" />
-                    <Grid Margin="0,8,0,0">
-                        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
-                        <Button Margin="0,0,4,0" HorizontalAlignment="Stretch" Click="CreateProfileButton_Click" MinHeight="48" Content="新建配置" />
-                        <Button Margin="4,0,0,0" Grid.Column="1" HorizontalAlignment="Stretch" Click="ImportProfileButton_Click" MinHeight="48" Content="导入配置" />
-                    </Grid>
-                    <TextBlock TextWrapping="Wrap" Margin="0,12,0,24" Foreground="{ThemeResource SystemControlPageTextBaseMediumBrush}"
-                        Text="先导入节点。连接动态配置后，可在首页测速和切换节点。" />
-                </StackPanel>
-            </Grid>
-
+            <CommandBar Grid.Row="1" IsDynamicOverflowEnabled="True">
+                <AppBarButton Icon="Library" Label="节点与订阅" Click="OpenNodes_Click"/>
+                <AppBarButton Icon="Add" Label="新建配置" Click="CreateProfileButton_Click"/>
+                <AppBarButton Icon="Import" Label="导入配置" Click="ImportProfileButton_Click"/>
+            </CommandBar>
+        </Grid>
             <ContentDialog
                 x:Name="ConfirmProfileDeleteDialog"
                 CloseButtonText="取消"
@@ -144,8 +152,6 @@
                 </ContentDialog.Content>
             </ContentDialog>
 
-        </StackPanel>
-
         <VisualStateManager.VisualStateGroups>
             <VisualStateGroup>
                 <VisualState x:Name="Disconnected">
@@ -167,6 +173,8 @@
                 </VisualState>
                 <VisualState x:Name="Disconnecting">
                     <VisualState.Setters>
+                        <Setter Target="VpnState.Text" Value="正在断开…"/>
+                        <Setter Target="DisconnectButton.IsEnabled" Value="False"/>
                         <Setter Target="DisconnectedView.Visibility" Value="Collapsed" />
                         <Setter Target="ConnectingView.Visibility" Value="Collapsed" />
                         <Setter Target="ConnectedView.Visibility" Value="Visible" />
@@ -184,6 +192,5 @@
             </VisualStateGroup>
         </VisualStateManager.VisualStateGroups>
 
-    </ScrollViewer>
-
+    </Grid>
 </Page>

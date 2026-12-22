@@ -13,6 +13,37 @@ namespace winrt::YtFlowApp::implementation
     using namespace std::literals::chrono_literals;
     using namespace Windows::UI::Xaml;
 
+    fire_and_forget HomePage::LoadRouteHint()
+    {
+        auto lifetime = get_strong();
+        auto const version = ++m_hintVersion;
+        RouteHint().Text(L"智能分流按配置中的规则处理新连接。预设配置没有匹配规则时走代理。");
+        try
+        {
+            auto active = appData.LocalSettings().Values().TryLookup(L"YTFLOW_PROFILE_ID").try_as<uint32_t>();
+            if (!active) co_return;
+            co_await resume_background();
+            auto conn = FfiDbInstance.Connect();
+            bool geoip = false, hasRules = false;
+            for (auto const &plugin : conn.GetPluginsByProfile(*active))
+            {
+                if (plugin.plugin != "rule-dispatcher" && plugin.plugin != "list-dispatcher") continue;
+                auto settings = nlohmann::json::from_cbor(plugin.param);
+                if (!settings.contains("source")) continue;
+                auto const &source = settings.at("source");
+                if (source.is_string()) hasRules = true;
+                if (source == "ilvaite-geoip") geoip = true;
+            }
+            co_await resume_foreground(lifetime->Dispatcher());
+            if (version != m_hintVersion) co_return;
+            if (geoip)
+                RouteHint().Text(L"已配置离线 GeoIP。智能分流按规则顺序匹配，默认中国大陆 IP 直连，其余走代理。");
+            else if (!hasRules)
+                RouteHint().Text(L"未配置外部规则集。若要按地区分流，请断开后新建配置，选择“离线 GeoIP”。");
+        }
+        catch (...) {} // Keep the generic explanation for nonstandard profiles.
+    }
+
     fire_and_forget HomePage::OnNavigatedTo(Navigation::NavigationEventArgs const & /* args */)
     {
         try
@@ -59,7 +90,6 @@ namespace winrt::YtFlowApp::implementation
                 co_return;
             }
             m_profiles = single_threaded_observable_vector(std::move(profileModels));
-            auto mainContainer = MainContainer();
             m_connStatusChangeSubscription$ =
                 ConnectionState::Instance->ConnectStatusChange$.observe_on(ObserveOnDispatcher())
                     .subscribe(
@@ -81,14 +111,14 @@ namespace winrt::YtFlowApp::implementation
                                 case VpnManagementConnectionStatus::Disconnected:
                                     m_refreshPluginStatus$.unsubscribe();
                                     VisualStateManager::GoToState(*lifetime, L"Disconnected", true);
-                                    PluginWidgetPanel().Children().Clear();
-                                    ConnectedViewSidePanel().Children().Clear();
+                                    ClearWidgets();
                                     break;
                                 case VpnManagementConnectionStatus::Disconnecting:
                                     VisualStateManager::GoToState(*lifetime, L"Disconnecting", true);
                                     break;
                                 case VpnManagementConnectionStatus::Connected:
                                     lifetime->SubscribeRefreshPluginStatus();
+                                    lifetime->LoadRouteHint();
                                     lifetime->CurrentProfileNameRun().Text([&] {
                                         if (auto id{localSettings.TryLookup(L"YTFLOW_PROFILE_ID").try_as<uint32_t>()};
                                             id.has_value())

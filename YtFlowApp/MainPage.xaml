@@ -15,20 +15,19 @@
 
         <Style x:Name="AppConnectedStateStyle" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
             <Setter Property="VerticalAlignment" Value="Center" />
-            <Setter Property="Foreground" Value="{ThemeResource SystemAccentColorLight1}" />
+            <Setter Property="Foreground" Value="{ThemeResource SystemControlForegroundAccentBrush}" />
             <Setter Property="Text" Value="已连接" />
         </Style>
     </Page.Resources>
 
-    <Grid>
+    <Grid x:Name="Viewport">
 
         <muxc:NavigationView x:Name="NavigationViewControl"
             IsTitleBarAutoPaddingEnabled="False" 
-            IsBackButtonVisible="Visible"
+            Header="Ilvaite" AlwaysShowHeader="True" IsBackButtonVisible="Collapsed"
             IsBackEnabled="{x:Bind ContentFrame.CanGoBack, Mode=OneWay}"
             PaneDisplayMode="LeftMinimal" IsPaneOpen="False"
             IsSettingsVisible="False"
-            DisplayModeChanged="NavigationViewControl_DisplayModeChanged"
             Loaded="NavigationViewControl_Loaded"
             Unloaded="NavigationViewControl_Unloaded"
             SelectionChanged="NavView_SelectionChanged"

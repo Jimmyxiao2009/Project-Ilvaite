@@ -8,86 +8,10 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d">
 
-    <muxc:Expander
-        x:Name="MainExpander"
-        Margin="{ThemeResource PluginWidgetMargin}"
-        IsExpanded="True"
-        HorizontalAlignment="Stretch"
-        HorizontalContentAlignment="Stretch"
-    >
-        <muxc:Expander.Header>
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="*" />
-                    <RowDefinition Height="*" />
-                </Grid.RowDefinitions>
-                <FontIcon
-                    Grid.Column="0"
-                    Grid.Row="0"
-                    Grid.RowSpan="2"
-                    Margin="{StaticResource PluginWidgetIconMargin}"
-                    Glyph="&#xF003;"
-                />
-                <TextBlock
-                    x:Name="PluginNameText"
-                    Grid.Column="1"
-                    Grid.Row="0"
-                    Style="{StaticResource PluginWidgetPluginNameStyle}"
-                />
-                <TextBlock
-                    Grid.Column="1"
-                    Grid.Row="1"
-                    Style="{StaticResource PluginWidgetPluginDescStyle}"
-                >
-                    切换
-                </TextBlock>
-                <TextBlock
-                    x:Name="PreviewSelectionNameText"
-                    Grid.Column="2"
-                    Grid.Row="0"
-                    Grid.RowSpan="2"
-                    HorizontalAlignment="Right"
-                    VerticalAlignment="Center"
-                />
-
-            </Grid>
-        </muxc:Expander.Header>
-
-        <ListView x:Name="SwitchList" HorizontalAlignment="Stretch" SelectionMode="None">
-            <ListView.ItemContainerStyle>
-                <Style TargetType="ListViewItem">
-                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                </Style>
-            </ListView.ItemContainerStyle>
-            <ListView.ItemContainerTransitions>
-                <!-- Disable animation on refresh -->
-                <TransitionCollection />
-            </ListView.ItemContainerTransitions>
-            <ListView.ItemTemplate>
-                <DataTemplate x:DataType="local:SwitchChoiceItem">
-                    <ToggleButton
-                        HorizontalAlignment="Stretch"
-                        HorizontalContentAlignment="Left"
-                        IsChecked="{x:Bind IsActive, Mode=OneWay}"
-                        Checked="ChoiceToggleButton_Checked"
-                        Unchecked="ChoiceToggleButton_Unchecked"
-                    >
-                        <StackPanel Padding="0, 0, 0, 4">
-                            <TextBlock FontWeight="SemiBold" Margin="0, 4, 0, 2" Text="{x:Bind Name}" />
-                            <TextBlock
-                                Text="{x:Bind Description}"
-                                TextWrapping="Wrap"
-                                Opacity=".7"
-                            />
-                        </StackPanel>
-                    </ToggleButton>
-                </DataTemplate>
-            </ListView.ItemTemplate>
-        </ListView>
-    </muxc:Expander>
+    <StackPanel Margin="0,0,0,18">
+        <TextBlock x:Name="PluginNameText" FontSize="20" FontWeight="SemiLight" TextWrapping="Wrap"
+            Foreground="{ThemeResource SystemControlForegroundAccentBrush}"/>
+        <StackPanel x:Name="Choices" Margin="0,4,0,0"/>
+        <TextBlock x:Name="SwitchStatus" TextWrapping="Wrap" FontSize="14" Margin="0,4,0,0"/>
+    </StackPanel>
 </UserControl>

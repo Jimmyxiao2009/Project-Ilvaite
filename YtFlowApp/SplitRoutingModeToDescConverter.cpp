@@ -21,7 +21,7 @@ namespace winrt::YtFlowApp::implementation
         }
         auto const mode = modeOpt.value();
 
-        if (mode == L"all") return box_value(L"所有目标均通过代理访问。");
+        if (mode == L"all") return box_value(L"未匹配自定义规则的流量默认走代理。连接后可在“路由”页切换到直连。");
         if (mode == L"ilvaite-geoip") return box_value(L"内置 DB-IP 国家库。中国大陆 IP 直连，其他和未知地址走代理。无需下载规则。");
         if (mode == L"whitelist") return box_value(L"下载域名列表和国家库，中国大陆直连，其余走代理。");
         if (mode == L"blacklist") return box_value(L"下载在线规则，匹配的境外网站走代理，其余直连。");

@@ -13,9 +13,7 @@ namespace winrt::YtFlowApp::implementation
     void HomePage::SubscribeRefreshPluginStatus()
     {
         m_refreshPluginStatus$.unsubscribe();
-        PluginWidgetPanel().Children().Clear();
-        ConnectedViewSidePanel().Children().Clear();
-        m_widgets.clear();
+        ClearWidgets();
         m_refreshPluginStatus$ =
             rxcpp::observable<>::create<CoreRpc>([weak{get_weak()}](rxcpp::subscriber<CoreRpc> s) {
                 [](auto s, auto weak) -> fire_and_forget {

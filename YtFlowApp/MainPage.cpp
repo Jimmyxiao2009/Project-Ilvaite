@@ -1,11 +1,12 @@
 ﻿#include "pch.h"
 #include "MainPage.h"
+#include "HomePage.h"
 #include "MainPage.g.cpp"
 
 #include "ConnectionState.h"
 #include "WinrtScheduler.h"
 
-#include <winrt/Windows.System.Profile.h>
+#include "PhoneUi.h"
 #include <winrt/Windows.UI.ViewManagement.h>
 
 using namespace std::chrono_literals;
@@ -20,117 +21,71 @@ namespace muxc = Microsoft::UI::Xaml::Controls;
 namespace winrt::YtFlowApp::implementation
 {
     std::vector<std::pair<std::wstring, Interop::TypeName>> MainPage::m_pages = {
-        {L"home", xaml_typename<HomePage>()},
+        {L"home", xaml_typename<YtFlowApp::HomePage>()},
         {L"library", xaml_typename<LibraryPage>()},
         {L"about", xaml_typename<AboutPage>()}};
 
     MainPage::MainPage()
     {
         InitializeComponent();
-
-        // Hide default title bar.
-        const auto &coreTitleBar = CoreApplication::GetCurrentView().TitleBar();
-
-        // Set XAML element as a draggable region.
-        Window::Current().SetTitleBar(AppTitleBar());
-
-        // Register a handler for when the title bar visibility changes.
-        // For example, when the title bar is invoked in full screen mode.
-        coreTitleBar.IsVisibleChanged({this, &MainPage::CoreTitleBar_IsVisibleChanged});
-
-        // Register a handler for when the window changes focus
-        Window::Current().Activated({this, &MainPage::Current_Activated});
     }
 
-    void MainPage::Page_Loaded(IInspectable const & /* sender */, RoutedEventArgs const & /* e */)
+    void MainPage::Page_Loaded(IInspectable const &, RoutedEventArgs const &)
     {
-        if (Windows::System::Profile::AnalyticsInfo::VersionInfo().DeviceFamily() == L"Windows.Mobile")
-        {
-            ApplicationView::GetForCurrentView().SetDesiredBoundsMode(
-                Windows::UI::ViewManagement::ApplicationViewBoundsMode::UseVisible);
-        }
+        ApplicationView::GetForCurrentView().SetDesiredBoundsMode(
+            Windows::UI::ViewManagement::ApplicationViewBoundsMode::UseVisible);
+        UpdateViewport();
     }
 
-    void MainPage::NavigationViewControl_DisplayModeChanged(
-        muxc::NavigationView const &sender, muxc::NavigationViewDisplayModeChangedEventArgs const & /* args */)
+    void MainPage::UpdateViewport()
     {
-        const auto &coreTitleBar = CoreApplication::GetCurrentView().TitleBar();
-        const auto &titleBar = ApplicationView::GetForCurrentView().TitleBar();
-
-        // Set the TitleBar margin dependent on NavigationView display mode
-        if (sender.PaneDisplayMode() == muxc::NavigationViewPaneDisplayMode::Top)
-        {
-            coreTitleBar.ExtendViewIntoTitleBar(true);
-            titleBar.ButtonBackgroundColor(Colors::Transparent());
-            titleBar.ButtonInactiveBackgroundColor(Colors::Transparent());
-        }
-        else if (sender.DisplayMode() == muxc::NavigationViewDisplayMode::Minimal)
-        {
-            coreTitleBar.ExtendViewIntoTitleBar(false);
-            titleBar.ButtonBackgroundColor({});
-            titleBar.ButtonInactiveBackgroundColor({});
-        }
-        else
-        {
-            coreTitleBar.ExtendViewIntoTitleBar(false);
-            titleBar.ButtonBackgroundColor({});
-            titleBar.ButtonInactiveBackgroundColor({});
-        }
-    }
-    void MainPage::CoreTitleBar_IsVisibleChanged(CoreApplicationViewTitleBar const &sender,
-                                                 IInspectable const & /* args */)
-    {
-        if (sender.IsVisible())
-        {
-            AppTitleBar().Visibility(Visibility::Visible);
-        }
-        else
-        {
-            AppTitleBar().Visibility(Visibility::Collapsed);
-        }
-    }
-    void MainPage::Current_Activated(IInspectable const & /* sender */, WindowActivatedEventArgs const &e)
-    {
-        auto defaultForegroundBrush =
-            Application::Current().Resources().Lookup(box_value(L"TextFillColorPrimaryBrush")).as<SolidColorBrush>();
-        auto inactiveForegroundBrush =
-            Application::Current().Resources().Lookup(box_value(L"TextFillColorDisabledBrush")).as<SolidColorBrush>();
-
-        if (e.WindowActivationState() == Windows::UI::Core::CoreWindowActivationState::Deactivated)
-        {
-            AppTitle().Foreground(inactiveForegroundBrush);
-        }
-        else
-        {
-            AppTitle().Foreground(defaultForegroundBrush);
-        }
+        auto root = Viewport();
+        if (!root || !root.ActualWidth() || !root.ActualHeight()) return;
+        auto const visible = ApplicationView::GetForCurrentView().VisibleBounds();
+        if (visible.Width <= 0 || visible.Height <= 0) return;
+        auto const origin = root.TransformToVisual(nullptr).TransformPoint(Windows::Foundation::Point{0, 0});
+        auto const gap = PhoneUi::SafeArea(root.ActualWidth(), root.ActualHeight(),
+            visible.X - origin.X, visible.Y - origin.Y, visible.Width, visible.Height);
+        auto const old = root.Padding();
+        if (old.Left != gap.left || old.Top != gap.top || old.Right != gap.right || old.Bottom != gap.bottom)
+            root.Padding(Thickness{gap.left, gap.top, gap.right, gap.bottom});
     }
 
     void MainPage::NavigationViewControl_Loaded(IInspectable const & /* sender */, RoutedEventArgs const & /* e */)
     {
-        // NavView doesn't load any page by default, so load home page.
-        NavigationViewControl().SelectedItem(NavigationViewControl().MenuItems().GetAt(0));
-        // If navigation occurs on SelectionChanged, then this isn't needed.
-        // Because we use ItemInvoked to navigate, we need to call Navigate
-        // here to load the home page.
-        // TODO: link error?
-        // NavView_Navigate(L"home", Windows::UI::Xaml::Media::Animation::EntranceNavigationTransitionInfo());
+        if (m_listening) return;
+        m_listening = true;
+        auto refresh = [weak = get_weak()](auto const &, auto const &) {
+            if (auto self = weak.get()) self->UpdateViewport();
+        };
+        m_bounds = ApplicationView::GetForCurrentView().VisibleBoundsChanged(refresh);
+        m_size = Viewport().SizeChanged(refresh);
+        m_activation = Window::Current().Activated(refresh);
+        UpdateViewport();
+        if (!ContentFrame().Content())
+            NavigationViewControl().SelectedItem(NavigationViewControl().MenuItems().GetAt(0));
 
-        // Listen to the window directly so the app responds
-        // to accelerator keys regardless of which element has focus.
-        Window::Current().CoreWindow().Dispatcher().AcceleratorKeyActivated(
+        m_key = Window::Current().CoreWindow().Dispatcher().AcceleratorKeyActivated(
             {this, &MainPage::CoreDispatcher_AcceleratorKeyActivated});
 
-        Window::Current().CoreWindow().PointerPressed(
+        m_pointer = Window::Current().CoreWindow().PointerPressed(
             {this, &MainPage::CoreWindow_PointerPressed});
 
-        Windows::UI::Core::SystemNavigationManager::GetForCurrentView().BackRequested(
+        m_back = Windows::UI::Core::SystemNavigationManager::GetForCurrentView().BackRequested(
             {this, &MainPage::System_BackRequested});
 
         SubscribeConnectionChanges();
     }
     void MainPage::NavigationViewControl_Unloaded(IInspectable const & /* sender */, RoutedEventArgs const & /* e */)
     {
+        if (!m_listening) return;
+        m_listening = false;
+        ApplicationView::GetForCurrentView().VisibleBoundsChanged(m_bounds);
+        Viewport().SizeChanged(m_size);
+        Window::Current().Activated(m_activation);
+        Window::Current().CoreWindow().Dispatcher().AcceleratorKeyActivated(m_key);
+        Window::Current().CoreWindow().PointerPressed(m_pointer);
+        Windows::UI::Core::SystemNavigationManager::GetForCurrentView().BackRequested(m_back);
         UnsubscribeConnectionChanges();
     }
 
@@ -211,14 +166,15 @@ namespace winrt::YtFlowApp::implementation
 
     bool MainPage::TryGoBack()
     {
+        if (NavigationViewControl().IsPaneOpen())
+        {
+            NavigationViewControl().IsPaneOpen(false);
+            return true;
+        }
+        if (auto home = ContentFrame().Content().try_as<YtFlowApp::HomePage>())
+            if (get_self<HomePage>(home)->BackToOverview()) return true;
         if (!ContentFrame().CanGoBack())
             return false;
-        // Don't go back if the nav pane is overlayed.
-        if (NavigationViewControl().IsPaneOpen() &&
-            (NavigationViewControl().DisplayMode() == muxc::NavigationViewDisplayMode::Compact ||
-             NavigationViewControl().DisplayMode() == muxc::NavigationViewDisplayMode::Minimal))
-            return false;
-
         Interop::TypeName preNavPageType = ContentFrame().CurrentSourcePageType();
         if (preNavPageType.Name == xaml_typename<FirstTimePage>().Name)
         {

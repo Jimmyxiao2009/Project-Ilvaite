@@ -25,82 +25,87 @@ namespace winrt::YtFlowApp::implementation
     {
         InitializeComponent();
 
-        PluginNameText().Text(std::move(pluginName));
+        m_name = pluginName;
+        if (m_name == L"rule-switch") pluginName = L"流量路由";
+        if (m_name == L"udp-proxy-switch") pluginName = L"UDP 流量";
+        PluginNameText().Text(pluginName);
+    }
+
+    void SwitchHomeWidget::Render(uint32_t index)
+    {
+        if (index >= m_labels.size()) return;
+        m_current = index;
+        Choices().Children().GetAt(index).as<RadioButton>().IsChecked(true);
+        if (auto summary = m_summary.get()) summary.Text(m_labels[index]);
     }
 
     void SwitchHomeWidget::UpdateInfo()
     {
         SwitchInfo info = nlohmann::json::from_cbor(*m_sharedInfo);
-        if (info.current >= info.choices.size())
+        if (info.current >= info.choices.size()) return;
+        // The choices belong to this plugin instance and are immutable.
+        if (m_labels.empty())
         {
-            return;
-        }
-
-        PreviewSelectionNameText().Text(to_hstring(info.choices[info.current].name));
-
-        auto const items{SwitchList().Items()};
-        items.Clear();
-        for (auto const &choice : info.choices)
-        {
-            auto const item{winrt::make<SwitchChoiceItem>()};
-            item.Name(to_hstring(choice.name));
-            item.Description(to_hstring(choice.description));
-            if (info.current-- == 0)
+            for (auto const &choice : info.choices)
             {
-                item.IsActive(true);
+                hstring name = to_hstring(choice.name), detail = to_hstring(choice.description);
+                if (m_name == L"rule-switch")
+                {
+                    if (choice.name == "Rule") { name = L"智能分流"; detail = L"按配置中的规则决定直连或代理"; }
+                    if (choice.name == "Proxy") { name = L"全局代理"; detail = L"忽略分流规则，使用当前节点"; }
+                    if (choice.name == "Direct") { name = L"全部直连"; detail = L"保留 VPN 隧道，不经过代理节点"; }
+                }
+                else if (m_name == L"udp-proxy-switch")
+                {
+                    if (choice.name == "On") { name = L"跟随路由"; detail = L"与 TCP 使用相同的路由模式"; }
+                    if (choice.name == "Off") { name = L"始终直连"; detail = L"即使使用全局代理，UDP 也直连"; }
+                }
+                RadioButton option;
+                option.MinHeight(56);
+                option.HorizontalAlignment(Windows::UI::Xaml::HorizontalAlignment::Stretch);
+                option.HorizontalContentAlignment(Windows::UI::Xaml::HorizontalAlignment::Stretch);
+                StackPanel content;
+                TextBlock title, subtitle;
+                title.Text(name);
+                title.FontSize(18);
+                title.TextWrapping(TextWrapping::Wrap);
+                subtitle.Text(detail);
+                subtitle.FontSize(14);
+                subtitle.Opacity(0.74);
+                subtitle.TextWrapping(TextWrapping::Wrap);
+                content.Children().Append(title);
+                content.Children().Append(subtitle);
+                option.Content(content);
+                auto const index = static_cast<uint32_t>(m_labels.size());
+                option.Click([weak = get_weak(), index](auto const &, auto const &) {
+                    if (auto self = weak.get()) self->Choose(index);
+                });
+                m_labels.push_back(name);
+                Choices().Children().Append(option);
             }
-            items.Append(item);
         }
+        Render(info.current);
     }
 
-    fire_and_forget SwitchHomeWidget::ChoiceToggleButton_Checked(IInspectable const &sender,
-                                                                 RoutedEventArgs const & /* e */)
+    fire_and_forget SwitchHomeWidget::Choose(uint32_t index)
     {
+        if (m_busy || index == m_current) co_return;
+        auto lifetime = get_strong();
+        m_busy = true;
+        for (auto const &child : Choices().Children()) child.as<RadioButton>().IsEnabled(false);
+        SwitchStatus().Text(L"正在切换…");
+        bool accepted = false;
         try
         {
-            auto const itemObj{sender.as<FrameworkElement>().DataContext()};
-            if (itemObj == nullptr)
-            {
-                co_return;
-            }
-            auto const item{get_self<SwitchChoiceItem>(itemObj.as<YtFlowApp::SwitchChoiceItem>())};
-            if (item->IsActive())
-            {
-                co_return;
-            }
-
-            uint32_t idx{};
-            if (!SwitchList().Items().IndexOf(itemObj, idx))
-            {
-                co_return;
-            }
-            for (auto const otherObj : SwitchList().Items())
-            {
-                auto const otherItem{otherObj.as<YtFlowApp::SwitchChoiceItem>()};
-                if (otherItem.IsActive())
-                {
-                    otherItem.IsActive(false);
-                    break;
-                }
-            }
-            item->IsActive(true);
-
-            auto const lifetime{get_strong()};
-            co_await resume_background();
-            nlohmann::json doc = idx;
-            co_await lifetime->m_sendRequest("s", nlohmann::json::to_cbor(doc));
+            auto const reply = co_await lifetime->m_sendRequest("s", nlohmann::json::to_cbor(index));
+            // The responder returns the previous index, or null for an invalid choice.
+            accepted = nlohmann::json::from_cbor(reply).is_number_unsigned();
         }
-        catch (...)
-        {
-            NotifyException(L"Switch");
-        }
-    }
-    void SwitchHomeWidget::ChoiceToggleButton_Unchecked(IInspectable const &sender, RoutedEventArgs const & /* e */)
-    {
-        auto const btn{sender.as<ToggleButton>()};
-        if (get_self<SwitchChoiceItem>(btn.DataContext().as<YtFlowApp::SwitchChoiceItem>())->IsActive())
-        {
-            btn.IsChecked(true);
-        }
+        catch (...) {}
+        co_await resume_foreground(lifetime->Dispatcher());
+        Render(accepted ? index : m_current);
+        SwitchStatus().Text(accepted ? L"" : L"未确认切换，请检查 VPN 连接");
+        for (auto const &child : Choices().Children()) child.as<RadioButton>().IsEnabled(true);
+        m_busy = false;
     }
 }

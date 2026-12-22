@@ -22,14 +22,16 @@ namespace winrt::YtFlowApp::implementation
         SwitchHomeWidget(hstring pluginName, std::shared_ptr<std::vector<uint8_t>> sharedInfo,
                          RequestSender sendRequest);
 
-        fire_and_forget ChoiceToggleButton_Checked(Windows::Foundation::IInspectable const &sender,
-                                      Windows::UI::Xaml::RoutedEventArgs const &e);
-        void ChoiceToggleButton_Unchecked(Windows::Foundation::IInspectable const &sender,
-                                      Windows::UI::Xaml::RoutedEventArgs const &e);
-
+        weak_ref<Windows::UI::Xaml::Controls::TextBlock> m_summary;
+        fire_and_forget Choose(uint32_t index);
+        void Render(uint32_t index);
         void UpdateInfo();
 
       private:
+        hstring m_name;
+        uint32_t m_current{};
+        bool m_busy{};
+        std::vector<hstring> m_labels;
         std::shared_ptr<std::vector<uint8_t>> m_sharedInfo;
         RequestSender m_sendRequest;
     };

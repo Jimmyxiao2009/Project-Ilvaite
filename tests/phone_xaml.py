@@ -22,7 +22,12 @@ assert control("NewProfilePage", "DynOutboundButton").get("Tag") == "dyn"
 templates = control("LibraryPage", "ProxyGroupProxyCreateTemplateComboBox")
 assert templates[int(templates.get("SelectedIndex"))].text == "AnyTLS"
 picker = control("DynOutboundHomeWidget", "ProxyItemGridView")
-assert picker.tag.endswith("}ListView") and float(picker.get("MaxHeight")) > 0
+assert picker.tag.endswith("}ListView") and picker.get("MaxHeight") is None
+host = control("DynOutboundHomeWidget", "ProxySelectionView")
+assert host.tag.endswith("}Grid") and picker in host and picker.get("Grid.Row") == "1"
+assert host[0][1].get("Height") == "*"
+assert control("DynOutboundHomeWidget", "SortFast").get("Click") == "Sort_Click"
+assert any("MarkerVisibility" in n.get("Visibility", "") for n in picker.iter())
 assert picker.get("ItemClick") == "ProxyItem_Click"
 assert control("DynOutboundHomeWidget", "NodeSearch").get("TextChanged") == "NodeSearch_TextChanged"
 for name in ["UpTotalText", "DownTotalText", "DownlinkText", "UplinkText"]:
@@ -56,3 +61,24 @@ control("DynOutboundHomeWidget", "LeafStatus")
 assert control("DynOutboundHomeWidget", "LeafPanel").get("Visibility") == "Collapsed"
 assert control("DynOutboundHomeWidget", "LeafButton").get("Click") == "Leaf_Click"
 assert {n.get("Click") for n in control("DynOutboundHomeWidget", "LeafTools").iter() if n.get("Click")} == {"ImportLeaf_Click", "RemoveLeaf_Click", "ReviewLeaf_Click"}
+
+viewport = control("MainPage", "Viewport")
+assert nav in viewport
+shell = (app / "MainPage.cpp").read_text(encoding="utf-8-sig")
+for signal in ("VisibleBoundsChanged", "SizeChanged", "Activated"):
+    assert shell.count("." + signal + "(") == 2, signal
+assert "SafeArea(" in shell and "root.Padding(Thickness" in shell
+pivot = control("HomePage", "ConnectedView")
+assert pivot.tag.endswith("}Pivot") and [n.get("Header") for n in pivot] == ["概览", "路由"]
+for n in pivot:
+    assert n[0].tag.endswith("}ScrollViewer")
+for key in ("ChooseNode", "ChooseRoute", "DisconnectButton"):
+    assert control("HomePage", key).get("Click")
+for key in ("TrafficPanel", "NetworkPanel", "RoutingPanel"):
+    control("HomePage", key)
+for name in ("DownlinkText", "UplinkText"):
+    assert int(control("ForwardHomeWidget", name).get("FontSize")) >= 24
+assert control("SwitchHomeWidget", "Choices").tag.endswith("}StackPanel")
+assert control("NewProfilePage", "MainGrid").tag.endswith("}StackPanel")
+assert control("NewProfilePage", "SaveButton").get("HorizontalAlignment") == "Stretch"
+print("PASS: system bar events, pivot pages, full-height picker, route controls and speed type")

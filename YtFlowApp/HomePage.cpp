@@ -30,9 +30,7 @@ namespace winrt::YtFlowApp::implementation
     {
         m_connStatusChangeSubscription$.unsubscribe();
         m_refreshPluginStatus$.unsubscribe();
-        PluginWidgetPanel().Children().Clear();
-        ConnectedViewSidePanel().Children().Clear();
-        m_widgets.clear();
+        ClearWidgets();
     }
 
     IAsyncAction HomePage::EnsureDatabase()

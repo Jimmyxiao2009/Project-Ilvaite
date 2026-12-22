@@ -38,6 +38,9 @@ namespace winrt::YtFlowApp::implementation
                                        Windows::UI::Xaml::RoutedEventArgs const &e);
         void DisconnectButton_Click(Windows::Foundation::IInspectable const &sender,
                                     Windows::UI::Xaml::RoutedEventArgs const &e);
+        void NodeShortcut_Click(IInspectable const &, Windows::UI::Xaml::RoutedEventArgs const &);
+        void RouteShortcut_Click(IInspectable const &, Windows::UI::Xaml::RoutedEventArgs const &);
+        bool BackToOverview();
         void OpenNodes_Click(Windows::Foundation::IInspectable const &, Windows::UI::Xaml::RoutedEventArgs const &);
         void CreateProfileButton_Click(Windows::Foundation::IInspectable const &sender,
                                        Windows::UI::Xaml::RoutedEventArgs const &e);
@@ -52,6 +55,9 @@ namespace winrt::YtFlowApp::implementation
 
         static IAsyncAction connectToProfile(uint32_t id);
 
+        uint32_t m_hintVersion{};
+        fire_and_forget LoadRouteHint();
+        void ClearWidgets();
         void SubscribeRefreshPluginStatus();
         std::optional<WidgetHandle> CreateWidgetHandle(RpcPluginInfo const &info);
 
