@@ -186,9 +186,26 @@ if ($LASTEXITCODE) { throw 'Certificate test compilation failed' }
 
 ## R2 的 CA 数据更新和设备依赖检查
 
-签名后运行 `python -B tests/phone_runtime.py ../release`，检查 VCLibs 与 OpenSSL 命名导入、内置证书数据及随包许可。独立测试和设备验证见 [R2](R2.md)。R2 签名包以对应的 r2-preview.1、r2-preview.3 或 r2-preview.4 标签为准，按上文命令构建时可在自己的分支签出对应标签。
+签名后运行 `python -B tests/phone_runtime.py ../release`，检查 VCLibs 与 OpenSSL 命名导入、内置证书数据及随包许可。独立测试和设备验证见 [R2](R2.md)。R2 签名包以对应的 r2-preview.1、r2-preview.3、r2-preview.4 或 r2-preview.5 标签为准，按上文命令构建时可在自己的分支签出对应标签。
 
 更新公共信任库由维护者完成。在 [curl CA Extract](https://curl.se/docs/caextract.html) 选择新版快照，核对发布 SHA-256、来源与变更列表，保留 PEM 原始字节和 MPL 许可。替换 Core/ca/cacert.pem 并同步更新 Core/ca/NOTICE.txt、Core/ytflow/src/plugin/tls/mod.rs 的摘要与预期数量、scripts/Pack-Phone.ps1 和 tests/phone_runtime.py 的摘要。运行两个工作流、重新签名并验证安装包后发布。手机通过正常签名升级取得更新。订阅数据不应加入信任库。
+
+## 2.0.0.5 混合订阅回归测试
+
+在 Linux x64 上按 .github/workflows/tests.yml 的 core 任务准备工具链及参考端。任务把 tests/anytls/native_anytls.rs 复制到 ytflow-app-util 的集成测试目录，使用锁定的 Rust 依赖。anytls-go 参考服务端只调整命令行入口的证书来源，提供带 localhost 主机名的测试证书。保持测试脚本和 Rust 测试文件版本一致。要重跑关闭首选服务器后重启测试的场景，请使用 326ace2 的两份测试文件，应用与内核源码同 2.0.0.5。
+
+~~~sh
+cd Core
+/tmp/xray-tests/bin/python ../tests/anytls/native_anytls.py /tmp/anytls-server
+~~~
+
+解压相邻两版签名包后，在仓库根目录检查打包结果。除首页和升级标识外，还要在编译后的资源中找到订阅提示与批量核对控件，并在应用程序中找到两条 RPC 命令。
+
+~~~powershell
+python -B tests/phone_xaml.py
+python -B tests/phone_runtime.py ../Ilvaite-2.0.0.5
+python -B tests/phone_home_package.py ../Ilvaite-2.0.0.4 ../Ilvaite-2.0.0.5
+~~~
 
 ## 2.0.0.4 首页回归测试
 

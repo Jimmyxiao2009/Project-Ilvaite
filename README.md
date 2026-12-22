@@ -1,8 +1,12 @@
 # Ilvaite · Windows 10 Mobile
 
-**R2 开发分支**　[2.0.0.4 的功能、限制和测试记录](docs/R2.md) · [构建步骤](docs/Build.md) · [预览版下载](https://github.com/Jimmyxiao2009/Project-Ilvaite/releases/tag/r2-preview.4)
+**R2 开发分支**　[2.0.0.5 的功能、限制和测试记录](docs/R2.md) · [构建步骤](docs/Build.md) · [预览版下载](https://github.com/Jimmyxiao2009/Project-Ilvaite/releases/tag/r2-preview.5)
 
-[主包 APPX](https://github.com/Jimmyxiao2009/Project-Ilvaite/releases/download/r2-preview.4/Ilvaite_2.0.0.4_ARM.appx) · [签名证书 CER](https://github.com/Jimmyxiao2009/Project-Ilvaite/releases/download/r2-preview.4/Ilvaite.cer) · [含依赖的完整 ZIP](https://github.com/Jimmyxiao2009/Project-Ilvaite/releases/download/r2-preview.4/Ilvaite-2.0.0.4-ARM32.zip)
+[主包 APPX](https://github.com/Jimmyxiao2009/Project-Ilvaite/releases/download/r2-preview.5/Ilvaite_2.0.0.5_ARM.appx) · [签名证书 CER](https://github.com/Jimmyxiao2009/Project-Ilvaite/releases/download/r2-preview.5/Ilvaite.cer) · [含依赖的完整 ZIP](https://github.com/Jimmyxiao2009/Project-Ilvaite/releases/download/r2-preview.5/Ilvaite-2.0.0.5-ARM32.zip)
+
+2.0.0.5 新增 AnyTLS 批量证书核对。已有订阅无需重新导入。使用动态节点配置并关闭自动切换，在“节点 → 诊断 → 批量测速分组”选择订阅，返回列表点“分组测速”。结束后在诊断点“批量核对订阅证书”。新建订阅可以勾选测速后自动提示。
+
+只列出订阅明确声明兼容选项、首次因自签名证书 [18] 失败的未绑定地址。通过独立渠道核实全部 SHA-256 后，点一次“已核对并绑定”即可保存并重测。不能核实请取消。主机名、有效期和目标 HTTPS 校验保持启用。无法自动信任未知或轮换的证书。
 
 2.0.0.4 移除系统 VPN 连接状态读取。已有配置时直接显示本地列表，点配置连接。概览显示“代理内核运行中”表示本地内核响应。实际 VPN 状态请在系统设置中查看。可点配置列表右下角“…”打开运行中的概览或断开 Ilvaite VPN。建议先备份并断开 VPN，在保留原有安装的情况下直接升级。
 
