@@ -184,7 +184,7 @@
                         <TextBlock Style="{ThemeResource BaseTextBlockStyle}" Margin="4, 8, 0, 4">订阅地址</TextBlock>
                         <TextBox x:Name="ProxyGroupAddSubscriptionUrlText" PlaceholderText="https://" MaxWidth="400" InputScope="Url" />
                         <TextBlock Foreground="{ThemeResource SystemControlPageTextBaseMediumBrush}" TextWrapping="Wrap" Margin="4, 0, 0, 0">
-                            支持 Base64、SIP008、Surge 和 Clash YAML。YAML 仅导入 AnyTLS 和常规 SS 节点，不导入分组、规则或 DNS。
+                            支持 Base64、SIP008、Surge 和 Clash YAML。Clash 原文缓存在应用数据库中。支持部分扁平测速分组，未应用远程提供方、规则或 DNS。
                         </TextBlock>
                         <TextBlock
                             x:Name="ProxyGroupAddSubscriptionError"
@@ -423,7 +423,7 @@
                         x:Name="ProxyGroupProxyImportText"
                         MaxHeight="250"
                         MaxWidth="400"
-                        PlaceholderText="粘贴 Clash / Mihomo YAML（仅 AnyTLS、常规 SS 节点），或每行一条分享链接"
+                        PlaceholderText="粘贴 Clash / Mihomo YAML（仅导入节点），或每行一条分享链接"
                         InputScope="Url"
                         IsSpellCheckEnabled="False"
                         AcceptsReturn="True"

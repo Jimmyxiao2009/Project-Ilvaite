@@ -137,6 +137,9 @@ fn convert(fields: Fields) -> Option<Proxy> {
             None
         };
         let udp_supported = flag(get("udp"))?.unwrap_or(false);
+        if udp_supported && matches!(kind, "vmess" | "trojan" | "socks5") {
+            return None;
+        }
         let protocol = match kind {
             "vmess" => {
                 let user_id = uuid::Uuid::parse_str(password).ok()?;
@@ -325,16 +328,68 @@ fn convert(fields: Fields) -> Option<Proxy> {
     })
 }
 
+fn group_from_fields(mut fields: Fields) -> Option<ytflow::data::ClashGroup> {
+    let mut take = |k: &str| fields.remove(k)?.into_iter().next();
+    let name = take("name")?;
+    let kind = take("type")?;
+    if !matches!(kind.as_str(), "select" | "url-test" | "fallback")
+        || name.is_empty()
+        || name.len() > 256
+        || name.chars().any(char::is_control)
+    {
+        return None;
+    }
+    let members = fields.remove("proxies")?;
+    if members.is_empty()
+        || fields.keys().any(|k| {
+            !matches!(
+                k.as_str(),
+                "url"
+                    | "interval"
+                    | "lazy"
+                    | "tolerance"
+                    | "timeout"
+                    | "expected-status"
+                    | "icon"
+                    | "hidden"
+            )
+        })
+    {
+        return None;
+    }
+    Some(ytflow::data::ClashGroup {
+        name,
+        kind,
+        members,
+    })
+}
+
 pub fn decode_clash(data: &[u8]) -> DecodeResult<Subscription> {
     let text = std::str::from_utf8(data).map_err(|_| DecodeError::InvalidEncoding)?;
     let mut proxies = Vec::new();
-    nodes(text, |fields| {
-        if let Some(node) = convert(fields) {
-            proxies.push(node)
-        }
-    })
+    let mut skipped = 0;
+    let mut groups = vec![];
+    nodes(
+        text,
+        |fields| {
+            if let Some(node) = convert(fields) {
+                proxies.push(node)
+            } else {
+                skipped += 1;
+            }
+        },
+        |fields| {
+            if let Some(group) = group_from_fields(fields) {
+                groups.push(group);
+            }
+        },
+    )
     .ok_or(DecodeError::InvalidEncoding)?;
-    Ok(Subscription { proxies })
+    Ok(Subscription {
+        proxies,
+        skipped,
+        groups,
+    })
 }
 
 #[cfg(test)]
@@ -364,6 +419,8 @@ rules: [MATCH]
         let (sub, fmt) = decode_subscription(yaml.as_bytes()).unwrap();
         assert_eq!(fmt, SubscriptionFormat::CLASH);
         assert_eq!(sub.proxies.len(), 2);
+        assert_eq!(sub.skipped, 1);
+        assert_eq!(sub.groups[0].members, ["second"]);
         assert_eq!(
             decode_subscription_with_format(yaml.as_bytes(), fmt).unwrap(),
             sub
@@ -445,7 +502,7 @@ fn mixed_yaml_uses_existing_protocol_factories() {
     let s=decode_clash(br#"proxies:
  - {name: vm, type: vmess, server: example.org, port: 443, uuid: "a2345678-1234-4321-b234-567812345678", alterId: 0, cipher: auto, tls: true}
  - {name: http, type: http, server: proxy.example.org, port: 8080}
- - {name: socks, type: socks5, server: proxy.example.org, port: 1080, username: user, password: pass, udp: true}
+ - {name: socks, type: socks5, server: proxy.example.org, port: 1080, username: user, password: pass, udp: false}
  - {name: trojan, type: trojan, server: example.org, port: 443, password: value}
  - {name: invalid, type: trojan, server: example.org, port: 443, password: value, tls: false}
 "#).unwrap();

@@ -59,6 +59,15 @@ async fn run() {
         let bytes = compose_data_proxy_v1(&proxy).unwrap();
         Proxy::create(group.into(), proxy.name, bytes, 0, &conn).unwrap();
     }
+    let mut tcp_only =
+        decode_subscription(b"proxies: [{name: tcp, type: http, server: 127.0.0.1, port: 8080}]")
+            .unwrap()
+            .0
+            .proxies
+            .remove(0);
+    tcp_only.udp_supported = false;
+    let data = compose_data_proxy_v1(&tcp_only).unwrap();
+    Proxy::create(group.into(), "tcp".into(), data, 0, &conn).unwrap();
     let resolver: Arc<dyn Resolver> = Arc::new(Null);
     let sockets = Arc::new(SocketOutboundFactory {
         bind_addr_v4: Some("0.0.0.0:0".parse().unwrap()),
@@ -75,6 +84,19 @@ async fn run() {
         Arc::downgrade(&udp),
     );
     outbound.load_proxies().unwrap();
+    let shared = Arc::new(outbound);
+    let rpc = Responder::new(shared.clone());
+    let mut hash = 0;
+    assert!(rpc.collect_info(&mut hash).is_some());
+    assert!(rpc.collect_info(&mut hash).is_none());
+    let stale = cbor4ii::serde::to_vec(vec![], &(123u32, 0u32)).unwrap();
+    let rejection = rpc.on_request("select_checked", &stale).unwrap();
+    assert!(cbor4ii::serde::from_slice::<String>(&rejection)
+        .unwrap()
+        .contains("刷新"));
+    drop(rpc);
+    outbound = Arc::try_unwrap(shared).ok().unwrap();
+    println!("PASS unchanged status suppression and stale list rejection");
     let pinned = env::var_os("LEAF").is_some();
     let ports = env::var("ANY_TARGETS").unwrap();
     for (i, p) in ports.split(',').enumerate() {
@@ -84,6 +106,15 @@ async fn run() {
             port: p.parse().unwrap(),
         };
         let mut ctx = FlowContext::new(([127, 0, 0, 1], 0).into(), dest.clone());
+        if i == 0 && (ws || ss) {
+            outbound.manual_select(4).unwrap();
+            let flow = FlowContext::new(([127, 0, 0, 1], 0).into(), dest.clone());
+            assert!(matches!(
+                outbound.bind(Box::new(flow)).await,
+                Err(FlowError::NoOutbound)
+            ));
+            println!("PASS TCP-only proxy cannot route UDP directly");
+        }
         if (ws || ss) && i == 0 {
             outbound.manual_select(3).unwrap();
         } else if i == 0 {
@@ -199,7 +230,9 @@ async fn run() {
             outbound.manual_select(0).unwrap();
             println!("PASS AnyTLS no selection, mismatched hostname and wrong password rejected");
         }
-        let protocol = if ws { "VLESS WebSocket + TLS" } else if ss {
+        let protocol = if ws {
+            "VLESS WebSocket + TLS"
+        } else if ss {
             "Shadowsocks AES-128-GCM"
         } else {
             "AnyTLS"
@@ -249,7 +282,9 @@ async fn run() {
         }
     }
     let log = diagnostics::snapshot();
-    if ws {assert!(log.contains("证书校验通过"));}
+    if ws {
+        assert!(log.contains("证书校验通过"));
+    }
     if ss || ws {
         assert!(!log.contains("AnyTLS 开始"));
     } else {

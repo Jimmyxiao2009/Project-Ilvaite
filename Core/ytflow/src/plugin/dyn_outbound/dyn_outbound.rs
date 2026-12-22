@@ -13,6 +13,13 @@ pub struct FixedOutbound {
     pub tcp_next: Weak<dyn StreamOutboundFactory>,
     pub udp_next: Weak<dyn DatagramSessionFactory>,
 }
+#[derive(serde::Serialize, PartialEq, Eq)]
+pub(super) struct Policy {
+    pub group: u32,
+    pub name: String,
+    pub kind: String,
+    pub indices: Vec<usize>,
+}
 pub struct DynOutbound {
     pub(super) read_leaf: fn(&str) -> Result<Option<Vec<u8>>, ()>,
     pub(super) db: Database,
@@ -21,6 +28,7 @@ pub struct DynOutbound {
     pub(super) proxy_list: ArcSwap<(
         Vec<(data::Proxy, data::ProxyGroupId)>,
         Vec<data::ProxyGroup>,
+        Vec<Policy>,
     )>,
     pub(super) current: ArcSwap<Option<super::select::Selection>>,
     pub(super) tcp_next: Weak<dyn StreamOutboundFactory>,
@@ -54,7 +62,8 @@ impl DynOutbound {
     }
 
     pub fn load_proxies(&self) -> DataResult<()> {
-        let conn = self.db.connect()?;
+        let mut db = self.db.connect()?;
+        let conn = db.transaction()?;
         let groups = data::ProxyGroup::query_all(&conn)?;
         let all_proxies = groups
             .iter()
@@ -66,7 +75,54 @@ impl DynOutbound {
             .into_iter()
             .flatten()
             .collect_vec();
-        self.proxy_list.store(Arc::new((all_proxies, groups)));
+        let mut policies = vec![];
+        let mut names = std::collections::BTreeMap::new();
+        for (idx, (p, g)) in all_proxies.iter().enumerate() {
+            names
+                .entry((g.0, p.name.as_str()))
+                .and_modify(|v| *v = None)
+                .or_insert(Some(idx + self.fixed_outbounds.len()));
+        }
+        for g in &groups {
+            if g.r#type != "subscription" {
+                continue;
+            }
+            let definitions = data::Proxy::policy_groups(g.id, &conn)?;
+            let mut group_names = std::collections::BTreeMap::new();
+            for d in &definitions {
+                *group_names.entry(&d.name).or_insert(0usize) += 1;
+            }
+            for d in &definitions {
+                if group_names.get(&d.name) != Some(&1) || d.members.is_empty() {
+                    continue;
+                }
+                let mut seen = std::collections::BTreeSet::new();
+                let indices = d
+                    .members
+                    .iter()
+                    .map(|name| {
+                        if matches!(name.as_str(), "DIRECT" | "REJECT" | "GLOBAL")
+                            || group_names.contains_key(name)
+                            || !seen.insert(name)
+                        {
+                            return None;
+                        }
+                        names.get(&(g.id.0, name.as_str())).copied().flatten()
+                    })
+                    .collect::<Option<Vec<_>>>();
+                if let Some(indices) = indices {
+                    policies.push(Policy {
+                        group: g.id.0,
+                        name: d.name.clone(),
+                        kind: d.kind.clone(),
+                        indices,
+                    });
+                }
+            }
+        }
+        conn.commit()?;
+        self.proxy_list
+            .store(Arc::new((all_proxies, groups, policies)));
         Ok(())
     }
 }

@@ -66,8 +66,7 @@ impl ProxyGroup {
         )?;
         let ret = stmt
             .query_and_then([], map_from_row)?
-            .filter_map(|r| r.ok())
-            .collect();
+            .collect::<Result<Vec<_>, _>>()?;
         Ok(ret)
     }
     pub fn create(name: String, r#type: String, conn: &super::Connection) -> DataResult<u32> {

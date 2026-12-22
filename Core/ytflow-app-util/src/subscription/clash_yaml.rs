@@ -154,12 +154,16 @@ impl Reader<'_> {
                     vec![String::new()]
                 }
                 Event::Scalar(text, ..) => vec![text],
-                Event::SequenceStart(_) if key == "alpn" => {
+                Event::SequenceStart(_) if key == "alpn" || key == "proxies" => {
                     let mut list = Vec::new();
                     loop {
                         match self.next()? {
                             Event::SequenceEnd => break,
-                            Event::Scalar(text, ..) if list.len() < 64 => list.push(text),
+                            Event::Scalar(text, ..)
+                                if list.len() < if key == "alpn" { 64 } else { 4096 } =>
+                            {
+                                list.push(text)
+                            }
                             _ => return None,
                         }
                     }
@@ -177,7 +181,11 @@ impl Reader<'_> {
     }
 }
 
-pub(super) fn nodes(text: &str, mut emit: impl FnMut(Fields)) -> Option<()> {
+pub(super) fn nodes(
+    text: &str,
+    mut emit: impl FnMut(Fields),
+    mut group: impl FnMut(Fields),
+) -> Option<()> {
     if text.len() > 4 * 1024 * 1024 || text.contains('\0') {
         return None;
     }
@@ -199,9 +207,27 @@ pub(super) fn nodes(text: &str, mut emit: impl FnMut(Fields)) -> Option<()> {
         }
     }
     let mut found = false;
+    let mut groups = false;
     loop {
         match r.next()? {
             Event::MappingEnd => break,
+            Event::Scalar(key, ..) if key == "proxy-groups" => {
+                if groups || r.next()? != Event::SequenceStart(0) {
+                    return None;
+                }
+                groups = true;
+                let mut count = 0;
+                loop {
+                    match r.next()? {
+                        Event::SequenceEnd => break,
+                        Event::MappingStart(_) if count < 512 => {
+                            group(r.node()?);
+                            count += 1;
+                        }
+                        _ => return None,
+                    }
+                }
+            }
             Event::Scalar(key, ..) if key == "proxies" => {
                 if found || r.next()? != Event::SequenceStart(0) {
                     return None;

@@ -33,8 +33,9 @@ namespace winrt::YtFlowApp::implementation
     {
         std::vector<DynOutboundProxy> proxies;
         uint32_t revision;
+        std::vector<nlohmann::json> policies;
     };
-    NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(DynOutboundListProxiesRes, proxies, revision)
+    NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(DynOutboundListProxiesRes, proxies, revision, policies)
 
     DynOutboundHomeWidget::DynOutboundHomeWidget(hstring pluginName, std::shared_ptr<std::vector<uint8_t>> sharedInfo,
                                                  RequestSender sendRequest)
@@ -45,7 +46,13 @@ namespace winrt::YtFlowApp::implementation
         for (int i = 2; i <= 30; ++i) ProbeTimeout().Items().Append(box_value(to_hstring(i)));
         for (int i = 1; i <= 4; ++i) ProbeParallel().Items().Append(box_value(to_hstring(i)));
         ProbeGroup().SelectionChanged([weak = get_weak()](auto const &, auto const &) {
-            if (auto self = weak.get()) self->SetProbeLabel();
+            if (auto self = weak.get(); self && !self->m_loadingGroups)
+            {
+                self->SetProbeLabel();
+                auto index = self->ProbeGroup().SelectedIndex();
+                if (index > 0 && static_cast<size_t>(index) <= self->m_kinds.size())
+                    self->ProbeStrategy().SelectedIndex(self->m_kinds[index - 1] == "fallback" ? 1 : 0);
+            }
         });
     }
 
@@ -499,6 +506,8 @@ namespace winrt::YtFlowApp::implementation
                 opts["fallback"] = ProbeStrategy().SelectedIndex() == 1;
                 opts["group"] = nullptr;
                 if (group > 0) opts["group"] = m_groups.at(group - 1);
+                opts["policy"] = nullptr;
+                if (group > 0 && !m_policies.at(group - 1).empty()) opts["policy"] = m_policies.at(group - 1);
                 auto doc = nlohmann::json::from_cbor(*m_sharedInfo);
                 auto args = nlohmann::json::array({m_revision, automatic, current, doc.at("current_proxy_idx"), opts});
                 auto reply = co_await lifetime->m_sendRequest("measure", nlohmann::json::to_cbor(args));
@@ -549,7 +558,7 @@ namespace winrt::YtFlowApp::implementation
         auto const lifetime = get_strong();
         auto const res = co_await lifetime->m_sendRequest("list_proxies", nlohmann::json::to_cbor(nullptr));
         co_await resume_background();
-        const auto [proxies, revision] = nlohmann::json::from_cbor(res).get<DynOutboundListProxiesRes>();
+        const auto [proxies, revision, policies] = nlohmann::json::from_cbor(res).get<DynOutboundListProxiesRes>();
         std::vector<YtFlowApp::DynOutboundProxyModel> models;
         std::vector<std::wstring> keys;
         models.reserve(proxies.size());
@@ -570,7 +579,14 @@ namespace winrt::YtFlowApp::implementation
         auto const old = ProbeGroup().SelectedIndex();
         if (old == 0) wanted = 0;
         if (old > 0) wanted = m_groups.at(old - 1);
+        auto const &policy = doc.at("probe").at("options").at("policy");
+        auto chosen = policy.is_string() ? policy.get<std::string>() : std::string{};
+        if (old == 0) chosen.clear();
+        if (old > 0) chosen = m_policies.at(old - 1);
+        m_loadingGroups = true;
         m_groups.clear();
+        m_policies.clear();
+        m_kinds.clear();
         ProbeGroup().Items().Clear();
         ProbeGroup().Items().Append(box_value(L"全部节点"));
         int selected = 0;
@@ -579,9 +595,24 @@ namespace winrt::YtFlowApp::implementation
             if (!m_groups.empty() && m_groups.back() == item.group_id) continue;
             m_groups.push_back(item.group_id);
             ProbeGroup().Items().Append(box_value(to_hstring(item.group_name)));
-            if (item.group_id == wanted) selected = static_cast<int>(m_groups.size());
+            m_policies.emplace_back();
+            m_kinds.emplace_back();
+            if (item.group_id == wanted && chosen.empty()) selected = static_cast<int>(m_groups.size());
+        }
+        for (auto const &item : policies)
+        {
+            auto const id = item.at("group").get<uint32_t>();
+            auto const name = item.at("name").get<std::string>();
+            auto const kind = item.at("kind").get<std::string>();
+            m_groups.push_back(id);
+            m_policies.push_back(name);
+            m_kinds.push_back(kind);
+            ProbeGroup().Items().Append(box_value(to_hstring(name + " · " + kind + " #" + std::to_string(id))));
+            if (id == wanted && chosen == name) selected = static_cast<int>(m_groups.size());
         }
         ProbeGroup().SelectedIndex(selected);
+        m_loadingGroups = false;
+        SetProbeLabel();
         m_nodes = std::move(models);
         m_keys = std::move(keys);
         UpdateInfo();

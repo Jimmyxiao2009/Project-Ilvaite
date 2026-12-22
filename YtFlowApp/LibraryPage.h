@@ -17,6 +17,7 @@ namespace winrt::YtFlowApp::implementation
         char const *format{nullptr};
         DecodedSubscriptionUserInfo userinfo;
         char const *expiresAt{nullptr};
+        uint32_t skipped{};
     };
 
     struct LibraryPage : LibraryPageT<LibraryPage>

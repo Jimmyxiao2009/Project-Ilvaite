@@ -57,7 +57,8 @@ pub fn decode_sip008(data: &[u8]) -> DecodeResult<Subscription> {
         Sip008::BasicFormat(servers) => servers,
     };
 
-    let servers = servers
+    let total = servers.len();
+    let servers: Vec<_> = servers
         .into_iter()
         .filter_map(|s| {
             let dest = DestinationAddr {
@@ -83,7 +84,11 @@ pub fn decode_sip008(data: &[u8]) -> DecodeResult<Subscription> {
         })
         .collect();
 
-    Ok(Subscription { proxies: servers })
+    Ok(Subscription {
+        skipped: total - servers.len(),
+        groups: vec![],
+        proxies: servers,
+    })
 }
 
 #[cfg(test)]

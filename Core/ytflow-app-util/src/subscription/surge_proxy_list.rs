@@ -196,7 +196,11 @@ pub fn decode_surge_proxy_list(data: &[u8]) -> DecodeResult<Subscription> {
             parent = child_name;
         }
     }
-    Ok(Subscription { proxies })
+    Ok(Subscription {
+        proxies,
+        skipped: 0,
+        groups: vec![],
+    })
 }
 
 #[cfg(test)]
@@ -217,6 +221,8 @@ mod tests {
         assert_eq!(
             sub,
             Subscription {
+                skipped: 0,
+                groups: vec![],
                 proxies: vec![Proxy {
                     name: "aa".into(),
                     legs: vec![ProxyLeg {
@@ -422,6 +428,8 @@ mod tests {
         assert_eq!(
             sub,
             Subscription {
+                skipped: 0,
+                groups: vec![],
                 proxies: vec![
                     Proxy {
                         name: "aa".into(),

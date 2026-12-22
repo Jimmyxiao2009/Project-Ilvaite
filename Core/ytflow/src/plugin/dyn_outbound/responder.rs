@@ -49,6 +49,7 @@ struct FixedOutboundItem<'a> {
 }
 #[derive(Serialize)]
 struct ListProxiesRes<'a> {
+    policies: &'a [super::dyn_outbound::Policy],
     revision: u32,
     proxies: Vec<ProxyListItem<'a>>,
     fixed_outbounds: Vec<FixedOutboundItem<'a>>,
@@ -201,7 +202,7 @@ impl PluginResponder for Responder {
                     })
                     .collect::<Vec<_>>();
                 let list = self.dyn_outbound.proxy_list.load_full();
-                let (proxies, groups) = &*list;
+                let (proxies, groups, policies) = &*list;
                 let proxies = proxies
                     .iter()
                     .enumerate()
@@ -220,6 +221,7 @@ impl PluginResponder for Responder {
                 to_vec(
                     vec![],
                     &ListProxiesRes {
+                        policies,
                         revision: monitor.revision,
                         proxies,
                         fixed_outbounds,

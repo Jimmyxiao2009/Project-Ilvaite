@@ -15,8 +15,10 @@ namespace winrt::YtFlowApp::implementation
     struct FfiSubscription
     {
         std::vector<nlohmann::json> proxies;
+        uint32_t skipped{};
+        std::vector<nlohmann::json> groups;
     };
-    NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(FfiSubscription, proxies)
+    NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(FfiSubscription, proxies, skipped, groups)
     struct ProxyInput
     {
         std::string name;
@@ -58,7 +60,7 @@ namespace winrt::YtFlowApp::implementation
         return unwrap_ffi_buffer<DecodedSubscriptionUserInfo>(
             ytflow_app_subscription_userinfo_header_decode(resValue.c_str()));
     }
-    std::optional<std::vector<uint8_t>> DecodeSubscriptionProxies(std::string_view data, char const *&decodedFormat)
+    std::optional<std::vector<uint8_t>> DecodeSubscriptionProxies(std::string_view data, char const *&decodedFormat, uint32_t &skipped, bool cache)
     {
         try
         {
@@ -92,7 +94,15 @@ namespace winrt::YtFlowApp::implementation
                               return ProxyInput{.name = std::move(name), .proxy = std::move(data_proxy_buf)};
                           }) |
                 to<std::vector>();
-            return std::make_optional(nlohmann::json::to_cbor(data_proxies));
+            skipped = decoded.skipped;
+            auto payload = nlohmann::json(data_proxies);
+            if (cache && decodedFormat && std::string_view(decodedFormat) == "clash")
+            {
+                auto &profile = payload.at(0)["profile"];
+                profile["source"] = std::string(data);
+                profile["groups"] = std::move(decoded.groups);
+            }
+            return std::make_optional(nlohmann::json::to_cbor(payload));
         }
         catch (FfiException const &)
         {

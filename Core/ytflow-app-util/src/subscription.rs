@@ -23,5 +23,7 @@ impl From<SubscriptionFormat<'static>> for &'static CStr {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Subscription {
+    pub skipped: usize,
+    pub groups: Vec<ytflow::data::ClashGroup>,
     pub proxies: Vec<crate::proxy::Proxy>,
 }

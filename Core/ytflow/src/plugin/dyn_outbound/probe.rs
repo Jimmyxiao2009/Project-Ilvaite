@@ -22,6 +22,8 @@ pub(super) struct Options {
     pub parallel: usize,
     pub fallback: bool,
     pub group: Option<u32>,
+    #[serde(default)]
+    pub policy: Option<String>,
 }
 impl Default for Options {
     fn default() -> Self {
@@ -31,6 +33,7 @@ impl Default for Options {
             parallel: 3,
             fallback: false,
             group: None,
+            policy: None,
         }
     }
 }
@@ -73,6 +76,16 @@ impl Options {
         Some((host.to_owned(), port, req.into_bytes()))
     }
     pub(super) fn indices(&self, outbound: &DynOutbound) -> Vec<usize> {
+        if let Some(name) = &self.policy {
+            return outbound
+                .proxy_list
+                .load()
+                .2
+                .iter()
+                .find(|p| Some(p.group) == self.group && p.name == *name)
+                .map(|p| p.indices.clone())
+                .unwrap_or_default();
+        }
         let first = outbound.fixed_outbounds.len();
         outbound
             .proxy_list
@@ -204,14 +217,15 @@ impl Monitor {
             return false;
         }
         let new = outbound.proxy_list.load_full();
-        if old
-            .0
-            .iter()
-            .map(|(p, g)| (p.id.0, g.0, &p.name, &p.proxy, p.proxy_version))
-            .ne(new
+        if old.2 != new.2
+            || old
                 .0
                 .iter()
-                .map(|(p, g)| (p.id.0, g.0, &p.name, &p.proxy, p.proxy_version)))
+                .map(|(p, g)| (p.id.0, g.0, &p.name, &p.proxy, p.proxy_version))
+                .ne(new
+                    .0
+                    .iter()
+                    .map(|(p, g)| (p.id.0, g.0, &p.name, &p.proxy, p.proxy_version)))
         {
             let auto = report.automatic;
             report.generation = report.generation.wrapping_add(1);
@@ -265,7 +279,7 @@ impl Monitor {
                     }
                     indices
                 };
-                let mut jobs = stream::iter(indices)
+                let mut jobs = stream::iter(indices.iter().copied())
                     .map(|idx| {
                         let outbound = &outbound;
                         let options = &options;
@@ -289,7 +303,11 @@ impl Monitor {
                     if !automatic {
                         return;
                     }
-                    if let Some(idx) = choose(&report.delays, options.fallback) {
+                    let ordered = indices
+                        .iter()
+                        .map(|i| report.delays[*i])
+                        .collect::<Vec<_>>();
+                    if let Some(idx) = choose(&ordered, options.fallback).map(|i| indices[i]) {
                         // Only install a chain that passed the full HTTPS check.
                         match outbound.manual_select(idx) {
                             Ok(()) => report.switched = true,

@@ -17,8 +17,22 @@ pub struct Proxy {
     pub updated_at: NaiveDateTime,
 }
 
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+pub struct ClashGroup {
+    pub name: String,
+    pub kind: String,
+    pub members: Vec<String>,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+pub struct CachedProfile {
+    pub source: String,
+    pub groups: Vec<ClashGroup>,
+}
 #[derive(Clone, Deserialize)]
 pub struct ProxyInput {
+    #[serde(default)]
+    pub profile: Option<CachedProfile>,
     pub name: String,
     pub proxy: serde_bytes::ByteBuf,
     pub proxy_version: u16,
@@ -40,6 +54,21 @@ fn are_proxies_equivalent(old: &Proxy, new: &ProxyInput) -> bool {
 }
 
 impl Proxy {
+    pub fn policy_groups(
+        group: ProxyGroupId,
+        conn: &super::Connection,
+    ) -> DataResult<Vec<ClashGroup>> {
+        let bytes:Option<Vec<u8>>=conn.query_row("SELECT additional_info FROM yt_proxy_subscriptions WHERE proxy_group_id=?1 AND typeof(additional_info)='blob' AND format='clash'",[group.0],|r|r.get(0)).optional()?;
+        let Some(bytes) = bytes else {
+            return Ok(vec![]);
+        };
+        let profile: CachedProfile =
+            cbor4ii::serde::from_slice(&bytes).map_err(|_| DataError::InvalidData {
+                domain: "profile",
+                field: "cache",
+            })?;
+        Ok(profile.groups)
+    }
     pub fn query_all_by_group(
         proxy_group_id: ProxyGroupId,
         conn: &super::Connection,
@@ -50,8 +79,7 @@ impl Proxy {
         )?;
         let ret = stmt
             .query_and_then([&proxy_group_id.0], map_from_row)?
-            .filter_map(|r| r.ok())
-            .collect();
+            .collect::<Result<Vec<_>, _>>()?;
         Ok(ret)
     }
     pub fn create(
@@ -161,11 +189,21 @@ impl Proxy {
 
     pub fn batch_update_by_group(
         proxy_group_id: ProxyGroupId,
-        new_proxies: Vec<ProxyInput>,
+        mut new_proxies: Vec<ProxyInput>,
         conn: &mut Connection,
     ) -> DataResult<()> {
         let tx = conn.transaction()?;
 
+        if let Some(profile) = new_proxies.first_mut().and_then(|p| p.profile.take()) {
+            let bytes =
+                cbor4ii::serde::to_vec(vec![], &profile).map_err(|_| DataError::InvalidData {
+                    domain: "profile",
+                    field: "yaml",
+                })?;
+            if tx.execute("UPDATE yt_proxy_subscriptions SET additional_info=?1 WHERE proxy_group_id=?2 AND format='clash'",params![bytes,proxy_group_id.0])?!=1{
+                return Err(DataError::InvalidData{domain:"profile",field:"subscription"})
+            }
+        }
         let old_proxies = Self::query_all_by_group(proxy_group_id, &tx)?;
         // Delete all proxies starting from the first proxy that is not in the new list, and then insert all new proxies from that point.
         let mut zipped = old_proxies.iter().zip_longest(new_proxies);
@@ -209,4 +247,40 @@ impl Proxy {
         tx.commit()?;
         Ok(())
     }
+}
+
+#[test]
+fn subscription_cache_rolls_back_with_proxies() {
+    let mut db = Database::connect_temp().unwrap();
+    let group = ProxyGroup::create_subscription(
+        "test".into(),
+        "clash".into(),
+        "https://example.org".into(),
+        &mut db,
+    )
+    .unwrap();
+    let make = |label: &str| ProxyInput {
+        name: label.into(),
+        proxy: serde_bytes::ByteBuf::from(vec![1]),
+        proxy_version: 0,
+        profile: Some(CachedProfile {
+            source: "proxies: []".into(),
+            groups: vec![ClashGroup {
+                name: label.into(),
+                kind: "fallback".into(),
+                members: vec!["first".into()],
+            }],
+        }),
+    };
+    Proxy::batch_update_by_group(group.into(), vec![make("old")], &mut db).unwrap();
+    db.execute_batch("CREATE TRIGGER fail_insert BEFORE INSERT ON yt_proxies BEGIN SELECT RAISE(ABORT,'test'); END;").unwrap();
+    assert!(Proxy::batch_update_by_group(group.into(), vec![make("new")], &mut db).is_err());
+    assert_eq!(
+        Proxy::policy_groups(group.into(), &db).unwrap()[0].name,
+        "old"
+    );
+    assert_eq!(
+        Proxy::query_all_by_group(group.into(), &db).unwrap()[0].name,
+        "old"
+    );
 }

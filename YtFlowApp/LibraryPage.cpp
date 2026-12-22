@@ -299,7 +299,10 @@ namespace winrt::YtFlowApp::implementation
         auto const body = co_await res.Content().ReadAsStringAsync();
         co_await resume_background();
         auto const resStr = to_string(body);
-        auto proxies = DecodeSubscriptionProxies(resStr, format);
+        uint32_t skipped{};
+        auto proxies = DecodeSubscriptionProxies(resStr, format, skipped, true);
+        if (formatInput && skipped)
+            throw hresult_invalid_argument(hstring{L"有 "} + to_hstring(skipped) + L" 个节点无法解析，已保留原列表。");
         if (!proxies.has_value() || format == nullptr)
         {
             throw hresult_invalid_argument(L"订阅中没有可用节点。");
@@ -307,7 +310,7 @@ namespace winrt::YtFlowApp::implementation
         *result = SubscriptionDownloadDecodeResult{.proxies = std::move(proxies).value(),
                                                    .format = format,
                                                    .userinfo = std::move(userinfo),
-                                                   .expiresAt = nullptr};
+                                                   .expiresAt = nullptr, .skipped = skipped};
         if (result->userinfo.expires_at.has_value())
         {
             result->expiresAt = result->userinfo.expires_at->c_str();
@@ -346,6 +349,9 @@ namespace winrt::YtFlowApp::implementation
                     get_self<ProxyGroupModel>(newGroupModel)
                         ->AttachSubscriptionInfo(conn.GetProxySubscriptionByProxyGroup(newGroupId));
                     m_model->ProxyGroups().Append(newGroupModel);
+                    if (res->skipped || std::string_view(res->format) == "clash")
+                        NotifyUser(hstring{L"已跳过 "} + to_hstring(res->skipped) +
+                            L" 个不支持或无效的节点。Clash 只应用可用节点和可解析的扁平测速分组。规则、DNS 和远程提供方未启用。", L"订阅导入");
                 }
                 catch (hresult_error const &hr)
                 {
@@ -661,7 +667,9 @@ namespace winrt::YtFlowApp::implementation
             if (yaml)
             {
                 char const *format = "clash";
-                auto const decoded = DecodeSubscriptionProxies(to_string(inputText), format);
+                uint32_t skipped{};
+                auto const decoded = DecodeSubscriptionProxies(to_string(inputText), format, skipped);
+                unrecognized = static_cast<int>(skipped);
                 if (!decoded)
                     throw hresult_invalid_argument(L"无法读取 Clash 节点。请检查 proxies 和协议参数。");
                 auto const list = nlohmann::json::from_cbor(*decoded);
@@ -690,7 +698,7 @@ namespace winrt::YtFlowApp::implementation
             }
             if (yaml)
             {
-                NotifyUser(hstring{L"新增 "} + to_hstring(imported) + L" 个节点。仅导入支持的 AnyTLS 和 SS，已去重。分组、规则和 DNS 未导入。", L"Clash 节点");
+                NotifyUser(hstring{L"新增 "} + to_hstring(imported) + L" 个节点。另有 " + to_hstring(unrecognized) + L" 个不支持或无效的节点。已去重，粘贴仅导入节点。", L"Clash 节点");
                 co_return;
             }
             NotifyUser(hstring{L"已导入 "} + to_hstring(imported) + L" 个节点，跳过 " +

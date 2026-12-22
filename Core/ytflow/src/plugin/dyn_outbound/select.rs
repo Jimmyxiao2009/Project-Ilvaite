@@ -341,7 +341,9 @@ impl super::DynOutbound {
                     .ok_or_else(|| SelectError::EntrypointNotFound(udp_entry.into()))
             })
             .transpose()?
-            .unwrap_or(udp_next);
+            // An absent UDP entry means this proxy cannot carry UDP.
+            // Only the explicit direct route may use the underlying socket.
+            .unwrap_or_else(|| NULL.clone());
 
         Ok(Selection {
             idx,

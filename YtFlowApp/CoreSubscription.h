@@ -19,5 +19,5 @@ namespace winrt::YtFlowApp::implementation
     }
 
     DecodedSubscriptionUserInfo DecodeSubscriptionUserInfoFromResponseHeaderValue(std::string const &resValue);
-    std::optional<std::vector<uint8_t>> DecodeSubscriptionProxies(std::string_view data, char const *&decodedFormat);
+    std::optional<std::vector<uint8_t>> DecodeSubscriptionProxies(std::string_view data, char const *&decodedFormat, uint32_t &skipped, bool cache = false);
 }

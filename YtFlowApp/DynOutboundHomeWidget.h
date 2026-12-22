@@ -46,6 +46,9 @@ namespace winrt::YtFlowApp::implementation
         bool m_detached{}, m_settingsLoaded{};
         uint32_t m_revision{};
         std::vector<uint32_t> m_groups;
+        std::vector<std::string> m_policies;
+        std::vector<std::string> m_kinds;
+        bool m_loadingGroups{};
         void SetProbeLabel();
         bool m_hasSelection{};
         fire_and_forget ReadLog(bool clear);
