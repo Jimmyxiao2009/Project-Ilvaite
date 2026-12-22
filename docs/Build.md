@@ -186,6 +186,23 @@ if ($LASTEXITCODE) { throw 'Certificate test compilation failed' }
 
 ## R2 的 CA 数据更新和设备依赖检查
 
-签名后运行 `python -B tests/phone_runtime.py ../release`，检查 VCLibs 与 OpenSSL 命名导入、内置证书数据及随包许可。独立测试和设备验证见 [R2](R2.md)。R2 签名包以对应的 r2-preview.1 或 r2-preview.2 标签为准，按上文命令构建时可在自己的分支签出对应标签。
+签名后运行 `python -B tests/phone_runtime.py ../release`，检查 VCLibs 与 OpenSSL 命名导入、内置证书数据及随包许可。独立测试和设备验证见 [R2](R2.md)。R2 签名包以对应的 r2-preview.1 或 r2-preview.3 标签为准，按上文命令构建时可在自己的分支签出对应标签。
 
 更新公共信任库由维护者完成。在 [curl CA Extract](https://curl.se/docs/caextract.html) 选择新版快照，核对发布 SHA-256、来源与变更列表，保留 PEM 原始字节和 MPL 许可。替换 Core/ca/cacert.pem 并同步更新 Core/ca/NOTICE.txt、Core/ytflow/src/plugin/tls/mod.rs 的摘要与预期数量、scripts/Pack-Phone.ps1 和 tests/phone_runtime.py 的摘要。运行两个工作流、重新签名并验证安装包后发布。手机通过正常签名升级取得更新。订阅数据不应加入信任库。
+
+## 2.0.0.3 首页回归测试
+
+Linux 在仓库根目录执行以下命令，使用仓库固定的 RxCpp 提交。运行时请保留 C++ 断言。
+
+~~~sh
+git submodule update --init RxCpp
+g++ -std=c++17 -pthread -I RxCpp/Rx/v2/src tests/phone_status.cpp -o /tmp/phone-status
+/tmp/phone-status
+python3 tests/phone_xaml.py
+~~~
+
+在包含 [补充测试](https://github.com/Jimmyxiao2009/Project-Ilvaite/commit/efbfbee15b5cd3666bab42b8dc234e29dff30134) 的工作树中，将两版完整 ZIP 分别解压到独立目录。先按上文校验签名，再运行以下检查。脚本对比包标识、手机产品 ID、证书、系统和依赖声明，并查找编译后资源中的首页控件及程序中的加载提示。真实升级与界面显示仍需在手机上验证。
+
+~~~powershell
+python -B tests/phone_home_package.py ../Ilvaite-2.0.0.1 ../Ilvaite-2.0.0.3
+~~~
