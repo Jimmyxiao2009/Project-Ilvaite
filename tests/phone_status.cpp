@@ -11,6 +11,16 @@ int main()
     rxcpp::subjects::subject<Sample> source;
     auto output = source.get_subscriber();
     rxcpp::observable<Sample> shared = source.get_observable().publish().ref_count();
+    // Reproduce the 2.0.0.1 ordering. The shell gets the first sample while
+    // Home reads the DB, then unchanged polls never reach the second listener.
+    auto old = shared.distinct_until_changed().publish().ref_count();
+    int shellEvents = 0, homeEvents = 0;
+    auto oldShell = old.subscribe([&](Sample) { ++shellEvents; });
+    output.on_next(Sample{off});
+    auto oldPage = old.subscribe([&](Sample) { ++homeEvents; });
+    for (int i=0; i<100; ++i) output.on_next(Sample{off});
+    assert(shellEvents == 1 && homeEvents == 0);
+
     std::vector<Sample> shell, home;
     auto menu = PhoneUi::WatchStatus(shared, Sample{off}).subscribe([&](Sample v){ shell.push_back(v); });
     output.on_next(Sample{off});
@@ -37,6 +47,18 @@ int main()
     assert(!home.back() && home.size() == 7);
     output.on_next(Sample{off});
     assert(home.back() == off && home.size() == 8);
-    menu.unsubscribe();
     page.unsubscribe();
+    for (int i=0; i<1000; ++i)
+    {
+        auto const count = home.size();
+        auto active = (i % 2) ? on : off;
+        output.on_next(Sample{active});
+        auto visit = open(active);
+        output.on_next(Sample{active});
+        visit.unsubscribe();
+        assert(home.size() == count + 1 && home.back() == active);
+    }
+    menu.unsubscribe();
+    oldShell.unsubscribe();
+    oldPage.unsubscribe();
 }
