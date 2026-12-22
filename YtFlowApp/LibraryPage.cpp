@@ -349,6 +349,18 @@ namespace winrt::YtFlowApp::implementation
                     get_self<ProxyGroupModel>(newGroupModel)
                         ->AttachSubscriptionInfo(conn.GetProxySubscriptionByProxyGroup(newGroupId));
                     m_model->ProxyGroups().Append(newGroupModel);
+                    if (OfferBatchReview().IsChecked().Value())
+                    {
+                        try
+                        {
+                            Windows::Storage::ApplicationData::Current().LocalSettings().Values().Insert(
+                                hstring{L"Ilvaite.OfferReview.v1."} + to_hstring(newGroupId), box_value(true));
+                        }
+                        catch (...)
+                        {
+                            NotifyUser(L"订阅已导入，但未保存提示选项。分组测速后仍可在诊断中批量核对证书。", L"订阅导入");
+                        }
+                    }
                     if (res->skipped || std::string_view(res->format) == "clash")
                         NotifyUser(hstring{L"已跳过 "} + to_hstring(res->skipped) +
                             L" 个不支持或无效的节点。Clash 只应用可用节点和可解析的扁平测速分组。规则、DNS 和远程提供方未启用。", L"订阅导入");
@@ -370,6 +382,7 @@ namespace winrt::YtFlowApp::implementation
                 }
             }
             ProxyGroupAddSubscriptionUrlText().Text(L"");
+            OfferBatchReview().IsChecked(false);
         }
         catch (...)
         {

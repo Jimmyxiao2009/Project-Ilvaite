@@ -183,6 +183,10 @@
                     <StackPanel>
                         <TextBlock Style="{ThemeResource BaseTextBlockStyle}" Margin="4, 8, 0, 4">订阅地址</TextBlock>
                         <TextBox x:Name="ProxyGroupAddSubscriptionUrlText" PlaceholderText="https://" MaxWidth="400" InputScope="Url" />
+                        <CheckBox x:Name="OfferBatchReview" IsChecked="False">
+                            <TextBlock Text="分组测速后提示核对 AnyTLS 自签名证书" TextWrapping="Wrap"/>
+                        </CheckBox>
+                        <TextBlock Text="仅提示此订阅声明兼容选项的节点。核对并绑定前仍按正常证书链验证。" TextWrapping="Wrap" FontSize="13"/>
                         <TextBlock Foreground="{ThemeResource SystemControlPageTextBaseMediumBrush}" TextWrapping="Wrap" Margin="4, 0, 0, 0">
                             支持 Base64、SIP008、Surge 和 Clash YAML。Clash 原文缓存在应用数据库中。支持部分扁平测速分组，未应用远程提供方、规则或 DNS。
                         </TextBlock>

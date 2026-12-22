@@ -107,3 +107,9 @@ assert any(c.get("Label") == "断开 Ilvaite VPN" and c.get("Click") == "Disconn
            for c in control("HomePage", "DisconnectedView").iter())
 assert "xaml_typename<FirstTimePage>" in init and "xaml_typename<NewProfilePage>" in init
 print("PASS: initial home, retry, first-run routes and direct local profile rendering")
+
+assert control("LibraryPage", "OfferBatchReview").get("IsChecked") == "False"
+assert control("DynOutboundHomeWidget", "ReviewBatch").get("Click") == "ReviewBatch_Click"
+assert control("DynOutboundHomeWidget", "ReviewBatch").get("Visibility") == "Collapsed"
+assert control("DynOutboundHomeWidget", "BatchHint").get("TextWrapping") == "Wrap"
+print("PASS: optional subscription prompt and batch certificate review entry")

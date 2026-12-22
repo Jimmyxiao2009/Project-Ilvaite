@@ -48,6 +48,7 @@ namespace winrt::YtFlowApp::implementation
         ProbeGroup().SelectionChanged([weak = get_weak()](auto const &, auto const &) {
             if (auto self = weak.get(); self && !self->m_loadingGroups)
             {
+                self->m_offerAfterProbe = false;
                 self->SetProbeLabel();
                 auto index = self->ProbeGroup().SelectedIndex();
                 if (index > 0 && static_cast<size_t>(index) <= self->m_kinds.size())
@@ -96,7 +97,7 @@ namespace winrt::YtFlowApp::implementation
                 if (hints.is_object())
                 {
                     if (hints.at("skip_cert_verify") == true)
-                        policy = policy + L"\n订阅要求跳过证书验证，未启用。";
+                        policy = policy + L"\n订阅声明证书兼容选项。未关闭校验，可在分组测速后批量核对。";
                     if (hints.at("client_fingerprint") == "chrome")
                         policy = policy + L"\n订阅指定 Chrome 指纹，当前使用 OpenSSL。";
                     else if (hints.at("client_fingerprint").is_string())
@@ -123,6 +124,8 @@ namespace winrt::YtFlowApp::implementation
             auto const running = probe.at("running").get<bool>();
             auto const automatic = probe.at("automatic").get<bool>();
             auto const &single = probe.at("current_delay");
+            auto const reviews = probe.value("review_count", 0u);
+            ReviewBatch().Visibility(reviews && !running && !automatic ? Visibility::Visible : Visibility::Collapsed);
             m_hasSelection = idx.is_number();
             if (!m_settingsLoaded)
             {
@@ -149,6 +152,16 @@ namespace winrt::YtFlowApp::implementation
                 m_running = running;
                 SetProbeLabel();
                 ProbeProgress().Visibility(running && !single.is_number() ? Visibility::Visible : Visibility::Collapsed);
+            }
+            if (reviews && !running && !automatic && !m_changingLeaf && sameList)
+            {
+                BatchHint().Text(to_hstring(reviews) + L" 个地址待核对。请选择对应的订阅分组。");
+                if (!m_busy && !m_selecting && m_offerAfterProbe &&
+                    probe.value("review_round", uint64_t{}) != m_previousRound)
+                {
+                    m_offerAfterProbe = false;
+                    ReviewBatch_Click(nullptr, nullptr);
+                }
             }
             ProbeProgress().Maximum(static_cast<double>(total ? total : 1));
             ProbeProgress().Value(done);
@@ -180,6 +193,8 @@ namespace winrt::YtFlowApp::implementation
             }
             else if (done) status = L"未测到可用节点，已保留原选择";
             else status = L"点“全部测速”检查所有节点";
+            if (reviews && !running && !automatic)
+                status = status + L" · 诊断中可批量核对证书";
             if (ProbeStatus().Text() != status) ProbeStatus().Text(status);
             bool changed = false;
             for (auto const &node : m_nodes)
@@ -208,6 +223,145 @@ namespace winrt::YtFlowApp::implementation
     void DynOutboundHomeWidget::Leaf_Click(IInspectable const &, RoutedEventArgs const &)
     {
         LeafTools().Visibility(LeafTools().Visibility() == Visibility::Visible ? Visibility::Collapsed : Visibility::Visible);
+    }
+
+    fire_and_forget DynOutboundHomeWidget::ReviewBatch_Click(IInspectable const &, RoutedEventArgs const &)
+    {
+        using namespace Windows::Security::Cryptography;
+        using namespace Windows::Storage;
+        if (m_detached || m_busy || m_selecting || m_changingLeaf || m_running || AutoSwitch().IsOn()) co_return;
+        auto lifetime = get_strong();
+        auto dispatcher = Dispatcher();
+        auto const revision = m_revision;
+        m_changingLeaf = true;
+        ReviewBatch().IsEnabled(false);
+        AutoSwitch().IsEnabled(false);
+        ProbeGroup().IsEnabled(false);
+        m_offerAfterProbe = false;
+        bool saved = false;
+        hstring message = L"未更改。请选择一个订阅分组，完成分组测速后重试。";
+        try
+        {
+            auto const selected = ProbeGroup().SelectedIndex();
+            auto const group = selected > 0 ? m_groups.at(selected - 1) : 0u;
+            auto args = nlohmann::json::to_cbor(nlohmann::json::array({revision, group}));
+            auto data = co_await lifetime->m_sendRequest("review_batch", args);
+            co_await resume_foreground(dispatcher);
+            if (m_detached) co_return;
+            auto const items = nlohmann::json::from_cbor(data);
+            if (items.is_array() && !items.empty() && items.size() <= 128 && revision == m_revision)
+            {
+                auto values = ApplicationData::Current().LocalSettings().Values();
+                std::vector<std::pair<hstring, hstring>> pending;
+                auto sha = Windows::Security::Cryptography::Core::HashAlgorithmProvider::OpenAlgorithm(
+                    Windows::Security::Cryptography::Core::HashAlgorithmNames::Sha256());
+                hstring summary{L"仅绑定下列证书。收到的自签名证书可能来自冒充者，请通过独立渠道核对所有 SHA-256。无法确认请取消。绑定后仍检查主机名和有效期。"};
+                uint32_t const subscription = items.at(0).at("group").get<uint32_t>();
+                if (!subscription || (group && subscription != group)) throw hresult_invalid_argument();
+                // Never let a subscription inject line breaks or directional
+                // overrides into the fingerprint confirmation.
+                auto label = [](hstring const &input) {
+                    std::wstring clean;
+                    for (auto ch : input)
+                    {
+                        if (clean.size() >= 64) break;
+                        if (ch < 0x20 || (ch >= 0x7f && ch <= 0x9f) ||
+                            (ch >= 0x200b && ch <= 0x200f) || (ch >= 0x2028 && ch <= 0x202e) ||
+                            (ch >= 0x2066 && ch <= 0x2069)) continue;
+                        clean.push_back(ch);
+                    }
+                    if (!clean.empty() && clean.back() >= 0xd800 && clean.back() <= 0xdbff) clean.pop_back();
+                    return hstring{clean};
+                };
+                for (auto const &item : items)
+                {
+                    if (item.at("group").get<uint32_t>() != subscription) throw hresult_invalid_argument();
+                    auto const key = item.at("key").get<std::string>();
+                    if (key.size() != 64 || key.find_first_not_of("0123456789abcdef") != std::string::npos)
+                        throw hresult_invalid_argument();
+                    auto const slot = hstring{L"Ilvaite.Leaf.v1."} + to_hstring(key);
+                    if (values.HasKey(slot)) throw hresult_invalid_argument();
+                    auto const encoded = to_hstring(item.at("der").get<std::string>());
+                    auto der = CryptographicBuffer::DecodeFromBase64String(encoded);
+                    if (!der.Length() || der.Length() > 3000) throw hresult_invalid_argument();
+                    Certificates::Certificate cert{der};
+                    if (!CryptographicBuffer::Compare(der, cert.GetCertificateBlob())) throw hresult_invalid_argument();
+                    auto hex = CryptographicBuffer::EncodeToHexString(sha.HashData(der));
+                    auto const index = item.at("idx").get<uint32_t>();
+                    auto const node = std::find_if(m_nodes.begin(), m_nodes.end(), [index](auto const &n) {
+                        return get_self<DynOutboundProxyModel>(n)->Idx() == index;
+                    });
+                    if (node == m_nodes.end()) throw hresult_invalid_argument();
+                    auto model = get_self<DynOutboundProxyModel>(*node);
+                    if (pending.empty()) summary = summary + L"\n\n订阅 #" + to_hstring(subscription) + L"  " + label(model->GroupName());
+                    summary = summary + L"\n\n#" + to_hstring(index + 1) + L"  " + label(model->Name()) + L"\n";
+                    for (uint32_t i = 0; i < hex.size(); i += 8)
+                        summary = summary + hstring{hex.c_str() + i, 8} + L" ";
+                    pending.emplace_back(slot, encoded);
+                }
+                Controls::ContentDialog dialog;
+                Controls::TextBlock body;
+                body.TextWrapping(Windows::UI::Xaml::TextWrapping::Wrap);
+                body.IsTextSelectionEnabled(true);
+                body.Text(summary);
+                Controls::ScrollViewer scroll;
+                scroll.MaxHeight(280);
+                scroll.Content(body);
+                dialog.Title(box_value(to_hstring(static_cast<uint32_t>(pending.size())) + L" 张 AnyTLS 证书"));
+                dialog.Content(scroll);
+                dialog.PrimaryButtonText(L"已核对并绑定");
+                dialog.SecondaryButtonText(L"取消");
+                message = L"已取消，未添加证书。";
+                if (co_await dialog.ShowAsync() == Controls::ContentDialogResult::Primary)
+                {
+                    if (m_detached) co_return;
+                    auto latest = co_await lifetime->m_sendRequest("review_batch", args);
+                    co_await resume_foreground(dispatcher);
+                    if (m_detached) co_return;
+                    if (latest != data || revision != m_revision || m_running || AutoSwitch().IsOn())
+                        throw hresult_invalid_argument();
+                    size_t written = 0;
+                    try
+                    {
+                        for (auto const &[slot, certificate] : pending)
+                        {
+                            if (values.HasKey(slot)) throw hresult_invalid_argument();
+                            values.Insert(slot, box_value(certificate));
+                            ++written;
+                        }
+                    }
+                    catch (...)
+                    {
+                        while (written) values.TryRemove(pending[--written].first);
+                        throw;
+                    }
+                    saved = true;
+                    auto response = co_await lifetime->m_sendRequest("reload_batch", args);
+                    co_await resume_foreground(dispatcher);
+                    if (m_detached) co_return;
+                    if (nlohmann::json::from_cbor(response) != true) throw hresult_invalid_argument();
+                    message = L"本机已保存证书。正在重新测速。";
+                    m_changingLeaf = false;
+                    ReviewBatch().IsEnabled(true);
+                    ProbeGroup().IsEnabled(true);
+                    AutoSwitch().IsEnabled(true);
+                    BatchHint().Text(message);
+                    RunProbe(false, false);
+                    co_return;
+                }
+            }
+        }
+        catch (...)
+        {
+            message = saved ? L"证书已保存，请断开重连后再测速。" : L"未完成绑定。请确认列表和证书未变化，重新测速。";
+        }
+        co_await resume_foreground(dispatcher);
+        if (m_detached) co_return;
+        m_changingLeaf = false;
+        ReviewBatch().IsEnabled(true);
+        AutoSwitch().IsEnabled(true);
+        ProbeGroup().IsEnabled(true);
+        BatchHint().Text(message);
     }
 
     void DynOutboundHomeWidget::ReviewLeaf_Click(IInspectable const &, RoutedEventArgs const &)
@@ -493,7 +647,10 @@ namespace winrt::YtFlowApp::implementation
         try
         {
             if (stop)
+            {
+                m_offerAfterProbe = false;
                 co_await lifetime->m_sendRequest("stop_probe", nlohmann::json::to_cbor(nullptr));
+            }
             else
             {
                 if (m_nodes.empty()) co_await LoadNodes();
@@ -509,13 +666,34 @@ namespace winrt::YtFlowApp::implementation
                 opts["policy"] = nullptr;
                 if (group > 0 && !m_policies.at(group - 1).empty()) opts["policy"] = m_policies.at(group - 1);
                 auto doc = nlohmann::json::from_cbor(*m_sharedInfo);
+                m_offerAfterProbe = false;
+                m_previousRound = doc.at("probe").value("review_round", uint64_t{});
+                BatchHint().Text(L"");
+                // "All nodes" is the default. Include it when there is only
+                // one subscription, even if it has multiple policy groups.
+                if (!current && !automatic && !m_groups.empty() &&
+                    (group > 0 || std::all_of(m_groups.begin(), m_groups.end(),
+                        [this](auto id) { return id == m_groups.front(); })))
+                {
+                    try
+                    {
+                        auto const id = group > 0 ? m_groups.at(group - 1) : m_groups.front();
+                        auto const key = hstring{L"Ilvaite.OfferReview.v1."} + to_hstring(id);
+                        auto values = Windows::Storage::ApplicationData::Current().LocalSettings().Values();
+                        if (values.HasKey(key)) m_offerAfterProbe = values.Lookup(key).try_as<bool>().value_or(false);
+                    }
+                    catch (...) { /* Optional UI hints must not block a probe. */ }
+                }
                 auto args = nlohmann::json::array({m_revision, automatic, current, doc.at("current_proxy_idx"), opts});
                 auto reply = co_await lifetime->m_sendRequest("measure", nlohmann::json::to_cbor(args));
                 if (!nlohmann::json::from_cbor(reply).get<bool>())
+                {
+                    m_offerAfterProbe = false;
                     error = L"未启动测速，请刷新列表并检查分组和 HTTPS 地址。";
+                }
             }
         }
-        catch (...) { error = L"测速请求未确认，请检查 VPN 状态。"; }
+        catch (...) { m_offerAfterProbe = false; error = L"测速请求未确认，请检查 VPN 状态。"; }
         co_await resume_foreground(dispatcher);
         if (m_detached) co_return;
         m_busy = false;

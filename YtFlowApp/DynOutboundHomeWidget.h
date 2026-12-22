@@ -34,6 +34,7 @@ namespace winrt::YtFlowApp::implementation
         void Detach() { m_detached = true; m_summary = decltype(m_summary){}; }
         void UpdateInfo();
         void Leaf_Click(Windows::Foundation::IInspectable const &, Windows::UI::Xaml::RoutedEventArgs const &);
+        fire_and_forget ReviewBatch_Click(Windows::Foundation::IInspectable const &, Windows::UI::Xaml::RoutedEventArgs const &);
         void ReviewLeaf_Click(Windows::Foundation::IInspectable const &, Windows::UI::Xaml::RoutedEventArgs const &);
         void ImportLeaf_Click(Windows::Foundation::IInspectable const &, Windows::UI::Xaml::RoutedEventArgs const &);
         void RemoveLeaf_Click(Windows::Foundation::IInspectable const &, Windows::UI::Xaml::RoutedEventArgs const &);
@@ -61,7 +62,8 @@ namespace winrt::YtFlowApp::implementation
         void ShowMatches();
         Windows::Foundation::IAsyncAction LoadNodes();
         fire_and_forget RunProbe(bool stop, bool automatic, bool current = false);
-        bool m_busy{}, m_running{}, m_syncing{};
+        bool m_busy{}, m_running{}, m_syncing{}, m_offerAfterProbe{};
+        uint64_t m_previousRound{};
         bool m_sorted{}, m_initialLoad{};
         std::vector<YtFlowApp::DynOutboundProxyModel> m_nodes;
         std::vector<std::wstring> m_keys;
