@@ -82,3 +82,7 @@ assert control("SwitchHomeWidget", "Choices").tag.endswith("}StackPanel")
 assert control("NewProfilePage", "MainGrid").tag.endswith("}StackPanel")
 assert control("NewProfilePage", "SaveButton").get("HorizontalAlignment") == "Stretch"
 print("PASS: system bar events, pivot pages, full-height picker, route controls and speed type")
+
+for name in ("ProbeGroup", "ProbeStrategy", "ProbeUrl", "ProbeTimeout", "ProbeParallel"):
+    control("DynOutboundHomeWidget",name)
+assert not any(n.get("{http://schemas.microsoft.com/winfx/2006/xaml}Name")=="CurrentProbe" for n in control("DynOutboundHomeWidget","LeafPanel").iter())

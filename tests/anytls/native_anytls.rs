@@ -28,7 +28,7 @@ fn full_subscription() {
 async fn run() {
     let port: u16 = env::var("ANY_PORT").unwrap().parse().unwrap();
     let db = Database::open(env::var("ANY_DB").unwrap()).unwrap();
-    let conn = db.connect().unwrap();
+    let mut conn = db.connect().unwrap();
     let group = ProxyGroup::create("test".into(), "manual".into(), &conn).unwrap();
     let mut links = String::new();
     let mut yaml = String::from("proxies:\n");
@@ -68,6 +68,28 @@ async fn run() {
     tcp_only.udp_supported = false;
     let data = compose_data_proxy_v1(&tcp_only).unwrap();
     Proxy::create(group.into(), "tcp".into(), data, 0, &conn).unwrap();
+    let mut test_group = 0;
+    if ws {
+        test_group = ProxyGroup::create_subscription(
+            "feed".into(),
+            "clash".into(),
+            "https://example.invalid".into(),
+            &mut conn,
+        )
+        .unwrap();
+        let proxy = Proxy::query_all_by_group(group.into(), &conn)
+            .unwrap()
+            .remove(3);
+        let inputs = serde_json::json!([{"name":"ws","proxy":proxy.proxy.into_vec(),"proxy_version":0,
+           "profile":{"source":"proxies: []","groups":[{"name":"pick","kind":"fallback","members":["ws"]}]}}]);
+        let inputs = cbor4ii::serde::to_vec(vec![], &inputs).unwrap();
+        Proxy::batch_update_by_group(
+            test_group.into(),
+            cbor4ii::serde::from_slice(&inputs).unwrap(),
+            &mut conn,
+        )
+        .unwrap();
+    }
     let resolver: Arc<dyn Resolver> = Arc::new(Null);
     let sockets = Arc::new(SocketOutboundFactory {
         bind_addr_v4: Some("0.0.0.0:0".parse().unwrap()),
@@ -280,6 +302,57 @@ async fn run() {
             poll_fn(|cx| session.poll_shutdown(cx)).await.unwrap();
             println!("PASS {protocol} production UDP DNS {host}");
         }
+    }
+    if ws {
+        let shared = Arc::new(outbound);
+        let rpc = Responder::new(shared.clone());
+        let info = || -> serde_json::Value {
+            cbor4ii::serde::from_slice(&rpc.collect_info(&mut 0).unwrap()).unwrap()
+        };
+        let port = env::var("PROBE_PORT").unwrap();
+        let start = |auto, current, idx: u32| {
+            let params = serde_json::json!([0,auto,current,idx,{"url":format!("https://probe.test:{port}/check"),"parallel":1,"seconds":5,"fallback":true,"group":test_group,"policy":"pick"}]);
+            let params = cbor4ii::serde::to_vec(vec![], &params).unwrap();
+            assert!(cbor4ii::serde::from_slice::<bool>(
+                &rpc.on_request("measure", &params).unwrap()
+            )
+            .unwrap());
+        };
+        start(false, true, 3);
+        while info()["probe"]["running"] == true {
+            tokio::time::sleep(Duration::from_millis(15)).await;
+        }
+        assert!(
+            info()["probe"]["current_delay"].as_i64().unwrap() > 0,
+            "{}",
+            diagnostics::snapshot()
+        );
+        start(true, false, 3);
+        while info()["probe"]["running"] == true {
+            tokio::time::sleep(Duration::from_millis(15)).await;
+        }
+        assert_eq!(info()["probe"]["done"], 1);
+        assert_eq!(
+            info()["current_proxy_idx"],
+            5,
+            "{}",
+            diagnostics::snapshot()
+        );
+        rpc.on_request("stop_probe", &[]).unwrap();
+        assert_eq!(info()["probe"]["automatic"], false);
+        start(false, false, 5);
+        let first = Proxy::query_all_by_group(group.into(), &conn).unwrap()[0]
+            .id
+            .0;
+        Proxy::delete(first, &conn).unwrap();
+        rpc.on_request("list_proxies", &[]).unwrap();
+        tokio::task::yield_now().await;
+        let state = info();
+        assert_eq!(state["current_proxy_idx"], 4);
+        assert_eq!(state["revision"], 1);
+        assert_eq!(state["probe"]["running"], false);
+        assert_eq!(state["probe"]["done"], 0);
+        println!("PASS WS TLS single and grouped HTTPS 204, auto switching, cancellation and identity after refresh");
     }
     let log = diagnostics::snapshot();
     if ws {

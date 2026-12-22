@@ -25,7 +25,7 @@ def make_tls(folder):
             .public_key(key.public_key()).serial_number(x509.random_serial_number())
             .not_valid_before(now - datetime.timedelta(minutes=2))
             .not_valid_after(now + datetime.timedelta(hours=1))
-            .add_extension(x509.SubjectAlternativeName([x509.DNSName("localhost")]), False)
+            .add_extension(x509.SubjectAlternativeName([x509.DNSName("localhost"), x509.DNSName("probe.test")]), False)
             .sign(key, hashes.SHA256()))
     pem = serialization.Encoding.PEM
     certfile, keyfile = folder/"cert.pem", folder/"key.pem"
@@ -59,7 +59,29 @@ def run(tls, ss=False, ws=False):
                   "network": "udp" if udp else "tcp"} for (udp, _), s in targets.items()]
         rules.append({"action":"block", "ip":["0.0.0.0/0","::/0"]})
         cfg = folder/"config.json"
-        cfg.write_text(json.dumps({"inbounds": [inbound], "outbounds": [{"protocol":"freedom","settings":{"finalRules":rules}}]}))
+        config = {"inbounds": [inbound], "outbounds": [{"protocol":"freedom","settings":{"finalRules":rules}}]}
+        if ws:
+            check = stack.enter_context(endpoint())
+            check.settimeout(180)
+            port = check.getsockname()[1]
+            config["routing"] = {"rules": [{"type": "field", "domain": ["full:probe.test"],
+                                              "port": port, "outboundTag": "loopback"}]}
+            config["outbounds"].append({"tag": "loopback", "protocol": "freedom", "settings": {
+                "redirect": f"127.0.0.1:{port}",
+                "finalRules": [{"action":"allow", "ip":["127.0.0.1"],"port":port,"network":"tcp"},
+                               {"action":"block","ip":["0.0.0.0/0","::/0"]}]}})
+            def reply():
+                ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+                ctx.load_cert_chain(cert["certificateFile"],cert["keyFile"])
+                for _ in range(2):
+                    with check.accept()[0] as raw, ctx.wrap_socket(raw, server_side=True) as stream:
+                        stream.settimeout(5)
+                        request = stream.makefile("rb")
+                        assert request.readline() == b"GET /check HTTP/1.1\r\n"
+                        assert request.readline() == f"Host: probe.test:{port}\r\n".encode()
+                        stream.sendall(b"HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n")
+            threading.Thread(target=reply, daemon=True).start()
+        cfg.write_text(json.dumps(config))
         server = subprocess.Popen([sys.argv[1],"run","-c",str(cfg)])
         stack.callback(stop,server)
         for _ in range(80):
@@ -87,6 +109,8 @@ def run(tls, ss=False, ws=False):
                        XRAY_TARGETS=",".join(str(s.getsockname()[1]) for s in targets.values()))
             if tls:
                 env["SSL_CERT_FILE"] = cert["certificateFile"]
+            if ws:
+                env["PROBE_PORT"] = str(port)
             if ss or ws:
                 env["WS_TEST" if ws else "SS_TEST"] = "1"
                 env.update(ANY_DB=str(folder/"nodes.db"),
