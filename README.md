@@ -1,10 +1,10 @@
 # Ilvaite · Windows 10 Mobile
 
-**R2 开发分支**　[2.0.0.3 的功能、限制和测试记录](docs/R2.md) · [构建步骤](docs/Build.md) · [预览版下载](https://github.com/Jimmyxiao2009/Project-Ilvaite/releases/tag/r2-preview.3)
+**R2 开发分支**　[2.0.0.4 的功能、限制和测试记录](docs/R2.md) · [构建步骤](docs/Build.md) · [预览版下载](https://github.com/Jimmyxiao2009/Project-Ilvaite/releases/tag/r2-preview.4)
 
-[主包 APPX](https://github.com/Jimmyxiao2009/Project-Ilvaite/releases/download/r2-preview.3/Ilvaite_2.0.0.3_ARM.appx) · [签名证书 CER](https://github.com/Jimmyxiao2009/Project-Ilvaite/releases/download/r2-preview.3/Ilvaite.cer) · [含依赖的完整 ZIP](https://github.com/Jimmyxiao2009/Project-Ilvaite/releases/download/r2-preview.3/Ilvaite-2.0.0.3-ARM32.zip)
+[主包 APPX](https://github.com/Jimmyxiao2009/Project-Ilvaite/releases/download/r2-preview.4/Ilvaite_2.0.0.4_ARM.appx) · [签名证书 CER](https://github.com/Jimmyxiao2009/Project-Ilvaite/releases/download/r2-preview.4/Ilvaite.cer) · [含依赖的完整 ZIP](https://github.com/Jimmyxiao2009/Project-Ilvaite/releases/download/r2-preview.4/Ilvaite-2.0.0.4-ARM32.zip)
 
-2.0.0.1 有启动或返回首页后显示空白的报告。2.0.0.3 修复了首页可能漏收 VPN 初始状态的问题。建议先备份并断开 VPN，在保留原有安装的情况下直接升级。
+2.0.0.4 移除系统 VPN 连接状态读取。已有配置时直接显示本地列表，点配置连接。概览显示“代理内核运行中”表示本地内核响应。实际 VPN 状态请在系统设置中查看。可点配置列表右下角“…”打开运行中的概览或断开 Ilvaite VPN。建议先备份并断开 VPN，在保留原有安装的情况下直接升级。
 
 最低 Windows 10 Mobile 15063，ARM32。侧载测试包，尚未完成 Lumia 950 真机验收。完整 Clash 策略、DNS 和远程 provider 未启用。
 
