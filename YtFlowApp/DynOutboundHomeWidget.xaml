@@ -77,13 +77,27 @@
                 <Button Content="返回节点列表" MinHeight="44" Click="ProxySelectionBackButton_Click"/>
                 <TextBlock x:Name="DiagnosticName" FontSize="22" TextWrapping="Wrap" Margin="0,12,0,4"/>
                 <TextBlock x:Name="NodeStatus" TextWrapping="Wrap" Margin="0,0,0,8"/>
-                <TextBlock Text="测速通过各节点访问 Google HTTPS 204。自动切换每两分钟检测，连续失败时重测。手动选择会关闭自动切换。"
+                <TextBlock Text="默认使用 Google HTTPS 204。自动切换每两分钟检测，连续失败时重测。手动选择会关闭自动切换。"
                     TextWrapping="Wrap" FontSize="14" Margin="0,0,0,8" Foreground="{ThemeResource SystemControlPageTextBaseMediumBrush}"/>
                 <TextBlock Text="{Binding Text, ElementName=ProbeStatus}" TextWrapping="Wrap"/>
-                <StackPanel x:Name="LeafPanel" Visibility="Collapsed" Margin="0,8,0,0">
-                    <TextBlock x:Name="TlsPolicy" TextWrapping="Wrap" FontSize="14" Margin="0,0,0,6"/>
                     <Button x:Name="CurrentProbe" Click="CurrentProbe_Click" MinHeight="44" HorizontalAlignment="Stretch"
                         Margin="0,0,0,6" Content="测试当前节点" />
+                <ComboBox x:Name="ProbeGroup" MinWidth="0" HorizontalAlignment="Stretch" Header="批量测速分组" />
+                <ComboBox x:Name="ProbeStrategy" HorizontalAlignment="Stretch" Header="自动切换策略" SelectedIndex="0">
+                    <ComboBoxItem Content="延迟最低"/>
+                    <ComboBoxItem Content="故障转移 · 按列表顺序"/>
+                </ComboBox>
+                <TextBox x:Name="ProbeUrl" Header="HTTPS 测速地址（需返回 204）" MaxLength="1024" MinWidth="0"
+                    IsSpellCheckEnabled="False" IsTextPredictionEnabled="False" TextWrapping="Wrap" />
+                <Grid Margin="0,4,0,8">
+                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+                    <ComboBox x:Name="ProbeTimeout" Header="超时（秒）" HorizontalAlignment="Stretch" MinWidth="0" Margin="0,0,4,0" />
+                    <ComboBox x:Name="ProbeParallel" Header="并发数" Grid.Column="1" HorizontalAlignment="Stretch" MinWidth="0" />
+                </Grid>
+                <TextBlock Text="开始测速或开启自动切换时保存设置。单节点测试只测当前节点。"
+                    TextWrapping="Wrap" FontSize="13" Margin="0,0,0,8"/>
+                <StackPanel x:Name="LeafPanel" Visibility="Collapsed" Margin="0,8,0,0">
+                    <TextBlock x:Name="TlsPolicy" TextWrapping="Wrap" FontSize="14" Margin="0,0,0,6"/>
                     <TextBlock x:Name="LeafStatus" TextWrapping="Wrap" FontSize="14" Margin="0,0,0,6"
                         Foreground="{ThemeResource SystemControlForegroundAccentBrush}" />
                     <Button x:Name="LeafButton" MinHeight="44" HorizontalAlignment="Stretch" Content="节点证书"

@@ -32,9 +32,9 @@ namespace winrt::YtFlowApp::implementation
     struct DynOutboundListProxiesRes
     {
         std::vector<DynOutboundProxy> proxies;
-        // TODO: fixed outbounds
+        uint32_t revision;
     };
-    NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(DynOutboundListProxiesRes, proxies)
+    NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(DynOutboundListProxiesRes, proxies, revision)
 
     DynOutboundHomeWidget::DynOutboundHomeWidget(hstring pluginName, std::shared_ptr<std::vector<uint8_t>> sharedInfo,
                                                  RequestSender sendRequest)
@@ -42,6 +42,17 @@ namespace winrt::YtFlowApp::implementation
           m_sendRequest(std::move(sendRequest))
     {
         InitializeComponent();
+        for (int i = 2; i <= 30; ++i) ProbeTimeout().Items().Append(box_value(to_hstring(i)));
+        for (int i = 1; i <= 4; ++i) ProbeParallel().Items().Append(box_value(to_hstring(i)));
+        ProbeGroup().SelectionChanged([weak = get_weak()](auto const &, auto const &) {
+            if (auto self = weak.get()) self->SetProbeLabel();
+        });
+    }
+
+    void DynOutboundHomeWidget::SetProbeLabel()
+    {
+        hstring label = m_running ? L"停止测速" : (ProbeGroup().SelectedIndex() > 0 ? L"分组测速" : L"全部测速");
+        ProbeButton().Content(box_value(label));
     }
 
     void DynOutboundHomeWidget::UpdateInfo()
@@ -105,9 +116,21 @@ namespace winrt::YtFlowApp::implementation
             auto const running = probe.at("running").get<bool>();
             auto const automatic = probe.at("automatic").get<bool>();
             auto const &single = probe.at("current_delay");
-            CurrentProbe().IsEnabled(!running && !automatic && !m_busy && !m_changingLeaf);
+            m_hasSelection = idx.is_number();
+            if (!m_settingsLoaded)
+            {
+                auto const &opts = probe.at("options");
+                ProbeUrl().Text(to_hstring(opts.at("url").get<std::string>()));
+                ProbeTimeout().SelectedIndex(opts.at("seconds").get<int>() - 2);
+                ProbeParallel().SelectedIndex(opts.at("parallel").get<int>() - 1);
+                ProbeStrategy().SelectedIndex(opts.at("fallback").get<bool>() ? 1 : 0);
+                m_settingsLoaded = true;
+            }
+            CurrentProbe().IsEnabled(m_hasSelection && !running && !automatic && !m_busy && !m_changingLeaf);
             auto const done = probe.at("done").get<uint32_t>();
             auto const &delays = probe.at("delays");
+            auto const total = probe.at("total").get<uint32_t>();
+            auto const sameList = doc.at("revision").get<uint32_t>() == m_revision;
             if (AutoSwitch().IsOn() != automatic)
             {
                 m_syncing = true;
@@ -117,10 +140,10 @@ namespace winrt::YtFlowApp::implementation
             if (running != m_running)
             {
                 m_running = running;
-                ProbeButton().Content(box_value(running ? hstring{L"停止测速"} : hstring{L"全部测速"}));
+                SetProbeLabel();
                 ProbeProgress().Visibility(running && !single.is_number() ? Visibility::Visible : Visibility::Collapsed);
             }
-            ProbeProgress().Maximum(static_cast<double>(delays.size() + (delays.empty() ? 1 : 0)));
+            ProbeProgress().Maximum(static_cast<double>(total ? total : 1));
             ProbeProgress().Value(done);
             uint32_t passed = 0;
             int best = 0;
@@ -141,7 +164,7 @@ namespace winrt::YtFlowApp::implementation
                 else if (delay > 0) status = hstring{L"当前节点 HTTPS 204 成功 · "} + to_hstring(delay) + L" ms";
                 else status = L"当前节点未通过 HTTPS 204 测试，请查看证书状态和连接日志。";
             }
-            else if (running) status = hstring{L"正在测速  "} + to_hstring(done) + L" / " + to_hstring(delays.size());
+            else if (running) status = hstring{L"正在测速  "} + to_hstring(done) + L" / " + to_hstring(total);
             else if (probe.at("switch_error").get<bool>()) status = L"切换失败，已保留原节点";
             else if (done && passed)
             {
@@ -156,10 +179,10 @@ namespace winrt::YtFlowApp::implementation
             {
                 auto model = get_self<DynOutboundProxyModel>(node);
                 auto nodeIdx = model->Idx();
-                auto const ms = nodeIdx < delays.size() ? delays[nodeIdx].get<int>() : 0;
+                auto const ms = sameList && nodeIdx < delays.size() ? delays[nodeIdx].get<int>() : 0;
                 changed |= model->Delay() != ms;
-                model->SetLatency(ms, running && !single.is_number());
-                model->SetCurrent(idx.is_number() && nodeIdx == idx.get<uint32_t>() && model->Name() == label);
+                model->SetLatency(ms, ms != -2 && running && !single.is_number());
+                model->SetCurrent(sameList && idx.is_number() && nodeIdx == idx.get<uint32_t>() && model->Name() == label);
             }
             if (running || changed) m_sorted = false;
             if (!running && !m_sorted && SortFast().IsChecked().Value()) ShowMatches();
@@ -435,7 +458,7 @@ namespace winrt::YtFlowApp::implementation
 
     void DynOutboundHomeWidget::CurrentProbe_Click(IInspectable const &, RoutedEventArgs const &)
     {
-        if (!m_changingLeaf && !m_running && !AutoSwitch().IsOn() && !m_leafKey.empty())
+        if (!m_changingLeaf && !m_running && !AutoSwitch().IsOn() && m_hasSelection)
             RunProbe(false, false, true);
     }
 
@@ -452,41 +475,52 @@ namespace winrt::YtFlowApp::implementation
     fire_and_forget DynOutboundHomeWidget::RunProbe(bool stop, bool automatic, bool current)
     {
         auto const lifetime = get_strong();
-        if (m_busy || m_selecting) co_return;
+        if (m_busy || m_selecting || m_changingLeaf || m_detached) co_return;
+        auto dispatcher = Dispatcher();
         m_busy = true;
         ProbeButton().IsEnabled(false);
         AutoSwitch().IsEnabled(false);
         SelectProxyButton().IsEnabled(false);
+        CurrentProbe().IsEnabled(false);
+        hstring error;
         try
         {
-            if (current)
+            if (stop)
+                co_await lifetime->m_sendRequest("stop_probe", nlohmann::json::to_cbor(nullptr));
+            else
             {
-                auto const reply = co_await lifetime->m_sendRequest("probe_current", nlohmann::json::to_cbor(to_string(m_leafKey)));
-                if (!nlohmann::json::from_cbor(reply).get<bool>()) throw hresult_invalid_argument();
-            }
-            else if (!stop && m_nodes.empty()) co_await LoadNodes();
-            if (!current && (stop || !m_nodes.empty()))
-            {
-                co_await lifetime->m_sendRequest(stop ? "stop_probe" : "probe", nlohmann::json::to_cbor(automatic));
+                if (m_nodes.empty()) co_await LoadNodes();
+                if (m_detached) co_return;
+                auto const group = ProbeGroup().SelectedIndex();
+                auto opts = nlohmann::json::object();
+                opts["url"] = to_string(ProbeUrl().Text());
+                opts["seconds"] = ProbeTimeout().SelectedIndex() + 2;
+                opts["parallel"] = ProbeParallel().SelectedIndex() + 1;
+                opts["fallback"] = ProbeStrategy().SelectedIndex() == 1;
+                opts["group"] = nullptr;
+                if (group > 0) opts["group"] = m_groups.at(group - 1);
+                auto doc = nlohmann::json::from_cbor(*m_sharedInfo);
+                auto args = nlohmann::json::array({m_revision, automatic, current, doc.at("current_proxy_idx"), opts});
+                auto reply = co_await lifetime->m_sendRequest("measure", nlohmann::json::to_cbor(args));
+                if (!nlohmann::json::from_cbor(reply).get<bool>())
+                    error = L"未启动测速，请刷新列表并检查分组和 HTTPS 地址。";
             }
         }
-        catch (...)
-        {
-            if (!m_detached) NotifyException(L"测速");
-        }
-        co_await resume_foreground(lifetime->Dispatcher());
+        catch (...) { error = L"测速请求未确认，请检查 VPN 状态。"; }
+        co_await resume_foreground(dispatcher);
         if (m_detached) co_return;
         m_busy = false;
         ProbeButton().IsEnabled(true);
         AutoSwitch().IsEnabled(true);
         SelectProxyButton().IsEnabled(true);
         UpdateInfo();
+        if (!error.empty()) ProbeStatus().Text(error);
     }
 
     fire_and_forget DynOutboundHomeWidget::SelectProxyButton_Click(IInspectable const &, RoutedEventArgs const &)
     {
         auto const lifetime = get_strong();
-        if (m_busy || m_selecting) co_return;
+        if (m_busy || m_selecting || m_changingLeaf || m_detached) co_return;
         m_busy = true;
         SelectProxyButton().IsEnabled(false);
         ProbeButton().IsEnabled(false);
@@ -515,7 +549,7 @@ namespace winrt::YtFlowApp::implementation
         auto const lifetime = get_strong();
         auto const res = co_await lifetime->m_sendRequest("list_proxies", nlohmann::json::to_cbor(nullptr));
         co_await resume_background();
-        const auto [proxies] = nlohmann::json::from_cbor(res).get<DynOutboundListProxiesRes>();
+        const auto [proxies, revision] = nlohmann::json::from_cbor(res).get<DynOutboundListProxiesRes>();
         std::vector<YtFlowApp::DynOutboundProxyModel> models;
         std::vector<std::wstring> keys;
         models.reserve(proxies.size());
@@ -529,6 +563,25 @@ namespace winrt::YtFlowApp::implementation
         }
         co_await resume_foreground(lifetime->Dispatcher());
         if (m_detached) co_return;
+        m_revision = revision;
+        auto doc = nlohmann::json::from_cbor(*m_sharedInfo);
+        auto const saved = doc.at("probe").at("options").at("group");
+        uint32_t wanted = saved.is_number() ? saved.get<uint32_t>() : 0;
+        auto const old = ProbeGroup().SelectedIndex();
+        if (old == 0) wanted = 0;
+        if (old > 0) wanted = m_groups.at(old - 1);
+        m_groups.clear();
+        ProbeGroup().Items().Clear();
+        ProbeGroup().Items().Append(box_value(L"全部节点"));
+        int selected = 0;
+        for (auto const &item : proxies)
+        {
+            if (!m_groups.empty() && m_groups.back() == item.group_id) continue;
+            m_groups.push_back(item.group_id);
+            ProbeGroup().Items().Append(box_value(to_hstring(item.group_name)));
+            if (item.group_id == wanted) selected = static_cast<int>(m_groups.size());
+        }
+        ProbeGroup().SelectedIndex(selected);
         m_nodes = std::move(models);
         m_keys = std::move(keys);
         UpdateInfo();
@@ -591,25 +644,26 @@ namespace winrt::YtFlowApp::implementation
     fire_and_forget DynOutboundHomeWidget::ProxyItem_Click(IInspectable const &, Controls::ItemClickEventArgs const &args)
     {
         auto const lifetime = get_strong();
-        if (m_selecting || m_busy) co_return;
+        if (m_selecting || m_busy || m_changingLeaf || m_detached) co_return;
         m_selecting = true;
         ProxyItemGridView().IsEnabled(false);
+        auto dispatcher = Dispatcher();
+        hstring error;
+        AutoSwitch().IsEnabled(false);
         try
         {
             auto const proxyIdx = args.ClickedItem().as<DynOutboundProxyModel>()->Idx();
-            auto const res = co_await lifetime->m_sendRequest("select", nlohmann::json::to_cbor(proxyIdx));
-            if (auto const doc = nlohmann::json::from_cbor(res); doc.is_string())
-            {
-                NotifyUser(to_hstring(doc.get<std::string_view>()), L"切换节点失败");
-            }
+            auto payload = nlohmann::json::array({m_revision, proxyIdx});
+            auto const res = co_await lifetime->m_sendRequest("select_checked", nlohmann::json::to_cbor(payload));
+            auto const doc = nlohmann::json::from_cbor(res);
+            if (doc.is_string()) error = to_hstring(doc.get<std::string>());
             else if (!doc.is_null()) throw hresult_invalid_argument();
         }
-        catch (...)
-        {
-            if (!m_detached) NotifyException(L"切换节点");
-        }
-        co_await resume_foreground(lifetime->Dispatcher());
+        catch (...) { error = L"节点切换未确认，请检查 VPN 状态。"; }
+        co_await resume_foreground(dispatcher);
         if (m_detached) co_return;
+        if (!error.empty()) NotifyUser(error, L"切换节点失败");
+        AutoSwitch().IsEnabled(true);
         m_selecting = false;
         ProxyItemGridView().IsEnabled(true);
     }

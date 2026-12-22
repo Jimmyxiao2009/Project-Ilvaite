@@ -13,15 +13,18 @@ pub struct Responder {
 
 impl Responder {
     pub fn new(dyn_outbound: Arc<super::DynOutbound>) -> Self {
+        let mut monitor = Monitor::default();
+        monitor.resume(dyn_outbound.clone());
         Self {
             dyn_outbound,
-            monitor: Mutex::default(),
+            monitor: Mutex::new(monitor),
         }
     }
 }
 
 #[derive(Serialize)]
 struct Info<'a> {
+    revision: u32,
     probe: &'a Report,
     hints: Option<&'a super::select::SourceHints>,
     leaf_key: Option<String>,
@@ -46,21 +49,23 @@ struct FixedOutboundItem<'a> {
 }
 #[derive(Serialize)]
 struct ListProxiesRes<'a> {
+    revision: u32,
     proxies: Vec<ProxyListItem<'a>>,
     fixed_outbounds: Vec<FixedOutboundItem<'a>>,
 }
 
 impl PluginResponder for Responder {
     fn collect_info(&self, _hashcode: &mut u32) -> Option<Vec<u8>> {
+        let monitor = self.monitor.lock().unwrap();
+        let report = monitor.report.lock().unwrap();
         let current = self.dyn_outbound.current.load_full();
         let selected = current.as_ref().as_ref();
         let (current_proxy_idx, current_proxy_name) = selected
             .as_ref()
             .map(|c| (c.idx as u32, c.name.clone()))
             .unzip();
-        let monitor = self.monitor.lock().unwrap();
-        let report = monitor.report.lock().unwrap();
         let info = Info {
+            revision: monitor.revision,
             probe: &report,
             hints: selected.and_then(|s| s.hints.as_ref()),
             leaf_key: selected.and_then(|s| s.leaf_key.clone()),
@@ -72,7 +77,12 @@ impl PluginResponder for Responder {
             current_proxy_idx,
             current_proxy_name,
         };
-        Some(to_vec(vec![], &info).unwrap())
+        use std::hash::Hasher;
+        let bytes = to_vec(vec![], &info).ok()?;
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        h.write(&bytes);
+        let stamp = (h.finish() as u32).max(1);
+        (std::mem::replace(_hashcode, stamp) != stamp).then_some(bytes)
     }
 
     fn on_request(&self, func: &str, params: &[u8]) -> PluginRequestResult<Vec<u8>> {
@@ -107,7 +117,41 @@ impl PluginResponder for Responder {
                     .monitor
                     .lock()
                     .unwrap()
-                    .current(&self.dyn_outbound, &key);
+                    .current(&self.dyn_outbound, Some(&key));
+                to_vec(vec![], &ok).unwrap()
+            }
+            "measure" => {
+                let (revision, automatic, current, idx, options): (
+                    u32,
+                    bool,
+                    bool,
+                    Option<usize>,
+                    super::probe::Options,
+                ) = from_slice(params)?;
+                let outbound = &self.dyn_outbound;
+                let mut monitor = self.monitor.lock().unwrap();
+                let mut ok = options.endpoint().is_some()
+                    && monitor.refresh(outbound)
+                    && revision == monitor.revision
+                    && !options.indices(outbound).is_empty();
+                if current {
+                    let report = monitor.report.lock().unwrap();
+                    ok &= !automatic
+                        && !report.automatic
+                        && !report.running
+                        && idx.is_some()
+                        && idx == outbound.current.load().as_ref().as_ref().map(|s| s.idx);
+                }
+                if ok && monitor.save(outbound, &options, automatic) {
+                    monitor.report.lock().unwrap().options = options;
+                    if current {
+                        ok = monitor.current(outbound, None);
+                    } else {
+                        monitor.start(outbound.clone(), automatic);
+                    }
+                } else {
+                    ok = false;
+                }
                 to_vec(vec![], &ok).unwrap()
             }
             "probe" => {
@@ -119,13 +163,21 @@ impl PluginResponder for Responder {
                 to_vec(vec![], &()).unwrap()
             }
             "stop_probe" => {
-                self.monitor.lock().unwrap().stop();
+                self.monitor.lock().unwrap().disable(&self.dyn_outbound);
                 to_vec(vec![], &()).unwrap()
             }
-            "select" => {
-                let idx: u32 = from_slice(params)?;
+            "select" | "select_checked" => {
                 let mut monitor = self.monitor.lock().unwrap();
-                monitor.stop();
+                let idx: u32 = if func == "select_checked" {
+                    let (revision, idx): (u32, u32) = from_slice(params)?;
+                    if !monitor.refresh(&self.dyn_outbound) || revision != monitor.revision {
+                        return Ok(to_vec(vec![], &"列表已变化，请刷新后再选择").unwrap());
+                    }
+                    idx
+                } else {
+                    from_slice(params)?
+                };
+                monitor.disable(&self.dyn_outbound);
                 let err = self
                     .dyn_outbound
                     .manual_select(idx as usize)
@@ -134,7 +186,10 @@ impl PluginResponder for Responder {
                 to_vec(vec![], &err).unwrap()
             }
             "list_proxies" => {
-                self.monitor.lock().unwrap().refresh(&self.dyn_outbound);
+                let mut monitor = self.monitor.lock().unwrap();
+                if !monitor.refresh(&self.dyn_outbound) {
+                    return Ok(to_vec(vec![], &()).unwrap());
+                }
                 let fixed_outbounds = self
                     .dyn_outbound
                     .fixed_outbounds
@@ -165,6 +220,7 @@ impl PluginResponder for Responder {
                 to_vec(
                     vec![],
                     &ListProxiesRes {
+                        revision: monitor.revision,
                         proxies,
                         fixed_outbounds,
                     },

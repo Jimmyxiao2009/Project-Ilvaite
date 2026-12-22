@@ -43,7 +43,11 @@ namespace winrt::YtFlowApp::implementation
         void CopyLog_Click(Windows::Foundation::IInspectable const &, Windows::UI::Xaml::RoutedEventArgs const &);
 
       private:
-        bool m_detached{};
+        bool m_detached{}, m_settingsLoaded{};
+        uint32_t m_revision{};
+        std::vector<uint32_t> m_groups;
+        void SetProbeLabel();
+        bool m_hasSelection{};
         fire_and_forget ReadLog(bool clear);
         bool m_reading{};
         hstring m_leafKey;

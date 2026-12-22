@@ -15,6 +15,7 @@ namespace winrt::YtFlowApp::implementation
         m_ms = ms;
         m_pending = pending;
         if (ms > 0) m_latency = to_hstring(ms) + L" ms";
+        else if (ms == -2) m_latency = L"";
         else m_latency = ms < 0 ? L"失败" : (pending ? L"等待" : L"");
         m_propertyChanged(*this, Windows::UI::Xaml::Data::PropertyChangedEventArgs(L"Latency"));
     }

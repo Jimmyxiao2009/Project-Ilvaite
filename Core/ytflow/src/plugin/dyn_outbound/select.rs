@@ -149,6 +149,24 @@ impl super::DynOutbound {
         Ok(())
     }
 
+    pub(super) fn remap_selection(&self) {
+        let current = self.current.load_full();
+        let Some(key) = current.as_ref().as_ref().and_then(|s| s.identity) else {
+            return;
+        };
+        let index = self
+            .proxy_list
+            .load()
+            .0
+            .iter()
+            .position(|(p, g)| identity(g.0, p.proxy_version, &p.proxy) == key)
+            .map(|i| i + self.fixed_outbounds.len());
+        if !index.is_some_and(|idx| self.manual_select(idx).is_ok()) {
+            self.current.store(Arc::new(None));
+            log::event("原节点已移除或配置已变，等待重新选择");
+        }
+    }
+
     pub(super) fn reload_leaf(&self, key: &str) -> bool {
         let current = self.current.load_full();
         let Some(active) = current.as_ref() else {
