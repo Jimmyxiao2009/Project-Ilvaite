@@ -588,7 +588,7 @@ async fn mixed(root: &std::path::Path) {
         shared.manual_select(i).unwrap();
         let dest = DestinationAddr {
             host: HostName::Ip("127.0.0.1".parse().unwrap()),
-            port: ports[4 + i],
+            port: ports[9 + i],
         };
         let mut ctx = FlowContext::new(([127, 0, 0, 1], 0).into(), dest);
         let (inner, prefix) = shared.create_outbound(&mut ctx, b"echo").await.unwrap();
@@ -596,12 +596,12 @@ async fn mixed(root: &std::path::Path) {
         let mut got = [0; 4];
         stream.read_exact(&mut got).await.unwrap();
         assert_eq!(&got, b"echo");
-        dns(ports[6 + i]).await;
+        dns(ports[11 + i]).await;
     }
     std::fs::remove_file(&consent).unwrap();
     assert_eq!(info()["compatibility_active"], false);
     let mut context = FlowContext::new(([127, 0, 0, 1], 0).into(), DestinationAddr {
-        host: HostName::Ip("127.0.0.1".parse().unwrap()), port: ports[4],
+        host: HostName::Ip("127.0.0.1".parse().unwrap()), port: ports[9],
     });
     assert!(shared.create_outbound(&mut context, b"echo").await.is_err());
     shared.manual_select(0).unwrap();

@@ -120,6 +120,12 @@ def mixed():
             dns = stack.enter_context(endpoint(udp=True))
             ports.append(dns.getsockname()[1])
             threading.Thread(target=serve, args=(dns, True), daemon=True).start()
+        # Dedicated one-shot fixtures for the compatibility round: the later
+        # strict/pinned regression and restart each keep their original sockets.
+        for udp in (False, False, True, True):
+            target = stack.enter_context(endpoint(udp=udp))
+            ports.append(target.getsockname()[1])
+            threading.Thread(target=serve, args=(target, udp), daemon=True).start()
         env = dict(os.environ, SSL_CERT_FILE=trusted["certificateFile"],
                    BATCH_ROOT=str(folder), BATCH_PORTS=",".join(map(str, ports)))
         test = ["cargo", "test", "--locked", "--target", "x86_64-unknown-linux-gnu",
