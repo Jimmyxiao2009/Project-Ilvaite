@@ -92,12 +92,12 @@ impl PluginResponder for Responder {
                 let (revision, group): (u32, u32) = from_slice(params)?;
                 let mut monitor = self.monitor.lock().unwrap();
                 if !monitor.refresh(&self.dyn_outbound) || revision != monitor.revision {
-                    return Ok(to_vec(vec![], &()).unwrap());
+                    return Ok(to_vec(vec![], &Option::<bool>::None).unwrap());
                 }
                 {
                     let report = monitor.report.lock().unwrap();
                     if report.running || report.automatic || report.review_count == 0 {
-                        return Ok(to_vec(vec![], &()).unwrap());
+                        return Ok(to_vec(vec![], &Option::<bool>::None).unwrap());
                     }
                     let mut reviews = report
                         .reviews
@@ -105,7 +105,7 @@ impl PluginResponder for Responder {
                         .filter(|r| group == 0 || r.group == group)
                         .collect::<Vec<_>>();
                     if reviews.is_empty() || reviews.iter().any(|r| r.group != reviews[0].group) {
-                        return Ok(to_vec(vec![], &()).unwrap());
+                        return Ok(to_vec(vec![], &Option::<bool>::None).unwrap());
                     }
                     if func == "review_batch" {
                         reviews.sort_by_key(|r| r.idx);

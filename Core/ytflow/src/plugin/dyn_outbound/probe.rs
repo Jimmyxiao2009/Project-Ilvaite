@@ -122,7 +122,7 @@ pub(super) struct Report {
     pub delays: Vec<i32>,
     pub switched: bool,
     pub switch_error: bool,
-    #[serde(skip)]
+    #[serde(rename = "review_round")]
     generation: u64,
 }
 
