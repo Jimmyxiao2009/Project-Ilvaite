@@ -81,6 +81,7 @@ python scripts/audit_appx.py ../release
 | 1.0.0.7 | 495cb5f | 50810752831 | EE265B7044C38792DF3BE3C51AC942C06B0E5A6091F1F7CEABE31B683040A33A |
 | 1.0.0.8 | d5ecf44 | 50820705286 | 1E6908273CA87399EE49EBD137769DC0219A397B86284538B6E7431A553ACBFC |
 | 1.0.0.9 | e8d05ba | 50870240077 | D17F466386E628B815EE88772EFC1F0EF3F122D9835DD87C4E3273FB0574D3FE |
+| 1.0.0.10 | 4cb0275 | 51050028030 | 95EC6723F877A0A4538810C516108879F101E1DA249C709E5434C559482BC77C |
 
 独立的验证工具、完整出站测试和本文档在后续提交中提供，请使用 ilvaite-r1 分支的测试脚本。测试工具不会打入手机包。桌面参考端为 Xray-core 26.11.9。Windows 脚本以 Python 提供 TCP 和 TLS 通道，测试生产代码中的 VLESS 编解码。使用独立虚拟环境，运行时仅对回环地址开放临时端口。固定服务端校验值后再解压执行。
 
@@ -108,6 +109,18 @@ gh workflow run tests.yml -R Jimmyxiao2009/Project-Ilvaite --ref ilvaite-r1
 参照 [tests.yml](../.github/workflows/tests.yml) 的最后两步可在 Linux x64 重现。预先编译两个集成测试，创建 Python 测试环境。参考服务端 anytls-go 固定到 `9666872946857b50a74fdb692896d77b53773cb2`，仅将默认空 SAN 证书的生成替换为加载临时 localhost 证书，未改协议逻辑。Python 只负责测试进程、证书、TCP 回显和 UDP DNS。Rust 测试进程通过 SSL_CERT_FILE 使用临时测试信任，系统信任库保持不变。仅使用回环地址和合成订阅。
 
 构建前可用 `Get-FileHash Core/ytflow/assets/country.mmdb` 核对 [GeoIP 数据摘要](../Core/ytflow/assets/country.md)。手机不需要另外下载国家数据库。
+
+## 1.0.0.10 手机界面回归
+
+应用提交为 `4cb0275`。按 tests.yml 的 phone-ui 任务编译并运行 tests/phone_ui.cpp，再运行 tests/phone_xaml.py。安全区域测试覆盖 320、360、384 和 414 有效像素宽度、顶部状态栏、底部或左右侧导航栏、已经缩进的窗口与空可见区域。XAML 检查包含 Pivot、节点列表的限制高度来源、路由及测速控件、窗口事件的注册与撤销。上述检查不能检测 XAML 的实际像素布局。
+
+可选检查使用 Windows 10 SDK 15063 和 .NET Framework 4.8 的 C# 编译器，只核对 PhoneContracts.cs 涉及的平台成员是否存在。无需运行生成的 DLL。
+
+~~~powershell
+$fx = "$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319"
+$metadata = "${env:ProgramFiles(x86)}/Windows Kits/10/UnionMetadata/10.0.15063.0/Windows.winmd"
+& "$fx/csc.exe" /nologo /target:library /r:"$metadata" /r:"$fx/System.Runtime.dll" /r:"$fx/System.Runtime.WindowsRuntime.dll" /r:"$fx/System.Runtime.WindowsRuntime.UI.Xaml.dll" /r:"$fx/System.Runtime.InteropServices.WindowsRuntime.dll" /out:..\PhoneContracts.dll tests\PhoneContracts.cs
+~~~
 
 ## 1.0.0.9 证书与单节点检查
 
