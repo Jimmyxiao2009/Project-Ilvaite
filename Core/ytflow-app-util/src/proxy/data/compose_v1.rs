@@ -128,11 +128,18 @@ fn encode_protocol(
             name: plugin_name.into(),
             plugin: "vless-client".into(),
             plugin_version: 0,
-            param: to_cbor(cbor!({
-                "user_id" => &vless.user_id,
-                "require_tls" => require_tls,
-                "tcp_next" => tcp_next,
-            })),
+            param: if vless.xudp {
+                to_cbor(cbor!({
+                    "user_id" => &vless.user_id, "xudp" => true,
+                    "require_tls" => require_tls, "tcp_next" => tcp_next,
+                }))
+            } else {
+                to_cbor(cbor!({
+                    "user_id" => &vless.user_id,
+                    "require_tls" => require_tls,
+                    "tcp_next" => tcp_next,
+                }))
+            },
         },
         ProxyProtocolType::AnyTls(anytls) => DynOutboundV1Plugin {
             name: plugin_name.into(),

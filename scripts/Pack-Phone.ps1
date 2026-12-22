@@ -28,6 +28,11 @@ foreach ($name in $libs) {
 }
 Copy-Item "$runtime/copyright" "$layout/OpenSSL-LICENSE.txt" -Force
 Copy-Item "$root/LICENSE.txt" "$layout/GPL-3.0.txt" -Force
+$ca = New-Item -ItemType Directory -Force "$layout/CA"
+foreach ($file in 'cacert.pem','NOTICE.txt','MPL-2.0.txt') {
+    Copy-Item -LiteralPath "$root/Core/ca/$file" -Destination $ca.FullName
+}
+if ((Get-FileHash "$layout/CA/cacert.pem").Hash -ne 'e356a5219f234da64b8589947e3a6f1ed9fc0906358c8d354d804bf3c0ff2f12') { throw 'CA bundle digest mismatch' }
 Copy-Item "$root/Core/yaml-rust-LICENSE.txt" "$layout/yaml-rust-LICENSE.txt" -Force
 Copy-Item "$root/Core/LICENSE" "$layout/Apache-2.0.txt" -Force
 $packed = Join-Path $folder.FullName 'Ilvaite.appx'

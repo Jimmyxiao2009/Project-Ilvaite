@@ -1,10 +1,28 @@
-//! VLESS v0 without flow extensions. A UDP stream has exactly one destination.
+//! VLESS v0 request, response and UDP datagram framing.
 use std::io::{self, ErrorKind};
 use std::pin::Pin;
 use std::task::{Context, Poll};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadBuf};
 
 pub fn request(id: &[u8; 16], udp: bool, addr: &[u8]) -> io::Result<Vec<u8>> {
+    let mut out = header(id, if udp { 2 } else { 1 })?;
+    address(&mut out, addr)?;
+    Ok(out)
+}
+
+pub fn header(id: &[u8; 16], command: u8) -> io::Result<Vec<u8>> {
+    if *id == [0; 16] {
+        return Err(ErrorKind::InvalidInput.into());
+    }
+    let mut out = Vec::with_capacity(40);
+    out.push(0);
+    out.extend_from_slice(id);
+    out.push(0);
+    out.push(command);
+    Ok(out)
+}
+
+pub fn address(out: &mut Vec<u8>, addr: &[u8]) -> io::Result<()> {
     // YtFlow passes a SOCKS address. VLESS places the port before the address.
     let kind = match addr.first() {
         Some(1) if addr.len() == 7 => 1,
@@ -13,18 +31,13 @@ pub fn request(id: &[u8; 16], udp: bool, addr: &[u8]) -> io::Result<Vec<u8>> {
         _ => return Err(ErrorKind::InvalidInput.into()),
     };
     let port = addr.len() - 2;
-    if addr[port..] == [0, 0] || *id == [0; 16] {
+    if addr[port..] == [0, 0] {
         return Err(ErrorKind::InvalidInput.into());
     }
-    let mut out = Vec::with_capacity(19 + addr.len());
-    out.push(0);
-    out.extend_from_slice(id);
-    out.push(0);
-    out.push(if udp { 2 } else { 1 });
     out.extend_from_slice(&addr[port..]);
     out.push(kind);
     out.extend_from_slice(&addr[1..port]);
-    Ok(out)
+    Ok(())
 }
 
 // Defer response validation until the first read. Some servers wait for the

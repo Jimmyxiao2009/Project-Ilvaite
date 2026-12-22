@@ -1,4 +1,5 @@
 mod wire;
+mod xudp;
 
 use super::shadowsocks::util::write_dest;
 use crate::flow::*;
@@ -12,6 +13,7 @@ use tokio::sync::mpsc;
 pub struct VlessOutbound {
     pub id: [u8; 16],
     pub require_tls: bool,
+    pub xudp: bool,
     pub next: Weak<dyn StreamOutboundFactory>,
 }
 
@@ -24,7 +26,11 @@ impl VlessOutbound {
     ) -> FlowResult<wire::Response<CompatStream>> {
         let mut dest = Vec::new();
         write_dest(&mut dest, &ctx.remote_peer);
-        let header = wire::request(&self.id, udp, &dest)?;
+        let header = if udp && self.xudp {
+            wire::header(&self.id, 3)?
+        } else {
+            wire::request(&self.id, udp, &dest)?
+        };
         let next = self.next.upgrade().ok_or(FlowError::NoOutbound)?;
         let connect = async {
             let (inner, data) = next.create_outbound(ctx, &[]).await?;
@@ -60,22 +66,21 @@ impl StreamOutboundFactory for VlessOutbound {
 
 struct Udp {
     dest: DestinationAddr,
-    tx: futures::channel::mpsc::Sender<Buffer>,
-    rx: mpsc::Receiver<Buffer>,
+    xudp: bool,
+    tx: futures::channel::mpsc::Sender<(DestinationAddr, Buffer)>,
+    rx: mpsc::Receiver<(DestinationAddr, Buffer)>,
 }
 
 impl DatagramSession for Udp {
     fn poll_recv_from(&mut self, cx: &mut Context) -> Poll<Option<(DestinationAddr, Buffer)>> {
-        self.rx
-            .poll_recv(cx)
-            .map(|packet| packet.map(|p| (self.dest.clone(), p)))
+        self.rx.poll_recv(cx)
     }
     fn poll_send_ready(&mut self, cx: &mut Context<'_>) -> Poll<()> {
         self.tx.poll_ready(cx).map(|_| ())
     }
     fn send_to(&mut self, peer: DestinationAddr, buf: Buffer) {
-        if peer == self.dest && buf.len() <= u16::MAX as usize {
-            let _ = self.tx.try_send(buf);
+        if (self.xudp || peer == self.dest) && buf.len() <= u16::MAX as usize {
+            let _ = self.tx.try_send((peer, buf));
         }
     }
     fn poll_shutdown(&mut self, _: &mut Context<'_>) -> Poll<FlowResult<()>> {
@@ -92,12 +97,21 @@ impl DatagramSessionFactory for VlessOutbound {
         let dest = ctx.remote_peer.clone();
         let stream = self.dial(&mut ctx, true, &[]).await?;
         let (mut r, mut w) = io::split(stream);
-        let (tx, mut outgoing) = futures::channel::mpsc::channel::<Buffer>(8);
+        let (tx, mut outgoing) = futures::channel::mpsc::channel::<(DestinationAddr, Buffer)>(8);
         let (incoming, rx) = mpsc::channel(8);
+        let xudp = self.xudp;
+        let default = dest.clone();
         tokio::spawn(async move {
             let send = async {
-                while let Some(packet) = outgoing.next().await {
-                    if let Err(e) = wire::send(&mut w, &packet).await {
+                let mut first = true;
+                while let Some((peer, packet)) = outgoing.next().await {
+                    let result = if xudp {
+                        xudp::send(&mut w, first, &peer, &packet).await
+                    } else {
+                        wire::send(&mut w, &packet).await
+                    };
+                    first = false;
+                    if let Err(e) = result {
                         eprintln!("VLESS UDP write: {:?}", e.kind());
                         break;
                     }
@@ -105,7 +119,14 @@ impl DatagramSessionFactory for VlessOutbound {
             };
             let receive = async {
                 loop {
-                    match wire::receive(&mut r).await {
+                    let got = if xudp {
+                        xudp::receive(&mut r, &default).await
+                    } else {
+                        wire::receive(&mut r)
+                            .await
+                            .map(|buf| (default.clone(), buf))
+                    };
+                    match got {
                         Ok(data) => {
                             if incoming.send(data).await.is_err() {
                                 break;
@@ -120,6 +141,6 @@ impl DatagramSessionFactory for VlessOutbound {
             };
             tokio::select! { _=send=>(), _=receive=>() }
         });
-        Ok(Box::new(Udp { dest, tx, rx }))
+        Ok(Box::new(Udp { dest, xudp, tx, rx }))
     }
 }

@@ -78,6 +78,14 @@ impl VlessProxy {
             }
             _ => return Err(DecodeError::UnknownValue("security")),
         };
+        let xudp = match (
+            queries.remove("packetEncoding"),
+            queries.remove("packet-encoding"),
+        ) {
+            (None, None) => false,
+            (Some(v), None) | (None, Some(v)) if v == "xudp" => true,
+            _ => return Err(DecodeError::UnknownValue("packetEncoding")),
+        };
         if !queries.is_empty() {
             return Err(DecodeError::UnknownValue("parameter"));
         }
@@ -90,6 +98,7 @@ impl VlessProxy {
             legs: vec![ProxyLeg {
                 protocol: ProxyProtocolType::Vless(Self {
                     user_id: user.to_string(),
+                    xudp,
                 }),
                 dest,
                 obfs,
@@ -130,6 +139,9 @@ impl VlessProxy {
             q.append_pair("type", "tcp");
         }
         q.append_pair("encryption", "none");
+        if self.xudp {
+            q.append_pair("packetEncoding", "xudp");
+        }
         if let Some(tls) = &leg.tls {
             if tls.skip_cert_check == Some(true) {
                 return Err(EncodeError::UnsupportedComponent("insecure"));
@@ -159,6 +171,7 @@ mod tests {
         for suffix in [
             "type=ws&security=tls&host=front.test&path=%2Fdemo%3Fa%3Db&alpn=http%2F1.1&sni=test.example#WS",
             "type=tcp&security=none#Lab",
+            "type=ws&security=tls&packetEncoding=xudp#mux",
             "type=raw&security=tls&sni=v.example&alpn=h2#Phone",
         ] {
             let proxy = decode_share_link(&format!("{BASE}{suffix}")).unwrap();
@@ -181,6 +194,7 @@ mod tests {
             "type=ws&security=tls&host=a%0D%0Ab",
             "type=ws&security=tls&path=invalid",
             "security=reality",
+            "packetEncoding=packetaddr",
             "flow=xtls-rprx-vision",
             "security=tls&allowInsecure=1",
             "security=tls&security=none",

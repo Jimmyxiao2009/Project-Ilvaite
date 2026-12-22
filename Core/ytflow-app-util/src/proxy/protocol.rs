@@ -48,6 +48,8 @@ impl ProxyProtocolType {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VlessProxy {
+    #[serde(default)]
+    pub xudp: bool,
     pub user_id: String,
 }
 

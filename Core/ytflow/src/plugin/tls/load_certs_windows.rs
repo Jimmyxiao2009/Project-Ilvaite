@@ -25,6 +25,13 @@ pub(crate) fn query_slice_from_ibuffer_mut(buf: &mut IBuffer) -> &mut [u8] {
 fn load_store() -> X509Store {
     use crate::plugin::diagnostics as log;
     let mut builder = X509StoreBuilder::new().unwrap();
+    match super::bundled_roots(&mut builder) {
+        Ok(n) => log::code("TLS 已加载内置根证书数", n as i32),
+        Err(_) => {
+            builder = X509StoreBuilder::new().unwrap();
+            log::event("内置根证书读取失败，使用系统根证书");
+        }
+    }
     let mut count = 0;
     let result = (|| -> windows::core::Result<()> {
         let cert_query = Certificates::CertificateQuery::new()?;

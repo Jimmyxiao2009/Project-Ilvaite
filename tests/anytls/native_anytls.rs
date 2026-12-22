@@ -43,7 +43,7 @@ async fn run() {
     let ss = env::var_os("SS_TEST").is_some();
     let ws = env::var_os("WS_TEST").is_some();
     let feed = if ws {
-        yaml.push_str(&format!("  - {{name: ws, type: vless, server: 127.0.0.1, port: {port}, uuid: 11111111-1111-1111-1111-111111111111, network: ws, tls: true, servername: localhost, udp: true, ws-opts: {{path: /r2, headers: {{Host: localhost}}}}}}\n"));
+        yaml.push_str(&format!("  - {{name: ws, type: vless, server: 127.0.0.1, port: {port}, uuid: 11111111-1111-1111-1111-111111111111, network: ws, packet-encoding: xudp, tls: true, servername: localhost, udp: true, ws-opts: {{path: /r2, headers: {{Host: localhost}}}}}}\n"));
         yaml
     } else if ss {
         yaml.push_str(&format!("  - {{name: relay, type: ss, server: 127.0.0.1, port: {port}, password: test-pass, cipher: aes-128-gcm, udp: true}}\n"));
@@ -89,8 +89,10 @@ async fn run() {
             profile: serde_json::Value,
         }
         let inputs = [Input {
-            name:"ws",proxy:proxy.proxy,proxy_version:0,
-            profile:serde_json::json!({"source":"proxies: []","groups":[{"name":"pick","kind":"fallback","members":["ws"]}]}),
+            name: "ws",
+            proxy: proxy.proxy,
+            proxy_version: 0,
+            profile: serde_json::json!({"source":"proxies: []","groups":[{"name":"pick","kind":"fallback","members":["ws"]}]}),
         }];
         let inputs = cbor4ii::serde::to_vec(vec![], &inputs).unwrap();
         Proxy::batch_update_by_group(
@@ -263,7 +265,7 @@ async fn run() {
             println!("PASS AnyTLS no selection, mismatched hostname and wrong password rejected");
         }
         let protocol = if ws {
-            "VLESS WebSocket + TLS"
+            "VLESS WebSocket + TLS (XUDP)"
         } else if ss {
             "Shadowsocks AES-128-GCM"
         } else {

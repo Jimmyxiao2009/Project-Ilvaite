@@ -45,6 +45,7 @@ async fn run() {
         raw.clone()
     };
     let outbound = VlessOutbound {
+        xudp: false,
         id: [0x11; 16],
         require_tls: tls,
         next: Arc::downgrade(&next),
@@ -62,6 +63,7 @@ async fn run() {
             let mismatch = secure("wrong.example");
             for bad in [&mismatch, &raw] {
                 let rejected = VlessOutbound {
+                    xudp: false,
                     id: [0x11; 16],
                     require_tls: true,
                     next: Arc::downgrade(bad),

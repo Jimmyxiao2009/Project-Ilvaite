@@ -1,0 +1,10 @@
+Mozilla CA Certificate Store
+The unmodified data file cacert.pem is distributed under the Mozilla Public
+License 2.0. See MPL-2.0.txt. The source file is included with this package
+and is available from the corresponding tag in the source repository.
+
+Source https://curl.se/ca/cacert.pem
+Extraction https://curl.se/docs/caextract.html
+License https://mozilla.org/MPL/2.0/
+Snapshot 2026-12-03
+SHA256 e356a5219f234da64b8589947e3a6f1ed9fc0906358c8d354d804bf3c0ff2f12

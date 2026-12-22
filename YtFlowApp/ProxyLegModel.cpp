@@ -37,6 +37,7 @@ namespace winrt::YtFlowApp::implementation
                        },
                        [&](FfiProxyProtocolVless const &v) {
                            m_protocolType = L"VLESS";
+                           m_xudp = v.xudp;
                            m_password = to_hstring(v.user_id);
                        },
                        [&](FfiProxyProtocolAnyTls const &v) {
@@ -406,7 +407,7 @@ namespace winrt::YtFlowApp::implementation
         }
         else if (m_protocolType == L"VLESS")
         {
-            protocol = FfiProxyProtocolVless{.user_id = to_string(m_password)};
+            protocol = FfiProxyProtocolVless{.user_id = to_string(m_password), .xudp = m_xudp};
         }
         else if (m_protocolType == L"AnyTLS")
         {

@@ -19,8 +19,9 @@ namespace winrt::YtFlowApp::implementation
     struct FfiProxyProtocolVless
     {
         std::string user_id;
+        bool xudp{};
     };
-    NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(FfiProxyProtocolVless, user_id);
+    NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(FfiProxyProtocolVless, user_id, xudp);
     struct FfiProxyProtocolAnyTls
     {
         nlohmann::json::binary_t password;

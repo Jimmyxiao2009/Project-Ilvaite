@@ -227,11 +227,12 @@ impl<'p> Analyzer<'p> {
             "vless-client" => {
                 #[derive(Deserialize)]
                 struct VlessConfig<'a> {
+                    #[serde(default)] xudp: bool,
                     user_id: String,
                     tcp_next: &'a str,
                 }
                 let vless: VlessConfig = deserialize_plugin_param(plugin)?;
-                (ProxyProtocolType::Vless(VlessProxy { user_id: vless.user_id }), vless.tcp_next, None)
+                (ProxyProtocolType::Vless(VlessProxy { user_id: vless.user_id, xudp: vless.xudp }), vless.tcp_next, None)
             }
             "anytls-client" => {
                 #[derive(Deserialize)]

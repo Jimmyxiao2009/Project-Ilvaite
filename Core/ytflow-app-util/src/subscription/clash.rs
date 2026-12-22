@@ -44,6 +44,7 @@ fn convert(fields: Fields) -> Option<Proxy> {
             | "alpn"
             | "skip-cert-verify"
             | "encryption"
+            | "packet-encoding"
             | "flow"
             | "ws-opts"
             | "ws-opts.path"
@@ -246,12 +247,17 @@ fn convert(fields: Fields) -> Option<Proxy> {
             legs: vec![ProxyLeg {
                 protocol: ProxyProtocolType::Vless(VlessProxy {
                     user_id: user.to_string(),
+                    xudp: match get("packet-encoding") {
+                        None => false,
+                        Some("xudp") => true,
+                        _ => return None,
+                    },
                 }),
                 dest: DestinationAddr { host, port },
                 tls,
                 obfs,
             }],
-            udp_supported: flag(get("udp"))?.unwrap_or(false),
+            udp_supported: flag(get("udp"))?.unwrap_or(get("packet-encoding") == Some("xudp")),
         };
         crate::proxy::data::compose_data_proxy_v1(&p).ok()?;
         return Some(p);

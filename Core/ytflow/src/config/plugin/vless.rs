@@ -8,6 +8,8 @@ use crate::config::*;
 pub struct VlessFactory<'a> {
     user_id: &'a str,
     require_tls: bool,
+    #[serde(default)]
+    xudp: bool,
     tcp_next: &'a str,
 }
 
@@ -66,6 +68,7 @@ impl<'de> Factory for VlessFactory<'de> {
                     .expect("validated UUID")
                     .as_bytes(),
                 require_tls: self.require_tls,
+                xudp: self.xudp,
                 next: tcp_next,
             }
         });

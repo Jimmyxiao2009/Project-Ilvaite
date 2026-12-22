@@ -91,7 +91,7 @@ namespace winrt::YtFlowApp::implementation
             auto const pinned = doc.at("pinned").get<bool>();
             if (!leafKey.empty())
             {
-                hstring policy = pinned ? L"当前策略 · 绑定证书并验证主机名" : L"当前策略 · 系统信任与主机名校验";
+                hstring policy = pinned ? L"当前策略 · 绑定证书并验证主机名" : L"当前策略 · 内置和系统根证书，验证主机名";
                 auto const &hints = doc.at("hints");
                 if (hints.is_object())
                 {
@@ -262,7 +262,7 @@ namespace winrt::YtFlowApp::implementation
             hstring encoded;
             std::vector<uint8_t> candidate;
             bool multiple = false;
-            hstring details = L"移除此节点的所有证书绑定，恢复系统证书校验？";
+            hstring details = L"移除此节点的所有证书绑定，恢复内置和系统根证书校验？";
             bool ready = remove;
             if (!remove)
             {
