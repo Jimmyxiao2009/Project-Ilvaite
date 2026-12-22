@@ -63,7 +63,7 @@ impl AnyTlsOutbound {
             }
             let tls = CompatStream {
                 inner,
-                reader: StreamReader::new(4096, data),
+                reader: StreamReader::new(16384, data),
             };
             let session = Session::new(tls, &self.password, self.policy.clone())
                 .await
@@ -88,7 +88,7 @@ impl AnyTlsOutbound {
             err
         })?;
         log::event("AnyTLS 已收到开流确认或首包");
-        let (local, remote) = io::duplex(16384);
+        let (local, remote) = io::duplex(32768);
         let pool = Arc::downgrade(&self.pool);
         tokio::spawn(async move {
             if let Err(e) = session.relay(remote).await {
@@ -140,7 +140,7 @@ impl StreamOutboundFactory for AnyTlsOutbound {
         let mut addr = vec![];
         write_dest(&mut addr, &ctx.remote_peer);
         let local = self.dial(ctx, addr, first).await?;
-        Ok((Box::new(CompatFlow::new(local, 4096)), vec![]))
+        Ok((Box::new(CompatFlow::new(local, 16384)), vec![]))
     }
 }
 

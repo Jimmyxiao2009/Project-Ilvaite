@@ -41,6 +41,22 @@ impl ObservedLeaf {
         }
     }
 
+    // Import only an untrusted observation from a batch probe of the same
+    // endpoint. This changes the review UI, never the verifier or pin store.
+    pub(crate) fn inherit_observation(&self, prior: &Self) {
+        if Arc::ptr_eq(&self.0, &prior.0) {
+            return;
+        }
+        let Ok(prior) = prior.0.lock() else { return };
+        if let Some(first) = &prior.first {
+            self.record(first.clone());
+        }
+        if let Ok(mut state) = self.0.lock() {
+            state.multiple |= prior.multiple;
+            state.large |= prior.large;
+        }
+    }
+
     pub(crate) fn status(&self) -> &'static str {
         self.0.lock().map(|s| s.status()).unwrap_or("unavailable")
     }
@@ -87,6 +103,11 @@ fn observed_certificate_cannot_be_silently_replaced() {
     assert_eq!(a.snapshot(), ("ready", "AQ==".to_string()));
     a.record(vec![2]);
     a.record(vec![1]);
+    assert_eq!(a.snapshot(), ("multiple", "AQ==".to_string()));
+    let copied = ObservedLeaf::default();
+    copied.inherit_observation(&a);
+    assert_eq!(copied.snapshot(), a.snapshot());
+    copied.record(vec![3]);
     assert_eq!(a.snapshot(), ("multiple", "AQ==".to_string()));
     let b = ObservedLeaf::default();
     b.record(vec![0; 3001]);

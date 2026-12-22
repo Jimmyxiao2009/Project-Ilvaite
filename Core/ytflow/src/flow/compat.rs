@@ -161,6 +161,9 @@ impl<S: AsyncRead + AsyncWrite + Send + Unpin + 'static> Stream for CompatFlow<S
             .expect("Polling CompatFlow without previous buffer committed");
         while *offset < tx_buf.len() {
             let written = ready!(Pin::new(&mut *inner).poll_write(cx, &tx_buf[*offset..]))?;
+            if written == 0 {
+                return Poll::Ready(Err(io::Error::from(io::ErrorKind::WriteZero).into()));
+            }
             *offset += written;
         }
         ready!(Pin::new(&mut *inner).poll_flush(cx))?;

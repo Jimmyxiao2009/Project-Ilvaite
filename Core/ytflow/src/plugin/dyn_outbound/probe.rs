@@ -1,5 +1,6 @@
 //! Small end-to-end HTTPS checks through independent proxy chains.
 //! No user traffic is moved while candidates are being measured.
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -11,7 +12,7 @@ use tokio::time::{sleep, timeout, Instant};
 use super::DynOutbound;
 use crate::flow::*;
 use crate::plugin::diagnostics as log;
-use crate::plugin::tls::SslStreamFactory;
+use crate::plugin::tls::{ObservedLeaf, SslStreamFactory};
 
 const HOST: &str = "connectivitycheck.gstatic.com";
 const GET: &[u8] = b"GET /generate_204 HTTP/1.1\r\nHost: connectivitycheck.gstatic.com\r\nConnection: close\r\n\r\n";
@@ -24,12 +25,15 @@ pub(super) struct Report {
     pub automatic: bool,
     pub current_delay: Option<i32>,
     pub done: usize,
-    // Each slot includes the fixed-outbound offset. 0 pending, -1 failed, >0 ms.
+    // Each slot includes the fixed-outbound offset. 0 pending, -1 failed,
+    // -2 certificate needs review, >0 ms.
     pub delays: Vec<i32>,
     pub switched: bool,
     pub switch_error: bool,
     #[serde(skip)]
     generation: u64,
+    #[serde(skip)]
+    observations: BTreeMap<String, ObservedLeaf>,
 }
 
 #[derive(Default)]
@@ -55,6 +59,21 @@ impl Monitor {
         report.switch_error = false;
         if let Some(worker) = self.worker.take() {
             worker.abort();
+        }
+    }
+
+    pub fn discard_observation(&self, key: &str) {
+        self.report.lock().unwrap().observations.remove(key);
+    }
+
+    pub fn restore_observation(&self, outbound: &DynOutbound) {
+        let current = outbound.current.load_full();
+        if let Some(selection) = current.as_ref() {
+            if let (Some(key), Some(observed)) = (&selection.leaf_key, &selection.observed) {
+                if let Some(prior) = self.report.lock().unwrap().observations.get(key) {
+                    observed.inherit_observation(prior);
+                }
+            }
         }
     }
 
@@ -120,6 +139,7 @@ impl Monitor {
                 .map(|(p, _)| (p.id.0, &p.proxy, p.proxy_version)))
         {
             report.delays.clear();
+            report.observations.clear();
             report.done = 0;
             report.switched = false;
         }
@@ -150,6 +170,7 @@ impl Monitor {
                     report.switched = false;
                     report.switch_error = false;
                     report.delays = vec![0; first + count];
+                    report.observations.clear();
                     count
                 };
                 let mut jobs = stream::iter(first..first + count)
@@ -158,13 +179,31 @@ impl Monitor {
                         async move { (idx, measure(outbound, idx).await) }
                     })
                     .buffer_unordered(3);
-                while let Some((idx, delay)) = jobs.next().await {
+                let mut winner: Option<(i32, super::select::Selection)> = None;
+                while let Some((idx, (delay, candidate))) = jobs.next().await {
                     let mut report = state.lock().unwrap();
                     if report.generation != generation {
                         return;
                     }
                     report.delays[idx] = delay;
                     report.done += 1;
+                    if delay == -2 {
+                        if let Some(candidate) = candidate.as_ref() {
+                            if let (Some(key), Some(observed)) = (&candidate.leaf_key, &candidate.observed) {
+                                // Bound memory even for very large subscriptions.
+                                if report.observations.len() < 256 {
+                                    report.observations.insert(key.clone(), observed.clone());
+                                }
+                            }
+                        }
+                    }
+                    if automatic && delay > 0 {
+                        if let Some(candidate) = candidate {
+                            if winner.as_ref().map_or(true, |(ms, old)| (delay, idx) < (*ms, old.idx)) {
+                                winner = Some((delay, candidate));
+                            }
+                        }
+                    }
                 }
                 {
                     let mut report = state.lock().unwrap();
@@ -175,12 +214,12 @@ impl Monitor {
                     if !automatic {
                         return;
                     }
-                    if let Some(idx) = best(&report.delays) {
+                    if let Some((_, selection)) = winner {
                         // Only install a chain that passed the full HTTPS check.
-                        match outbound.manual_select(idx) {
-                            Ok(()) => report.switched = true,
-                            Err(_) => report.switch_error = true,
-                        }
+                        // Keep its warm session rather than reopening TLS.
+                        debug_assert_eq!(best(&report.delays), Some(selection.idx));
+                        outbound.install_selection(selection);
+                        report.switched = true;
                     }
                 }
                 // Avoid repeatedly scanning the whole subscription on mobile data.
@@ -212,14 +251,18 @@ fn best(delays: &[i32]) -> Option<usize> {
         .map(|(idx, _)| idx)
 }
 
-async fn measure(outbound: &DynOutbound, idx: usize) -> i32 {
+async fn measure(outbound: &DynOutbound, idx: usize) -> (i32, Option<super::select::Selection>) {
     log::trace(async {
         log::code("测速开始，节点序号", idx as i32 + 1);
         let Ok(candidate) = outbound.load_proxy(idx) else {
             log::event("测速无法加载节点");
-            return -1;
+            return (-1, None);
         };
-        check(&candidate.tcp).await
+        let delay = check(&candidate.tcp).await;
+        let delay = if delay < 0 && candidate.observed.as_ref().is_some_and(|o| {
+            matches!(o.status(), "ready" | "multiple" | "large")
+        }) { -2 } else { delay };
+        (delay, Some(candidate))
     })
     .await
 }
@@ -274,7 +317,7 @@ mod tests {
     #[test]
     fn selection_excludes_failures_and_pending() {
         assert_eq!(best(&[0, -1, 210, 72, 72]), Some(3));
-        assert_eq!(best(&[-1, 0]), None);
+        assert_eq!(best(&[-1, -2, 0]), None);
         assert_eq!(best(&[]), None);
     }
 

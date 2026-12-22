@@ -11,6 +11,8 @@ use tokio::time::timeout;
 
 const DEFAULT: &str = "stop=8\n0=30-30\n1=100-400\n2=400-500,c,500-1000,c,500-1000,c,500-1000,c,500-1000\n3=9-9,500-1000\n4=500-1000\n5=500-1000\n6=500-1000\n7=500-1000";
 const DEADLINE: Duration = Duration::from_secs(12);
+const REUSE_DEADLINE: Duration = Duration::from_secs(3);
+const FRAME_CHUNK: usize = 16384;
 fn invalid() -> io::Error {
     io::Error::new(
         io::ErrorKind::InvalidData,
@@ -105,6 +107,7 @@ pub struct Session<T> {
     id: u32,
     v2: bool,
     pending: Vec<u8>,
+    consumed: usize,
 }
 
 impl<T: AsyncRead + AsyncWrite + Unpin> Session<T> {
@@ -124,33 +127,12 @@ impl<T: AsyncRead + AsyncWrite + Unpin> Session<T> {
             id: 0,
             v2: false,
             pending: vec![],
+            consumed: 0,
         })
     }
 
     async fn send(&mut self, buf: &[u8]) -> io::Result<()> {
-        self.packet = self.packet.saturating_add(1);
-        let mut left = buf;
-        for size in self.scheme.sizes(self.packet) {
-            let Some(n) = size else {
-                if left.is_empty() {
-                    break;
-                }
-                continue;
-            };
-            if left.len() >= n {
-                self.io.write_all(&left[..n]).await?;
-                left = &left[n..];
-            } else {
-                let mut part = left.to_vec();
-                if n >= left.len() + 7 {
-                    frame(&mut part, 0, 0, &vec![0; n - left.len() - 7]);
-                }
-                self.io.write_all(&part).await?;
-                left = &[];
-            }
-        }
-        self.io.write_all(left).await?;
-        self.io.flush().await
+        send_packet(&mut self.io, &self.scheme, &mut self.packet, buf).await
     }
 
     async fn command(&mut self, cmd: u8, id: u32, data: &[u8]) -> io::Result<()> {
@@ -159,45 +141,13 @@ impl<T: AsyncRead + AsyncWrite + Unpin> Session<T> {
         self.send(&out).await
     }
 
-    // Partial frames survive cancellation by select! when the local application writes.
     async fn receive(&mut self) -> io::Result<(u8, u32, Vec<u8>)> {
-        loop {
-            let b = &self.pending;
-            if b.len() >= 7 {
-                let len = u16::from_be_bytes([b[5], b[6]]) as usize;
-                if b.len() >= 7 + len {
-                    let result = (
-                        b[0],
-                        u32::from_be_bytes(b[1..5].try_into().unwrap()),
-                        b[7..7 + len].to_vec(),
-                    );
-                    self.pending.drain(..7 + len);
-                    return Ok(result);
-                }
-            }
-            let mut scratch = [0; 4096];
-            let n = self.io.read(&mut scratch).await?;
-            if n == 0 {
-                return Err(io::ErrorKind::UnexpectedEof.into());
-            }
-            self.pending.extend_from_slice(&scratch[..n]);
-        }
+        read_frame(&mut self.io, &mut self.pending, &mut self.consumed).await
     }
 
     async fn control(&mut self, cmd: u8, id: u32, data: &[u8]) -> io::Result<()> {
-        match cmd {
-            0 | 9 => (),
-            5 => {
-                return Err(io::Error::new(
-                    io::ErrorKind::PermissionDenied,
-                    "AnyTLS server alert",
-                ))
-            }
-            6 => *self.policy.lock().unwrap() = Scheme::parse(data)?,
-            8 if data.is_empty() => self.command(9, id, &[]).await?,
-            10 => self.v2 = data.split(|b| *b == b'\n').any(|s| s == b"v=2"),
-            2 | 3 | 7 if id < self.id => (), // late response to a locally closed stream
-            _ => return Err(invalid()),
+        if control_frame(&self.policy, &mut self.v2, self.id, cmd, id, data)? {
+            self.command(9, id, &[]).await?;
         }
         Ok(())
     }
@@ -206,6 +156,7 @@ impl<T: AsyncRead + AsyncWrite + Unpin> Session<T> {
         if target.is_empty() || target.len() > 259 {
             return Err(invalid());
         }
+        let deadline = if self.id != 0 && self.v2 { REUSE_DEADLINE } else { DEADLINE };
         self.id = self.id.checked_add(1).ok_or_else(invalid)?;
         let mut first = vec![];
         if self.id == 1 {
@@ -222,7 +173,7 @@ impl<T: AsyncRead + AsyncWrite + Unpin> Session<T> {
             self.command(2, self.id, chunk).await?;
         }
         // Do not replay data after a failed handshake. v1 peers may wait for more client data.
-        timeout(DEADLINE, async {
+        timeout(deadline, async {
             loop {
                 let (cmd, id, data) = self.receive().await?;
                 match cmd {
@@ -231,8 +182,9 @@ impl<T: AsyncRead + AsyncWrite + Unpin> Session<T> {
                     2 if id == self.id && !self.v2 => {
                         let mut saved = vec![];
                         frame(&mut saved, cmd, id, &data);
-                        saved.append(&mut self.pending);
+                        saved.extend_from_slice(&self.pending[self.consumed..]);
                         self.pending = saved;
+                        self.consumed = 0;
                         return Ok(());
                     }
                     _ => self.control(cmd, id, &data).await?,
@@ -243,26 +195,150 @@ impl<T: AsyncRead + AsyncWrite + Unpin> Session<T> {
         .map_err(|_| io::Error::from(io::ErrorKind::TimedOut))?
     }
 
-    pub async fn relay(&mut self, mut local: DuplexStream) -> io::Result<()> {
-        let mut tx = vec![0; 8192];
-        loop {
-            tokio::select! {
-                res = local.read(&mut tx) => {
-                    let n = res?;
-                    if n == 0 { return self.command(3,self.id,&[]).await; }
-                    self.command(2,self.id,&tx[..n]).await?;
-                }
-                res = self.receive() => {
-                    let (cmd,id,data) = res?;
-                    match cmd {
-                        2 if id == self.id => local.write_all(&data).await?,
-                        3 if id == self.id && data.is_empty() => return Ok(()),
-                        _ => self.control(cmd,id,&data).await?,
+    pub async fn relay(&mut self, local: DuplexStream) -> io::Result<()> {
+        // Each direction must be independently polled: TLS backpressure cannot
+        // stop downstream reads, and a slow local consumer cannot stop uploads.
+        let id = self.id;
+        let (mut incoming, mut outgoing) = tokio::io::split(&mut self.io);
+        let (mut local_rx, mut local_tx) = tokio::io::split(local);
+        let (heart_tx, mut heart_rx) = tokio::sync::mpsc::channel::<u32>(8);
+        let (pending, consumed, policy, v2) =
+            (&mut self.pending, &mut self.consumed, &self.policy, &mut self.v2);
+        let (scheme, packet) = (&self.scheme, &mut self.packet);
+        let receive = async move {
+            loop {
+                let (cmd, sid, data) = read_frame(&mut incoming, pending, consumed).await?;
+                match cmd {
+                    2 if sid == id => local_tx.write_all(&data).await?,
+                    3 if sid == id && data.is_empty() => return Ok::<(), io::Error>(()),
+                    _ => {
+                        if control_frame(policy, v2, id, cmd, sid, &data)? {
+                            heart_tx.send(sid).await.map_err(|_| io::ErrorKind::BrokenPipe)?;
+                        }
                     }
                 }
             }
+        };
+        let send = async move {
+            let mut tx = vec![0; FRAME_CHUNK];
+            let mut out = Vec::with_capacity(FRAME_CHUNK + 7);
+            loop {
+                out.clear();
+                tokio::select! {
+                    biased;
+                    heartbeat = heart_rx.recv() => match heartbeat {
+                        Some(sid) => frame(&mut out, 9, sid, &[]),
+                        None => return Ok::<(), io::Error>(()),
+                    },
+                    res = local_rx.read(&mut tx) => {
+                        let n = res?;
+                        if n == 0 {
+                            frame(&mut out, 3, id, &[]);
+                            return send_packet(&mut outgoing, scheme, packet, &out).await;
+                        }
+                        frame(&mut out, 2, id, &tx[..n]);
+                    }
+                }
+                send_packet(&mut outgoing, scheme, packet, &out).await?;
+            }
+        };
+        tokio::pin!(receive, send);
+        tokio::select! {
+            result = &mut send => result,
+            result = &mut receive => {
+                result?;
+                // A remote FIN closes the control channel. Finish any in-flight
+                // frame before pooling the session; never reuse a partial write.
+                timeout(Duration::from_secs(5), &mut send)
+                    .await.map_err(|_| io::Error::from(io::ErrorKind::TimedOut))?
+            }
         }
     }
+}
+
+async fn send_packet(
+    io: &mut (impl AsyncWrite + Unpin),
+    scheme: &Scheme,
+    packet: &mut usize,
+    buf: &[u8],
+) -> io::Result<()> {
+    *packet = packet.saturating_add(1);
+    let mut left = buf;
+    for size in scheme.sizes(*packet) {
+        let Some(n) = size else {
+            if left.is_empty() {
+                break;
+            }
+            continue;
+        };
+        if left.len() >= n {
+            io.write_all(&left[..n]).await?;
+            left = &left[n..];
+        } else {
+            let mut part = left.to_vec();
+            if n >= left.len() + 7 {
+                frame(&mut part, 0, 0, &vec![0; n - left.len() - 7]);
+            }
+            io.write_all(&part).await?;
+            left = &[];
+        }
+    }
+    io.write_all(left).await?;
+    io.flush().await
+}
+
+// Preserve partial reads across select! cancellation and avoid shifting every
+// buffered frame on ARM32. Compact only when another socket read is necessary.
+async fn read_frame(
+    io: &mut (impl AsyncRead + Unpin),
+    pending: &mut Vec<u8>,
+    consumed: &mut usize,
+) -> io::Result<(u8, u32, Vec<u8>)> {
+    loop {
+        let b = &pending[*consumed..];
+        if b.len() >= 7 {
+            let len = u16::from_be_bytes([b[5], b[6]]) as usize;
+            if b.len() >= 7 + len {
+                let result = (
+                    b[0],
+                    u32::from_be_bytes(b[1..5].try_into().unwrap()),
+                    if b[0] == 0 { Vec::new() } else { b[7..7 + len].to_vec() },
+                );
+                *consumed += 7 + len;
+                if *consumed == pending.len() {
+                    pending.clear();
+                    *consumed = 0;
+                }
+                return Ok(result);
+            }
+        }
+        if *consumed != 0 {
+            let remaining = pending.len() - *consumed;
+            pending.copy_within(*consumed.., 0);
+            pending.truncate(remaining);
+            *consumed = 0;
+        }
+        pending.reserve(FRAME_CHUNK);
+        if io.read_buf(pending).await? == 0 {
+            return Err(io::ErrorKind::UnexpectedEof.into());
+        }
+    }
+}
+
+// Returns true for a heartbeat reply, which must use the sole writer.
+fn control_frame(
+    policy: &Policy, v2: &mut bool, active: u32, cmd: u8, id: u32, data: &[u8],
+) -> io::Result<bool> {
+    match cmd {
+        0 | 9 => (),
+        5 => return Err(io::Error::new(io::ErrorKind::PermissionDenied, "AnyTLS server alert")),
+        6 => *policy.lock().unwrap() = Scheme::parse(data)?,
+        8 if data.is_empty() => return Ok(true),
+        10 => *v2 = data.split(|b| *b == b'\n').any(|s| s == b"v=2"),
+        2 | 3 | 7 if id < active => (),
+        _ => return Err(invalid()),
+    }
+    Ok(false)
 }
 
 #[cfg(test)]
@@ -280,6 +356,50 @@ mod tests {
             assert!(Scheme::parse(bad.as_bytes()).is_err());
         }
     }
+    #[tokio::test]
+    async fn bidirectional_backpressure_does_not_stall() {
+        let (io, mut peer) = tokio::io::duplex(1024);
+        let (mut client, local) = tokio::io::duplex(1024);
+        let scheme = Scheme::parse(b"stop=1\n0=30-30").unwrap();
+        let mut session = Session {
+            io, scheme: scheme.clone(), policy: Arc::new(Mutex::new(scheme)),
+            packet: 1, id: 1, v2: true, pending: Vec::new(), consumed: 0,
+        };
+        let app = async {
+            let (mut r, mut w) = tokio::io::split(&mut client);
+            let upload = async { w.write_all(&vec![42; 32768]).await };
+            let download = async {
+                let mut data = vec![0; 32768];
+                r.read_exact(&mut data).await?;
+                assert!(data.iter().all(|b| *b == 17));
+                Ok::<(), io::Error>(())
+            };
+            tokio::try_join!(upload, download)?;
+            Ok::<(), io::Error>(())
+        };
+        let server = async {
+            // The peer cannot consume upload until its own large write finishes.
+            let mut out = Vec::new();
+            frame(&mut out, 2, 1, &vec![17; 32768]);
+            peer.write_all(&out).await?;
+            let (mut pending, mut consumed) = (Vec::new(), 0);
+            let mut received = 0;
+            while received < 32768 {
+                let (cmd, id, data) = read_frame(&mut peer, &mut pending, &mut consumed).await?;
+                assert_eq!((cmd, id), (2, 1));
+                assert!(data.iter().all(|b| *b == 42));
+                received += data.len();
+            }
+            assert_eq!(received, 32768);
+            out.clear();
+            frame(&mut out, 3, 1, &[]);
+            peer.write_all(&out).await
+        };
+        timeout(Duration::from_secs(3), async {
+            tokio::try_join!(session.relay(local), app, server)
+        }).await.unwrap().unwrap();
+    }
+
     #[test]
     fn frame_endianness() {
         let mut buf = vec![];

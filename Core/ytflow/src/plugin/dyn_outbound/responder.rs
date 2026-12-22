@@ -93,6 +93,7 @@ impl PluginResponder for Responder {
                 let key: String = from_slice(params)?;
                 let mut monitor = self.monitor.lock().unwrap();
                 monitor.stop();
+                monitor.discard_observation(&key);
                 let ok = self.dyn_outbound.reload_leaf(&key);
                 to_vec(vec![], &ok).unwrap()
             }
@@ -131,6 +132,9 @@ impl PluginResponder for Responder {
                     .manual_select(idx as usize)
                     .err()
                     .map(|_| "节点加载失败，请查看连接日志");
+                if err.is_none() {
+                    monitor.restore_observation(&self.dyn_outbound);
+                }
                 to_vec(vec![], &err).unwrap()
             }
             "list_proxies" => {
