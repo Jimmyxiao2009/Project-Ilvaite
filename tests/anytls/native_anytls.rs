@@ -421,32 +421,42 @@ async fn mixed(root: &std::path::Path) {
         .collect();
     let db = Database::open(root.join("batch.db").to_str().unwrap().to_string()).unwrap();
     let mut conn = db.connect().unwrap();
-    let group = ProxyGroup::create_subscription(
-        "mixed".into(),
-        "clash".into(),
-        "https://example.invalid".into(),
-        &mut conn,
-    )
-    .unwrap();
-    let mut yaml = String::from("proxies:\n");
-    for (i, field) in [
-        "skip-cert-verify: true",
-        "insecure: true",
-        "skip-cert-verify: false",
-    ]
-    .iter()
-    .enumerate()
-    {
-        let port = ports[i % 2];
-        yaml.push_str(&format!("  - {{name: node-{i}, type: anytls, server: 127.0.0.1, port: {port}, password: test-pass, sni: localhost, udp: true, {field}, alpn: [h2, http/1.1]}}\n"));
-    }
-    yaml.push_str("  - {name: offline, type: http, server: 127.0.0.1, port: 1}\n");
-    let (sub, _) = decode_subscription(yaml.as_bytes()).unwrap();
-    assert_eq!(sub.proxies.len(), 4);
-    for proxy in sub.proxies {
-        let bytes = compose_data_proxy_v1(&proxy).unwrap();
-        Proxy::create(group.into(), proxy.name, bytes, 0, &conn).unwrap();
-    }
+    let restart = env::var_os("BATCH_RESTART").is_some();
+    let group: u32 = if restart {
+        std::fs::read_to_string(root.join("group-id"))
+            .unwrap()
+            .parse()
+            .unwrap()
+    } else {
+        let group = ProxyGroup::create_subscription(
+            "mixed".into(),
+            "clash".into(),
+            "https://example.invalid".into(),
+            &mut conn,
+        )
+        .unwrap();
+        let mut yaml = String::from("proxies:\n");
+        for (i, field) in [
+            "skip-cert-verify: true",
+            "insecure: true",
+            "skip-cert-verify: false",
+        ]
+        .iter()
+        .enumerate()
+        {
+            let port = ports[i % 2];
+            yaml.push_str(&format!("  - {{name: node-{i}, type: anytls, server: 127.0.0.1, port: {port}, password: test-pass, sni: localhost, udp: true, {field}, alpn: [h2, http/1.1]}}\n"));
+        }
+        yaml.push_str("  - {name: offline, type: http, server: 127.0.0.1, port: 1}\n");
+        let (sub, _) = decode_subscription(yaml.as_bytes()).unwrap();
+        assert_eq!(sub.proxies.len(), 4);
+        for proxy in sub.proxies {
+            let bytes = compose_data_proxy_v1(&proxy).unwrap();
+            Proxy::create(group.into(), proxy.name, bytes, 0, &conn).unwrap();
+        }
+        std::fs::write(root.join("group-id"), group.to_string()).unwrap();
+        group
+    };
     let resolver: Arc<dyn Resolver> = Arc::new(Null);
     let sockets = Arc::new(SocketOutboundFactory {
         bind_addr_v4: Some("0.0.0.0:0".parse().unwrap()),
@@ -495,6 +505,41 @@ async fn mixed(root: &std::path::Path) {
             tokio::time::sleep(Duration::from_millis(15)).await;
         }
     };
+    let dns = |port: u16| {
+        let outbound = shared.clone();
+        async move {
+            let dest = DestinationAddr {
+                host: HostName::Ip("127.0.0.1".parse().unwrap()),
+                port,
+            };
+            let ctx = FlowContext::new(([127, 0, 0, 1], 0).into(), dest.clone());
+            let mut session = outbound.bind(Box::new(ctx)).await.unwrap();
+            let query = b"\x12\x34\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00\x03www\x07example\x03org\x00\x00\x01\x00\x01";
+            poll_fn(|cx| session.poll_send_ready(cx)).await;
+            session.send_to(dest.clone(), query.to_vec());
+            let (peer, reply) = poll_fn(|cx| session.poll_recv_from(cx)).await.unwrap();
+            assert_eq!(peer, dest);
+            assert_eq!(&reply[..4], b"\x12\x34\x81\x80");
+            assert!(reply.ends_with(&[192, 0, 2, 10]));
+            poll_fn(|cx| session.poll_shutdown(cx)).await.unwrap();
+        }
+    };
+    if restart {
+        assert_eq!(info()["pin_count"], 1);
+        assert_eq!(info()["current_proxy_idx"], 0);
+        measure(true, true, ports[2], false);
+        wait().await;
+        let report = info();
+        assert_eq!(report["probe"]["delays"][0], -1);
+        assert!(report["probe"]["delays"][1].as_i64().unwrap() > 0);
+        assert_eq!(report["current_proxy_idx"], 1);
+        assert_eq!(report["pin_count"], 1);
+        assert_eq!(report["probe"]["review_count"], 0);
+        dns(ports[8]).await;
+        call("stop_probe", Value::Null);
+        println!("PASS persisted AnyTLS pins in fresh process, preferred server down, fallback to second server and UDP DNS");
+        return;
+    }
     measure(false, false, ports[2], false);
     wait().await;
     assert_eq!(
@@ -579,6 +624,7 @@ async fn mixed(root: &std::path::Path) {
         let mut got = [0; 4];
         stream.read_exact(&mut got).await.unwrap();
         assert_eq!(&got, b"echo");
+        dns(ports[6 + i]).await;
     }
-    println!("PASS mixed AnyTLS batch review, two independent pins, strict sibling isolation, HTTPS target isolation, current, best, fallback and production TCP");
+    println!("PASS mixed AnyTLS batch review, two independent pins, strict sibling isolation, HTTPS target isolation, current, best, fallback and production TCP/UDP DNS");
 }

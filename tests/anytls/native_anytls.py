@@ -61,7 +61,7 @@ def mixed():
         origins = folder / "origins"
         origins.mkdir()
         trusted = make_tls(origins)
-        certs, ports = [], []
+        certs, ports, servers = [], [], []
         for i in range(2):
             node = folder / str(i)
             node.mkdir()
@@ -75,6 +75,7 @@ def mixed():
             server = subprocess.Popen([sys.argv[1], "-l", "%s:%d" % address,
                                        "-p", "test-pass"], cwd=node)
             stack.callback(stop, server)
+            servers.append(server)
             for _ in range(80):
                 if server.poll() is not None:
                     raise RuntimeError("test server exited")
@@ -115,11 +116,20 @@ def mixed():
             echo = stack.enter_context(endpoint())
             ports.append(echo.getsockname()[1])
             threading.Thread(target=serve, args=(echo, False), daemon=True).start()
+        for _ in range(3):
+            dns = stack.enter_context(endpoint(udp=True))
+            ports.append(dns.getsockname()[1])
+            threading.Thread(target=serve, args=(dns, True), daemon=True).start()
         env = dict(os.environ, SSL_CERT_FILE=trusted["certificateFile"],
                    BATCH_ROOT=str(folder), BATCH_PORTS=",".join(map(str, ports)))
-        subprocess.run(["cargo", "test", "--locked", "--target", "x86_64-unknown-linux-gnu",
-                        "-p", "ytflow-app-util", "--features", "ytflow/plugins",
-                        "--test", "native_anytls", "--", "--nocapture"], env=env, check=True, timeout=110)
+        test = ["cargo", "test", "--locked", "--target", "x86_64-unknown-linux-gnu",
+                "-p", "ytflow-app-util", "--features", "ytflow/plugins",
+                "--test", "native_anytls", "--", "--nocapture"]
+        subprocess.run(test, env=env, check=True, timeout=110)
+        # Start a fresh core with the same database and reviewed leaves but
+        # take the preferred server offline before testing fallback again.
+        stop(servers[0])
+        subprocess.run(test, env=dict(env, BATCH_RESTART="1"), check=True, timeout=60)
 
 
 if __name__ == "__main__":
