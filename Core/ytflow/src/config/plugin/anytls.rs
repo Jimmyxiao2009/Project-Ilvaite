@@ -61,7 +61,11 @@ impl<'de> Factory for AnyTlsFactory<'de> {
                         Arc::downgrade(&(Arc::new(Null) as _))
                     }
                 };
-            anytls::AnyTlsOutbound::new(self.password, tls_next)
+            anytls::AnyTlsOutbound::with_compatibility(
+                self.password,
+                tls_next,
+                set.node_leaf.as_ref().and_then(|n| n.compatibility.clone()),
+            )
         });
         set.fully_constructed
             .datagram_outbounds

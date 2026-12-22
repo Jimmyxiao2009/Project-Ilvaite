@@ -20,7 +20,7 @@ fn identity(group: u32, version: u16, config: &[u8]) -> [u8; 32] {
 use crate::config::PluginSet;
 use crate::flow::{DatagramSessionFactory, StreamOutboundFactory};
 use crate::plugin::null::Null;
-use crate::plugin::tls::{NodeLeaf, ObservedLeaf};
+use crate::plugin::tls::{CompatibilityAuthorization, NodeLeaf, ObservedLeaf};
 
 #[cfg(windows)]
 pub(super) fn local_leaf(key: &str) -> Result<Option<Vec<u8>>, ()> {
@@ -47,6 +47,27 @@ pub(super) fn local_leaf(key: &str) -> Result<Option<Vec<u8>>, ()> {
 #[cfg(not(windows))]
 pub(super) fn local_leaf(_: &str) -> Result<Option<Vec<u8>>, ()> {
     Ok(None)
+}
+
+// The key contains the group's immutable creation timestamp as well as its
+// ID because SQLite can reuse a deleted group's ID. No URL or credential
+// enters local policy keys.
+#[cfg(windows)]
+pub(super) fn local_compatibility(key: &str) -> bool {
+    use windows::{core::HSTRING, Storage::ApplicationData};
+    let read = || -> windows::core::Result<bool> {
+        let settings = ApplicationData::Current()?.LocalSettings()?.Values()?;
+        let key = HSTRING::from(format!("Ilvaite.AnyTlsCompatibility.v1.{key}").as_str());
+        if !settings.HasKey(&key)? {
+            return Ok(false);
+        }
+        Ok(String::from_utf16_lossy(HSTRING::try_from(settings.Lookup(&key)?)?.as_wide()) == "allow")
+    };
+    read().unwrap_or(false)
+}
+#[cfg(not(windows))]
+pub(super) fn local_compatibility(_: &str) -> bool {
+    false
 }
 
 // Single-hop AnyTLS only. Never include credentials or names in the UI key.
@@ -85,6 +106,7 @@ pub(super) struct Selection {
     pub(super) review_key: Option<(u32, String)>,
     pub(super) leaf_key: Option<String>,
     pub(super) pin_count: usize,
+    pub(super) compatibility: Option<CompatibilityAuthorization>,
     pub(super) observed: Option<ObservedLeaf>,
     pub(super) idx: usize,
     identity: Option<[u8; 32]>,
@@ -229,6 +251,7 @@ impl super::DynOutbound {
             leaf_key: None,
             hints: None,
             pin_count: 0,
+            compatibility: None,
             observed: None,
             name: outbound.name.to_owned(),
             tcp,
@@ -237,9 +260,8 @@ impl super::DynOutbound {
         })
     }
     pub(super) fn load_proxy(&self, idx: usize) -> Result<Selection, SelectError> {
-        let (proxy, version, name, group) = self
-            .proxy_list
-            .load()
+        let list = self.proxy_list.load_full();
+        let (proxy, version, name, group) = list
             .0
             .get(idx - self.fixed_outbounds.len())
             .map(|(p, g)| (p.proxy.clone(), p.proxy_version, p.name.clone(), g.0))
@@ -268,25 +290,32 @@ impl super::DynOutbound {
         // same redirect and SNI never inherit a subscription review decision.
         // Existing manual pins take precedence, including after an upgrade.
         let mut review_key = None;
-        if hints.as_ref().and_then(|h| h.skip_cert_verify) == Some(true)
-            && self
-                .proxy_list
-                .load()
-                .1
-                .iter()
-                .any(|g| g.id.0 == group && g.r#type == "subscription")
-        {
-            if let Some(key) = leaf_key.as_ref() {
+        let mut compatibility = None;
+        if hints.as_ref().and_then(|h| h.skip_cert_verify) == Some(true) {
+            if let (Some(key), Some(group_record)) = (
+                leaf_key.as_ref(),
+                list.1.iter().find(|g| g.id.0 == group && g.r#type == "subscription"),
+            ) {
                 if (self.read_leaf)(key)
                     .map_err(|_| SelectError::BadCertificate)?
                     .is_none()
                 {
-                    let key = format!(
-                        "{:x}",
-                        Sha256::digest(format!("ilvaite.review.v1/{key}").as_bytes())
-                    );
-                    review_key = Some((group, key.clone()));
-                    leaf_key = Some(key);
+                    let auth = CompatibilityAuthorization {
+                        key: format!("{}.{:?}", group, group_record.created_at),
+                        read: self.read_compatibility,
+                    };
+                    if auth.active() {
+                        // Explicit manual pins take precedence. Old batch
+                        // review pins do not force another review in this mode.
+                        compatibility = Some(auth);
+                    } else {
+                        let key = format!(
+                            "{:x}",
+                            Sha256::digest(format!("ilvaite.review.v1/{key}").as_bytes())
+                        );
+                        review_key = Some((group, key.clone()));
+                        leaf_key = Some(key);
+                    }
                 }
             }
         }
@@ -319,10 +348,12 @@ impl super::DynOutbound {
             }
         }
         let pin_count = trusted.len();
-        let observed = leaf_key.as_ref().map(|_| ObservedLeaf::default());
-        let leaf = observed
-            .clone()
-            .map(|candidate| NodeLeaf { trusted, candidate });
+        let observed = leaf_key.as_ref().filter(|_| compatibility.is_none()).map(|_| ObservedLeaf::default());
+        let leaf = leaf_key.as_ref().map(|_| NodeLeaf {
+            trusted,
+            candidate: observed.clone().unwrap_or_default(),
+            compatibility: compatibility.clone(),
+        });
         let plugins = plugins.into_iter().map(|p| p.into()).collect_vec();
 
         let mut preset_stream_outbounds = BTreeMap::new();
@@ -384,6 +415,7 @@ impl super::DynOutbound {
             hints,
             observed,
             pin_count,
+            compatibility,
             _plugin_set: Some(load_res.plugin_set),
         })
     }

@@ -90,14 +90,17 @@ namespace winrt::YtFlowApp::implementation
                 LeafHint().Text(L"");
             }
             auto const pinned = doc.at("pinned").get<bool>();
+            auto const compatibility = doc.value("compatibility_active", false);
             if (!leafKey.empty())
             {
-                hstring policy = pinned ? L"当前策略 · 绑定证书并验证主机名" : L"当前策略 · 内置和系统根证书，验证主机名";
+                hstring policy = pinned ? L"当前策略 · 绑定证书并验证主机名" :
+                    compatibility ? L"当前策略 · 订阅授权兼容模式（未验证代理服务器身份）" :
+                    L"当前策略 · 内置和系统根证书，验证主机名";
                 auto const &hints = doc.at("hints");
                 if (hints.is_object())
                 {
-                    if (hints.at("skip_cert_verify") == true)
-                        policy = policy + L"\n订阅声明证书兼容选项。未关闭校验，可在分组测速后批量核对。";
+                    if (hints.at("skip_cert_verify") == true && !compatibility)
+                        policy = policy + L"\n订阅声明证书兼容选项。目前仍严格验证，可在订阅设置中调整。";
                     if (hints.at("client_fingerprint") == "chrome")
                         policy = policy + L"\n订阅指定 Chrome 指纹，当前使用 OpenSSL。";
                     else if (hints.at("client_fingerprint").is_string())

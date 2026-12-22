@@ -29,6 +29,7 @@ struct Info<'a> {
     hints: Option<&'a super::select::SourceHints>,
     leaf_key: Option<String>,
     pinned: bool,
+    compatibility_active: bool,
     pin_count: usize,
     candidate: &'static str,
     current_proxy_idx: Option<u32>,
@@ -71,6 +72,7 @@ impl PluginResponder for Responder {
             hints: selected.and_then(|s| s.hints.as_ref()),
             leaf_key: selected.and_then(|s| s.leaf_key.clone()),
             pinned: selected.is_some_and(|s| s.pin_count != 0),
+            compatibility_active: selected.and_then(|s| s.compatibility.as_ref()).is_some_and(|a| a.active()),
             pin_count: selected.map_or(0, |s| s.pin_count),
             candidate: selected
                 .and_then(|s| s.observed.as_ref())

@@ -4,7 +4,7 @@ mod load_certs_windows;
 mod stream;
 
 pub use stream::SslStreamFactory;
-pub(crate) use stream::{NodeLeaf, ObservedLeaf};
+pub(crate) use stream::{CompatibilityAuthorization, NodeLeaf, ObservedLeaf};
 
 // PKI data is versioned and signed with the application. Never take roots
 // from a profile or remote configuration. Only the normal trust path uses it.

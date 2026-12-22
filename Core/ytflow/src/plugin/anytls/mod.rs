@@ -19,6 +19,7 @@ pub struct AnyTlsOutbound {
     password: Vec<u8>,
     next: Weak<dyn StreamOutboundFactory>,
     policy: wire::Policy,
+    compatibility: Option<super::tls::CompatibilityAuthorization>,
     pool: Arc<Pool>,
     // u64 atomics are not required on 32-bit phones.
     serial: Mutex<u64>,
@@ -26,10 +27,19 @@ pub struct AnyTlsOutbound {
 
 impl AnyTlsOutbound {
     pub fn new(password: &[u8], next: Weak<dyn StreamOutboundFactory>) -> Self {
+        Self::with_compatibility(password, next, None)
+    }
+
+    pub(crate) fn with_compatibility(
+        password: &[u8],
+        next: Weak<dyn StreamOutboundFactory>,
+        compatibility: Option<super::tls::CompatibilityAuthorization>,
+    ) -> Self {
         Self {
             password: password.to_vec(),
             next,
             policy: Default::default(),
+            compatibility,
             pool: Default::default(),
             serial: Mutex::new(0),
         }
@@ -41,7 +51,16 @@ impl AnyTlsOutbound {
         dest: Vec<u8>,
         first: &[u8],
     ) -> FlowResult<DuplexStream> {
-        log::event("AnyTLS 开始，强制证书校验，无浏览器指纹模拟");
+        let compatibility = self.compatibility.as_ref().is_some_and(|a| a.active());
+        if self.compatibility.is_some() && !compatibility {
+            log::event("AnyTLS 订阅 TLS 授权已撤销，请重新选择节点");
+            return Err(FlowError::UnexpectedData);
+        }
+        log::event(if compatibility {
+            "AnyTLS 使用用户授权的订阅 TLS 兼容模式（服务器身份未验证）"
+        } else {
+            "AnyTLS 开始，严格证书校验，无浏览器指纹模拟"
+        });
         let idle = self.pool.lock().unwrap().pop();
         let (seq, mut session) = if let Some((seq, session, _)) = idle {
             log::event("AnyTLS 复用空闲会话");
@@ -54,12 +73,18 @@ impl AnyTlsOutbound {
                     log::event("AnyTLS 未建立 TLS，已停止认证");
                     return Err(FlowError::UnexpectedData);
                 }
+                TlsState::Encrypted if compatibility => {
+                    log::event("AnyTLS 加密但未验证服务器身份，采用用户明确授权的兼容策略");
+                }
                 TlsState::Encrypted => {
                     log::event("AnyTLS 已加密，未验证服务器身份，已停止认证");
                     return Err(FlowError::UnexpectedData);
                 }
                 TlsState::Verified => log::event("AnyTLS 已通过系统信任验证身份"),
                 TlsState::Pinned => log::event("AnyTLS 已通过绑定证书验证身份"),
+            }
+            if self.compatibility.as_ref().is_some_and(|a| !a.active()) {
+                return Err(FlowError::UnexpectedData);
             }
             let tls = CompatStream {
                 inner,
@@ -76,6 +101,9 @@ impl AnyTlsOutbound {
             *seq += 1;
             (*seq, session)
         };
+        if self.compatibility.as_ref().is_some_and(|a| !a.active()) {
+            return Err(FlowError::UnexpectedData);
+        }
         session.open(&dest, first).await.map_err(|err| {
             use std::io::ErrorKind::*;
             log::event(match err.kind() {
