@@ -1,8 +1,7 @@
 ﻿#pragma once
 
 #include "MainPage.g.h"
-
-#include <rxcpp/rx.hpp>
+#include <optional>
 
 using namespace winrt::Windows::ApplicationModel::Core;
 using winrt::Windows::UI::Core::WindowActivatedEventArgs;
@@ -43,11 +42,6 @@ namespace winrt::YtFlowApp::implementation
 
         // Vector of std::pair holding the Navigation Tag and the relative Navigation Page.
         static std::vector<std::pair<std::wstring, Windows::UI::Xaml::Interop::TypeName>> m_pages;
-
-        void SubscribeConnectionChanges();
-        void UnsubscribeConnectionChanges();
-
-        rxcpp::composite_subscription m_connStatusChangeSubscription;
     };
 }
 

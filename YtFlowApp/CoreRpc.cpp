@@ -33,7 +33,8 @@ namespace winrt::YtFlowApp::implementation
                               .Values()
                               .TryLookup(L"YTFLOW_CORE_RPC_PORT")
                               .try_as<hstring>()
-                              .value_or(L"9097");
+                              .value_or(hstring{});
+        if (port.empty()) throw hresult_error(E_FAIL);
         co_await m_socket.ConnectAsync(HostName{L"127.0.0.1"}, port);
     }
 

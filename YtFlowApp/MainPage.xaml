@@ -13,11 +13,6 @@
         <Thickness x:Key="NavigationViewContentGridBorderThickness">0</Thickness>
         <SolidColorBrush x:Key="NavigationViewContentBackground" Color="Transparent"></SolidColorBrush>
 
-        <Style x:Name="AppConnectedStateStyle" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
-            <Setter Property="VerticalAlignment" Value="Center" />
-            <Setter Property="Foreground" Value="{ThemeResource SystemControlForegroundAccentBrush}" />
-            <Setter Property="Text" Value="已连接" />
-        </Style>
     </Page.Resources>
 
     <Grid x:Name="Viewport">
@@ -66,18 +61,6 @@
                                 Text="Ilvaite"
                                 Style="{StaticResource CaptionTextBlockStyle}"
                             />
-                            <ContentControl 
-                                x:Name="AppConnectedStatePlaceholder"
-                                VerticalAlignment="Center"
-                                Margin="8,0,0,0"
-                            >
-                                <ContentControl.ContentTransitions>
-                                    <TransitionCollection>
-                                        <ContentThemeTransition />
-                                    </TransitionCollection>
-                                </ContentControl.ContentTransitions>
-                            </ContentControl>
-
                         </StackPanel>
                     </StackPanel>
                 </StackPanel>

@@ -17,8 +17,7 @@ jobs:
           g++ -std=c++20 -Wall -Wextra -Werror tests/phone_ui.cpp -o /tmp/phone-ui
           /tmp/phone-ui
           python3 tests/phone_xaml.py
-          git submodule update --init --depth 1 RxCpp
-          g++ -std=c++17 -pthread -I RxCpp/Rx/v2/src tests/phone_status.cpp -o /tmp/phone-status
+          g++ -std=c++17 -Wall -Wextra -Werror tests/phone_status.cpp -o /tmp/phone-status
           /tmp/phone-status
   core:
     runs-on: ubuntu-22.04

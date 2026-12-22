@@ -5,7 +5,9 @@
 #include <rxcpp/rx.hpp>
 
 #include "CoreRpc.h"
+#include <optional>
 #include "PhoneSession.h"
+#include "PhoneStatus.h"
 
 namespace winrt::YtFlowApp::implementation
 {
@@ -55,19 +57,22 @@ namespace winrt::YtFlowApp::implementation
       private:
         static inline Windows::Storage::ApplicationData appData{Windows::Storage::ApplicationData::Current()};
 
-        static IAsyncAction connectToProfile(uint32_t id);
+        PhoneUi::Home m_home;
+        fire_and_forget ManageVpn(std::optional<uint32_t> profileId);
+        void RenderHome();
+        void TryOpenCore();
+        void CoreUnavailable();
 
         uint32_t m_hintVersion{};
         fire_and_forget LoadRouteHint();
         fire_and_forget LoadHome();
         fire_and_forget CheckStartupDelay(uint64_t navigation);
         void StartupMessage(hstring const &message, bool retry);
-        void ShowStatus(std::optional<Windows::Networking::Vpn::VpnManagementConnectionStatus> state);
         void ClearWidgets();
         void SubscribeRefreshPluginStatus();
         std::optional<WidgetHandle> CreateWidgetHandle(RpcPluginInfo const &info);
 
-        rxcpp::composite_subscription m_connStatusChangeSubscription$;
+        rxcpp::composite_subscription m_homeResume;
         rxcpp::composite_subscription m_refreshPluginStatus$;
         void StopRpc();
         void ResetRpc();
@@ -79,7 +84,7 @@ namespace winrt::YtFlowApp::implementation
         std::shared_ptr<std::map<uint32_t, uint32_t>> m_hashes;
         std::map<uint32_t, WidgetHandle> m_widgets;
         Collections::IObservableVector<YtFlowApp::ProfileModel> m_profiles{nullptr};
-        IAsyncAction m_vpnTask{nullptr};
+        IAsyncOperation<Windows::Networking::Vpn::VpnManagementErrorStatus> m_vpnTask{nullptr};
         std::shared_ptr<CoreRpc> m_rpc;
         bool isDialogShown{false};
     };

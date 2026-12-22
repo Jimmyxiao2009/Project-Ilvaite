@@ -95,6 +95,15 @@ for key in ("ConnectingView", "ConnectedView", "DisconnectedView"):
     assert control("HomePage", key).get("Visibility") == "Collapsed"
 assert "ContentFrame().Navigate(xaml_typename<YtFlowApp::HomePage>()" in shell
 init = (app / "HomePageInit.cpp").read_text(encoding="utf-8-sig")
-assert init.index("Bindings->Update()") < init.index("Instance->Watch()")
+assert init.index("Bindings->Update()") < init.index("m_home.Enter()") < init.rindex("TryOpenCore();")
+assert init.index("if (profiles.empty())") < init.index("GetInstalledVpnProfile()") < init.index("m_home.Enter()")
+assert "SubscribeConnectionChanges" not in shell
+for p in app.iterdir():
+    if p.suffix in {".cpp", ".h", ".xaml"}:
+        src = p.read_text(encoding="utf-8-sig", errors="replace")
+        assert ".ConnectionStatus(" not in src and "VpnManagementConnectionStatus" not in src, p
+        assert "读取 VPN 状态" not in src, p
+assert any(c.get("Label") == "断开 Ilvaite VPN" and c.get("Click") == "DisconnectButton_Click"
+           for c in control("HomePage", "DisconnectedView").iter())
 assert "xaml_typename<FirstTimePage>" in init and "xaml_typename<NewProfilePage>" in init
-print("PASS: initial home, retry, first-run routes and status binding order")
+print("PASS: initial home, retry, first-run routes and direct local profile rendering")

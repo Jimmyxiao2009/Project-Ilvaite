@@ -14,14 +14,14 @@
         <ScrollViewer x:Name="StartupView" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Margin="16,4,16,24">
                 <TextBlock Text="VPN" FontSize="32" FontWeight="SemiLight"/>
-                <TextBlock x:Name="StartupText" Text="正在读取系统 VPN 配置…" TextWrapping="Wrap" Margin="0,8,0,16"/>
+                <TextBlock x:Name="StartupText" Text="正在打开本地配置库…" TextWrapping="Wrap" Margin="0,8,0,16"/>
                 <Button x:Name="RetryHome" Click="RetryHome_Click" Content="重新读取" MinHeight="44" Visibility="Collapsed"/>
             </StackPanel>
         </ScrollViewer>
         <StackPanel x:Name="ConnectingView" Visibility="Collapsed" VerticalAlignment="Center" Margin="16,0">
             <ProgressRing x:Name="ConnectingRing" IsActive="False" />
-            <TextBlock Text="正在连接…" HorizontalAlignment="Center" Margin="0,12"/>
-            <Button Click="ConnectCancelButton_Click" MinHeight="44" HorizontalAlignment="Center" Content="取消"/>
+            <TextBlock x:Name="CommandText" Text="正在连接…" HorizontalAlignment="Center" Margin="0,12"/>
+            <Button x:Name="CancelCommand" Click="ConnectCancelButton_Click" MinHeight="44" HorizontalAlignment="Center" Content="取消"/>
         </StackPanel>
         <Pivot x:Name="ConnectedView" Visibility="Collapsed">
             <PivotItem Header="概览" Margin="0">
@@ -30,7 +30,7 @@
                         <Grid>
                             <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                             <StackPanel VerticalAlignment="Center" Margin="0,0,8,0">
-                                <TextBlock x:Name="VpnState" FontSize="20" Text="VPN 已连接" Foreground="{ThemeResource SystemControlForegroundAccentBrush}" TextWrapping="Wrap"/>
+                                <TextBlock x:Name="VpnState" FontSize="20" Text="正在打开概览…" Foreground="{ThemeResource SystemControlForegroundAccentBrush}" TextWrapping="Wrap"/>
                                 <TextBlock TextTrimming="CharacterEllipsis"><Run x:Name="CurrentProfileNameRun"/></TextBlock>
                             </StackPanel>
                             <Button x:Name="DisconnectButton" Grid.Column="1" MinHeight="44" Click="DisconnectButton_Click" Content="断开"/>
@@ -82,7 +82,7 @@
                 <ListView.Header>
                     <StackPanel Margin="16,4,16,12">
                         <TextBlock Text="VPN" FontSize="32" FontWeight="SemiLight"/>
-                        <TextBlock Text="选择配置以连接" Margin="0,4,0,0" Foreground="{ThemeResource SystemControlPageTextBaseMediumBrush}"/>
+                        <TextBlock x:Name="ProfileHint" TextWrapping="Wrap" Text="选择配置以连接" Margin="0,4,0,0" Foreground="{ThemeResource SystemControlPageTextBaseMediumBrush}"/>
                     </StackPanel>
                 </ListView.Header>
                     <ListView.ItemTemplate>
@@ -110,6 +110,10 @@
                 <AppBarButton Icon="Library" Label="节点与订阅" Click="OpenNodes_Click"/>
                 <AppBarButton Icon="Add" Label="新建配置" Click="CreateProfileButton_Click"/>
                 <AppBarButton Icon="Import" Label="导入配置" Click="ImportProfileButton_Click"/>
+                <CommandBar.SecondaryCommands>
+                    <AppBarButton Label="打开运行中的概览" Click="RetryHome_Click"/>
+                    <AppBarButton Label="断开 Ilvaite VPN" Click="DisconnectButton_Click"/>
+                </CommandBar.SecondaryCommands>
             </CommandBar>
         </Grid>
             <ContentDialog

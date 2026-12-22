@@ -42,11 +42,10 @@ namespace winrt::YtFlowApp::implementation
 
             auto lifetime = get_strong();
             auto const profile = co_await ConnectionState::GetInstalledVpnProfile();
-            if (profile == nullptr || !m_currentActivated || ConnectionState::Instance.has_value())
+            if (profile == nullptr || !m_currentActivated)
             {
                 co_return;
             }
-            ConnectionState::Instance.emplace(profile);
 
             if (Frame().CanGoBack())
             {

@@ -27,9 +27,10 @@ def inspect(folder, check_home=False):
             for control in ("StartupView", "StartupText", "RetryHome", "重新读取",
                             "ConnectedView", "DisconnectedView", "ConnectingView"):
                 require(control.encode("utf-16-le") in pri, "missing XAML resource " + control)
-            for message in ("正在读取系统 VPN 配置…", "正在读取本地配置…", "正在读取 VPN 状态…",
-                            "VPN 状态更新中断。请重新读取。"):
-                require(message.encode("utf-16-le") in exe, "missing startup step " + message)
+            for message in ("正在打开本地配置库…", "正在读取本地配置…", "代理内核运行中"):
+                require(message.encode("utf-16-le") in exe, "missing home text " + message)
+            for removed in ("正在读取 VPN 状态…", "VPN 状态更新中断。请重新读取。"):
+                require(removed.encode("utf-16-le") not in exe, "old status wait still present")
     return version, (identity, phone, families, deps, (folder / "Ilvaite.cer").read_bytes())
 
 

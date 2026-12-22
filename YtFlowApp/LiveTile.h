@@ -2,14 +2,14 @@
 #include <chrono>
 #include <string>
 #include <winrt/Windows.Data.Xml.Dom.h>
-#include <winrt/Windows.Networking.Vpn.h>
+#include "PhoneStatus.h"
 #include <winrt/Windows.UI.Notifications.h>
 
 namespace winrt::YtFlowApp::implementation::IlvaiteTile
 {
-    using Status = Windows::Networking::Vpn::VpnManagementConnectionStatus;
+    using Status = PhoneUi::Home::View;
     // Both callers run on the XAML dispatcher. Never publish an endpoint or a profile name.
-    inline Status current = Status::Disconnected;
+    inline Status current = Status::Profiles;
     inline std::chrono::steady_clock::time_point last{};
 
     inline void Publish(std::wstring const &line, std::wstring const &traffic = {}) noexcept
@@ -45,17 +45,17 @@ namespace winrt::YtFlowApp::implementation::IlvaiteTile
     {
         current = state;
         last = {};
-        if (state == Status::Connected) Publish(L"VPN 已连接");
-        else if (state == Status::Connecting) Publish(L"正在连接");
-        else if (state == Status::Disconnecting) Publish(L"正在断开");
+        if (state == Status::Overview) Publish(L"代理内核运行中");
+        else if (state == Status::Starting) Publish(L"正在连接");
+        else if (state == Status::Stopping) Publish(L"正在断开");
         else Publish(L"");
     }
     inline void Traffic(uint64_t up, uint64_t down)
     {
         auto now = std::chrono::steady_clock::now();
-        if (current != Status::Connected || now - last < std::chrono::seconds(30)) return;
+        if (current != Status::Overview || now - last < std::chrono::seconds(30)) return;
         last = now;
-        Publish(L"VPN 已连接", L"\u2191 " + std::to_wstring(up / 1024) + L" KiB  \u2193 " +
+        Publish(L"代理内核运行中", L"\u2191 " + std::to_wstring(up / 1024) + L" KiB  \u2193 " +
                 std::to_wstring(down / 1024) + L" KiB");
     }
 }

@@ -3,19 +3,15 @@
 #include "HomePage.h"
 #include "MainPage.g.cpp"
 
-#include "ConnectionState.h"
-#include "WinrtScheduler.h"
-
 #include "PhoneUi.h"
 #include <winrt/Windows.UI.ViewManagement.h>
 
-using namespace std::chrono_literals;
 using namespace winrt;
 using namespace Windows::UI::Xaml;
 using namespace Media;
-using Windows::UI::Colors;
+using Windows::UI::Core::CoreDispatcher;
+using Windows::Foundation::IInspectable;
 using Windows::UI::ViewManagement::ApplicationView;
-using Controls::TextBlock;
 namespace muxc = Microsoft::UI::Xaml::Controls;
 
 namespace winrt::YtFlowApp::implementation
@@ -75,7 +71,6 @@ namespace winrt::YtFlowApp::implementation
         m_back = Windows::UI::Core::SystemNavigationManager::GetForCurrentView().BackRequested(
             {this, &MainPage::System_BackRequested});
 
-        SubscribeConnectionChanges();
     }
     void MainPage::NavigationViewControl_Unloaded(IInspectable const & /* sender */, RoutedEventArgs const & /* e */)
     {
@@ -87,7 +82,6 @@ namespace winrt::YtFlowApp::implementation
         Window::Current().CoreWindow().Dispatcher().AcceleratorKeyActivated(m_key);
         Window::Current().CoreWindow().PointerPressed(m_pointer);
         Windows::UI::Core::SystemNavigationManager::GetForCurrentView().BackRequested(m_back);
-        UnsubscribeConnectionChanges();
     }
 
     void MainPage::NavView_SelectionChanged(muxc::NavigationView const & /* sender */,
@@ -185,45 +179,6 @@ namespace winrt::YtFlowApp::implementation
 
         ContentFrame().GoBack();
         return true;
-    }
-
-    void MainPage::SubscribeConnectionChanges()
-    {
-        auto weak = get_weak();
-        m_connStatusChangeSubscription =
-            rxcpp::observable<>::interval(500ms, rxcpp::observe_on_event_loop())
-                .observe_on(ObserveOnDispatcher())
-                .filter([](auto) { return ConnectionState::Instance.has_value(); })
-                .first()
-                .flat_map([](auto) { return ConnectionState::Instance->Watch(); })
-                .subscribe([=](auto e) {
-                    if (auto self{weak.get()})
-                    {
-                        TextBlock content{nullptr};
-                        if (!e)
-                        {
-                            self->AppConnectedStatePlaceholder().Content(nullptr);
-                            return;
-                        }
-                        switch (*e)
-                        {
-                        case VpnManagementConnectionStatus::Disconnected:
-                            self->AppConnectedStatePlaceholder().Content(nullptr);
-                            break;
-                        case VpnManagementConnectionStatus::Connected:
-                            content = std::move(TextBlock{});
-                            content.Style(self->AppConnectedStateStyle());
-                            self->AppConnectedStatePlaceholder().Content(std::move(content));
-                            break;
-                        default:
-                            break;
-                        }
-                    }
-                });
-    }
-    void MainPage::UnsubscribeConnectionChanges()
-    {
-        m_connStatusChangeSubscription.unsubscribe();
     }
 
     void MainPage::ContentFrame_Navigated(IInspectable const &, Navigation::NavigationEventArgs const &e)

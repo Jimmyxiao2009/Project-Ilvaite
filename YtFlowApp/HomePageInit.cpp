@@ -6,7 +6,7 @@
 #include "CoreFfi.h"
 #include "ProfileModel.h"
 #include "UI.h"
-#include "WinrtScheduler.h"
+#include "Rx.h"
 
 namespace winrt::YtFlowApp::implementation
 {
@@ -51,6 +51,15 @@ namespace winrt::YtFlowApp::implementation
 
     void HomePage::RetryHome_Click(IInspectable const &, RoutedEventArgs const &)
     {
+        if (m_home.active && DisconnectedView().Visibility() == Visibility::Visible)
+        {
+            if (m_home.Pending()) return;
+            StopRpc();
+            m_home.view = PhoneUi::Home::View::Overview;
+            RenderHome();
+            SubscribeRefreshPluginStatus();
+            return;
+        }
         LoadHome();
     }
 
@@ -76,53 +85,46 @@ namespace winrt::YtFlowApp::implementation
             self->RetryHome().Visibility(Visibility::Visible);
     }
 
-    void HomePage::ShowStatus(ConnectionState::Sample state)
+    void HomePage::RenderHome()
     {
-        using Status = VpnManagementConnectionStatus;
-        if (!state || (*state != Status::Connecting && *state != Status::Connected &&
-                       *state != Status::Disconnecting && *state != Status::Disconnected))
+        using View = PhoneUi::Home::View;
+        const auto view = m_home.view;
+        const bool overview = view == View::Overview;
+        const bool pending = m_home.Pending();
+        CommandText().Text(view == View::Stopping ? L"正在断开…" : L"正在连接…");
+        CancelCommand().Visibility(view == View::Starting ? Visibility::Visible : Visibility::Collapsed);
+        ConnectingView().Visibility(pending ? Visibility::Visible : Visibility::Collapsed);
+        ConnectingRing().IsActive(pending);
+        DisconnectedView().Visibility(view == View::Profiles ? Visibility::Visible : Visibility::Collapsed);
+        ConnectedView().Visibility(overview ? Visibility::Visible : Visibility::Collapsed);
+        StartupView().Visibility(Visibility::Collapsed);
+        if (!overview)
         {
-            StartupMessage(L"暂时无法读取 VPN 状态，正在自动重试。请检查系统 VPN 设置。", true);
-            StopRpc();
+            if (!pending) ProfileHint().Text(L"选择配置以连接");
+            IlvaiteTile::State(view);
             return;
         }
 
-        // Apply the initial view directly, even before the first layout pass.
-        auto const connecting = *state == Status::Connecting;
-        auto const connected = *state == Status::Connected;
-        auto const disconnecting = *state == Status::Disconnecting;
-        ConnectingView().Visibility(connecting ? Visibility::Visible : Visibility::Collapsed);
-        ConnectingRing().IsActive(connecting);
-        DisconnectedView().Visibility(*state == Status::Disconnected ? Visibility::Visible : Visibility::Collapsed);
-        ConnectedView().Visibility(connected || disconnecting ? Visibility::Visible : Visibility::Collapsed);
-        StartupView().Visibility(Visibility::Collapsed);
-        DisconnectButton().IsEnabled(connected);
-        VpnState().Text(disconnecting ? L"正在断开…" : L"VPN 已连接");
-        if (connected)
-        {
-            SubscribeRefreshPluginStatus();
-            LoadRouteHint();
-        }
-        else StopRpc();
+        // Only a successful plugin response can label the core as running.
+        VpnState().Text(m_session.connected ? L"代理内核运行中" : L"正在打开概览…");
+        CurrentProfileNameRun().Text(L"");
+        auto settings = appData.LocalSettings().Values();
+        if (auto id = settings.TryLookup(L"YTFLOW_PROFILE_ID").try_as<uint32_t>())
+            for (auto const &p : m_profiles)
+                if (p.Id() == *id)
+                {
+                    CurrentProfileNameRun().Text(p.Name());
+                    break;
+                }
+        LoadRouteHint();
+    }
 
-        IlvaiteTile::State(*state);
-        auto const settings = appData.LocalSettings().Values();
-        if (connected)
-        {
-            CurrentProfileNameRun().Text(L"");
-            if (auto id = settings.TryLookup(L"YTFLOW_PROFILE_ID").try_as<uint32_t>())
-                for (auto const &p : m_profiles)
-                    if (p.Id() == *id)
-                    {
-                        CurrentProfileNameRun().Text(p.Name());
-                        break;
-                    }
-        }
-        if (auto error = settings.TryLookup(YTFLOW_CORE_ERROR_LOAD).try_as<hstring>())
-        {
-            settings.Remove(YTFLOW_CORE_ERROR_LOAD);
-            NotifyUser(hstring{std::format(L"代理内核启动失败。{}", *error)}, L"内核错误");
-        }
+    void HomePage::TryOpenCore()
+    {
+        // The list stays usable during a single optional local RPC attempt.
+        if (!m_home.active || m_home.Pending() || m_pollTimer) return;
+        if (appData.LocalSettings().Values().HasKey(L"YTFLOW_CORE_RPC_PORT"))
+            SubscribeRefreshPluginStatus();
     }
 
     fire_and_forget HomePage::LoadHome()
@@ -133,27 +135,13 @@ namespace winrt::YtFlowApp::implementation
         hstring failure{L"无法打开本地配置库。请检查可用空间后重试。"};
         try
         {
-            m_connStatusChangeSubscription$.unsubscribe();
+            m_home.Leave();
+            m_homeResume.unsubscribe();
             StartupMessage(L"正在打开本地配置库…", false);
             CheckStartupDelay(navigation);
             StopRpc();
             co_await EnsureDatabase();
             if (navigation != m_navigation) co_return;
-
-            if (!ConnectionState::Instance)
-            {
-                failure = L"无法读取系统 VPN 配置。请在设置中检查 Ilvaite Auto。";
-                StartupText().Text(L"正在读取系统 VPN 配置…");
-                auto profile = co_await ConnectionState::GetInstalledVpnProfile();
-                if (navigation != m_navigation) co_return;
-                if (!profile)
-                {
-                    if (!Frame().Navigate(xaml_typename<FirstTimePage>()))
-                        StartupMessage(failure, true);
-                    co_return;
-                }
-                ConnectionState::Instance.emplace(profile);
-            }
 
             StartupText().Text(L"正在读取本地配置…");
             failure = L"无法读取本地配置。请重新读取。";
@@ -164,6 +152,17 @@ namespace winrt::YtFlowApp::implementation
             if (navigation != m_navigation) co_return;
             if (profiles.empty())
             {
+                // First run only. Existing installations do not call the VPN agent at startup.
+                failure = L"无法读取系统 VPN 配置。请在设置中检查 Ilvaite Auto。";
+                StartupText().Text(L"正在查找 Ilvaite Auto…");
+                auto profile = co_await ConnectionState::GetInstalledVpnProfile();
+                if (navigation != m_navigation) co_return;
+                if (!profile)
+                {
+                    if (!Frame().Navigate(xaml_typename<FirstTimePage>()))
+                        StartupMessage(failure, true);
+                    co_return;
+                }
                 if (!Frame().Navigate(xaml_typename<NewProfilePage>(), box_value(true)))
                     StartupMessage(L"无法打开新建配置页面。", true);
                 co_return;
@@ -173,27 +172,23 @@ namespace winrt::YtFlowApp::implementation
             for (auto const &profile : profiles) models.push_back(winrt::make<ProfileModel>(profile));
             m_profiles = single_threaded_observable_vector(std::move(models));
             Bindings->Update();
-            failure = L"无法读取 VPN 状态。请重新读取。";
-            StartupText().Text(L"正在读取 VPN 状态…");
-            m_connStatusChangeSubscription$ = ConnectionState::Instance->Watch().subscribe(
-                [lifetime, navigation, this](ConnectionState::Sample state) {
-                    if (navigation != m_navigation) return;
-                    try { ShowStatus(state); }
-                    catch (...)
-                    {
-                        StartupMessage(L"无法显示 VPN 状态。请重新读取。", true);
-                        NotifyException(L"显示 VPN 状态");
-                    }
-                },
-                [lifetime, navigation, this](auto) {
-                    if (navigation != m_navigation) return;
-                    StartupMessage(L"VPN 状态更新中断。请重新读取。", true);
-                    StopRpc();
-                });
+            m_home.Enter();
+            RenderHome();
+            m_homeResume = ObserveApplicationLeavingBackground().subscribe([weak = get_weak(), navigation](bool) {
+                if (auto self = weak.get(); self && navigation == self->m_navigation)
+                    self->TryOpenCore();
+            });
+            TryOpenCore();
             co_return;
         }
         catch (...) { NotifyException(L"加载首页"); }
         co_await resume_foreground(dispatcher);
-        if (navigation == m_navigation) StartupMessage(failure, true);
+        if (navigation == m_navigation)
+        {
+            m_home.Leave();
+            m_homeResume.unsubscribe();
+            StopRpc();
+            StartupMessage(failure, true);
+        }
     }
 }

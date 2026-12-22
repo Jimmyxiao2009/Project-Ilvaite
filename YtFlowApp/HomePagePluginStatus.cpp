@@ -1,5 +1,6 @@
 ﻿#include "pch.h"
 #include "HomePage.h"
+#include "LiveTile.h"
 #include "CoreRpc.h"
 #include "Rx.h"
 #include "UI.h"
@@ -53,12 +54,29 @@ namespace winrt::YtFlowApp::implementation
         TickRpc();
     }
 
+    void HomePage::CoreUnavailable()
+    {
+        bool const overview = m_home.view == PhoneUi::Home::View::Overview;
+        if (m_home.CoreFailed())
+        {
+            ResetRpc();
+            VpnState().Text(L"暂时无法打开概览，正在重试…");
+            return;
+        }
+        StopRpc();
+        if (overview)
+        {
+            RenderHome();
+            ProfileHint().Text(L"无法打开内核概览。请在系统设置中确认 VPN，或点下方“…”重试或断开。");
+        }
+    }
+
     void HomePage::TickRpc()
     {
         if (m_session.TimedOut())
         {
-            ResetRpc();
-            VpnState().Text(L"控制连接超时，正在恢复…");
+            CoreUnavailable();
+            return;
         }
         if (!m_session.Busy()) PollRpc();
     }
@@ -92,13 +110,15 @@ namespace winrt::YtFlowApp::implementation
         m_session.polling = false;
         if (failed)
         {
-            ResetRpc();
-            VpnState().Text(L"控制连接中断，正在重试…");
+            CoreUnavailable();
             co_return;
         }
         if (!m_session.CanApply(epoch, revision)) co_return;
+        bool const first = !m_session.connected;
         m_session.connected = true;
-        VpnState().Text(L"VPN 已连接");
+        if (m_home.CoreReady()) RenderHome();
+        if (first) IlvaiteTile::State(PhoneUi::Home::View::Overview);
+        VpnState().Text(L"代理内核运行中");
         for (auto const &plugin : info)
         {
             try

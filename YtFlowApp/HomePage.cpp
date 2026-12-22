@@ -29,7 +29,8 @@ namespace winrt::YtFlowApp::implementation
     void HomePage::OnNavigatedFrom(Navigation::NavigationEventArgs const & /* args */)
     {
         ++m_navigation;
-        m_connStatusChangeSubscription$.unsubscribe();
+        m_home.Leave();
+        m_homeResume.unsubscribe();
         StopRpc();
     }
 
@@ -90,12 +91,7 @@ namespace winrt::YtFlowApp::implementation
     {
         try
         {
-            if (m_vpnTask != nullptr)
-            {
-                m_vpnTask.Cancel();
-            }
-            m_vpnTask =
-                connectToProfile(get_self<ProfileModel>(get_self<HomeProfileControl>(control)->Profile())->Id());
+            ManageVpn(get_self<ProfileModel>(get_self<HomeProfileControl>(control)->Profile())->Id());
         }
         catch (...)
         {
@@ -194,58 +190,92 @@ namespace winrt::YtFlowApp::implementation
         co_await resume_foreground(Dispatcher());
         deleting = false;
     }
-    IAsyncAction HomePage::connectToProfile(uint32_t id)
+    fire_and_forget HomePage::ManageVpn(std::optional<uint32_t> profileId)
     {
-        auto const localSettings = appData.LocalSettings().Values();
-        localSettings.Insert(L"YTFLOW_PROFILE_ID", box_value(id));
-        auto connectTask{ConnectionState::Instance->Connect()};
-        auto const cancelToken{co_await get_cancellation_token()};
-        cancelToken.callback([=]() {
-            connectTask.Cancel();
-            localSettings.TryRemove(YTFLOW_CORE_ERROR_LOAD);
-        });
-        auto ret = co_await connectTask;
-        if (ret == VpnManagementErrorStatus::Other)
-        {
-            auto coreError = localSettings.TryLookup(YTFLOW_CORE_ERROR_LOAD).try_as<hstring>();
-            if (!coreError.has_value())
-            {
-                NotifyUser(hstring{std::format(L"Failed to connect VPN. Please connect Ilvaite Auto using system "
-                                               L"settings for detailed error messages..")},
-                           L"VPN Error");
-            }
-        }
-        else if (ret != VpnManagementErrorStatus::Ok)
-        {
-            NotifyUser(hstring{std::format(L"Failed to connect VPN: error code {}", static_cast<int32_t>(ret))},
-                       L"VPN Error");
-        }
-    }
-
-    void HomePage::ConnectCancelButton_Click(IInspectable const & /* sender */, RoutedEventArgs const & /* e */)
-    {
-        if (m_vpnTask != nullptr)
-        {
-            m_vpnTask.Cancel();
-            m_vpnTask = nullptr;
-        }
-    }
-
-    void HomePage::DisconnectButton_Click(IInspectable const & /* sender */, RoutedEventArgs const & /* e */)
-    {
-        if (m_vpnTask != nullptr)
-        {
-            m_vpnTask.Cancel();
-        }
+        if (!m_home.active || m_home.Pending()) co_return;
+        auto lifetime = get_strong();
+        auto const operation = m_home.Begin(profileId.has_value());
+        auto const navigation = m_navigation;
         StopRpc();
-        m_vpnTask = []() -> IAsyncAction {
-            try
+        RenderHome();
+        bool success = false;
+        hstring error;
+        try
+        {
+            auto profile = co_await ConnectionState::GetInstalledVpnProfile();
+            if (operation != m_home.operation) co_return;
+            if (navigation != m_navigation)
             {
-                auto result = co_await ConnectionState::Instance->Disconnect();
-                if (result != VpnManagementErrorStatus::Ok) NotifyUser(L"系统未能断开 VPN，已重新读取连接状态。", L"断开失败");
+                m_home.Cancel();
+                if (m_home.active) RenderHome();
+                co_return;
             }
-            catch (...) { NotifyException(L"断开 VPN"); }
-        }();
+            if (!profile)
+            {
+                m_home.Cancel();
+                if (m_home.active)
+                {
+                    RenderHome();
+                    Frame().Navigate(xaml_typename<FirstTimePage>());
+                }
+                co_return;
+            }
+            auto settings = appData.LocalSettings().Values();
+            if (profileId)
+            {
+                settings.TryRemove(YTFLOW_CORE_ERROR_LOAD);
+                settings.Insert(L"YTFLOW_PROFILE_ID", box_value(*profileId));
+                m_vpnTask = ConnectionState::Agent().ConnectProfileAsync(profile);
+            }
+            else m_vpnTask = ConnectionState::Agent().DisconnectProfileAsync(profile);
+            auto task = m_vpnTask;
+            auto result = co_await task;
+            if (operation != m_home.operation) co_return;
+            success = result == VpnManagementErrorStatus::Ok;
+            if (!success)
+            {
+                error = hstring{std::format(L"系统返回错误码 {}。请在系统 VPN 设置中检查 Ilvaite Auto。",
+                                             static_cast<int32_t>(result))};
+                if (profileId)
+                {
+                    if (auto detail = settings.TryLookup(YTFLOW_CORE_ERROR_LOAD).try_as<hstring>())
+                    {
+                        error = *detail;
+                        settings.Remove(YTFLOW_CORE_ERROR_LOAD);
+                    }
+                }
+            }
+        }
+        catch (...)
+        {
+            error = L"无法完成操作。请在系统 VPN 设置中检查 Ilvaite Auto。";
+        }
+        if (operation != m_home.operation) co_return;
+        m_vpnTask = nullptr;
+        if (!m_home.Finish(operation, success)) co_return;
+        RenderHome();
+        if (m_home.view == PhoneUi::Home::View::Overview) SubscribeRefreshPluginStatus();
+        else if (!success) TryOpenCore();
+        if (!success && navigation == m_navigation)
+            NotifyUser(error, profileId ? L"连接失败" : L"断开失败");
+    }
+
+    void HomePage::ConnectCancelButton_Click(IInspectable const &, RoutedEventArgs const &)
+    {
+        if (m_home.view != PhoneUi::Home::View::Starting) return;
+        m_home.Cancel();
+        auto task = std::exchange(m_vpnTask, nullptr);
+        if (task)
+        {
+            try { task.Cancel(); } catch (...) {}
+        }
+        RenderHome();
+        TryOpenCore();
+    }
+
+    void HomePage::DisconnectButton_Click(IInspectable const &, RoutedEventArgs const &)
+    {
+        ManageVpn(std::nullopt);
     }
     void HomePage::OpenNodes_Click(IInspectable const &, RoutedEventArgs const &)
     {
