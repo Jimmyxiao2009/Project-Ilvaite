@@ -5,9 +5,12 @@
 ```powershell
 git clone --recurse-submodules https://github.com/Jimmyxiao2009/Project-Ilvaite.git
 Set-Location Project-Ilvaite
+git switch ilvaite-r2
+git submodule update --init --recursive
 git submodule status
 gh workflow run arm.yml -f baseline=true
-gh workflow run arm.yml -f baseline=false
+gh workflow run arm.yml --ref ilvaite-r2 -f baseline=false
+gh workflow run tests.yml --ref ilvaite-r2
 ```
 
 首次运行构建未修改的 v1.7.4 应用和当时的内核。第二次运行构建 Ilvaite。需要对应仓库的工作流权限。自行构建可在自己的仓库运行相同的工作流。只有第二次的 ARM32 构件用于本地签名。不要混用基线文件。

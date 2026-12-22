@@ -1,5 +1,9 @@
 # Ilvaite · Windows 10 Mobile
 
+**R2 开发分支**　[2.0.0.1 的功能、限制和测试记录](docs/R2.md) · [构建步骤](docs/Build.md) · [预览版下载](https://github.com/Jimmyxiao2009/Project-Ilvaite/releases/tag/r2-preview.1)
+
+## R1 记录
+
 Ilvaite 是面向 Lumia 950 的 ARM32 UWP VPN 客户端。系统最低版本为 10.0.15063.0，主要验证目标为 10.0.15254 系列。R1 提供 AnyTLS v2、VLESS 和 VLESS + TLS。请以 [测试记录](docs/R1.md) 和 Release 附件为准。未完成手机验收。
 
 [下载 1.0.0.11 分流修复预览版 · 简体中文 ARM32](https://github.com/Jimmyxiao2009/Project-Ilvaite/releases/download/r1-routing.1/Ilvaite-1.0.0.11-ARM32.zip) · [版本记录](https://github.com/Jimmyxiao2009/Project-Ilvaite/releases)
