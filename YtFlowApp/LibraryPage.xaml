@@ -183,6 +183,10 @@
                     <StackPanel>
                         <TextBlock Style="{ThemeResource BaseTextBlockStyle}" Margin="4, 8, 0, 4">订阅地址</TextBlock>
                         <TextBox x:Name="ProxyGroupAddSubscriptionUrlText" PlaceholderText="https://" MaxWidth="400" InputScope="Url" />
+                        <CheckBox x:Name="AllowAnyTlsCompatibility" IsChecked="False">
+                            <TextBlock Text="允许此订阅声明的 AnyTLS 跳过证书验证" TextWrapping="Wrap"/>
+                        </CheckBox>
+                        <TextBlock Text="仅适用于明确声明 skip-cert-verify / insecure 的 AnyTLS 节点。开启后代理服务器身份不再验证，可能遭遇中间人攻击；目标网站 HTTPS 仍独立验证。仅信任该订阅时启用。" TextWrapping="Wrap" FontSize="13"/>
                         <CheckBox x:Name="OfferBatchReview" IsChecked="False">
                             <TextBlock Text="分组测速后提示核对 AnyTLS 自签名证书" TextWrapping="Wrap"/>
                         </CheckBox>
@@ -284,6 +288,9 @@
                             <contract7Present:FontIcon Glyph="&#xE785;" />
                         </contract7Present:AppBarButton.Icon>
                     </AppBarButton>
+                    <AppBarButton Label="订阅 TLS 兼容性"
+                        Visibility="{x:Bind local:BoolToObjectConverter.ToVisibility(Model.CurrentProxyGroupModel.IsSubscription), Mode=OneWay}"
+                        Click="SubscriptionCompatibility_Click" />
                 </CommandBar.SecondaryCommands>
                 <CommandBar.Content>
                     <TextBlock Text="{x:Bind Model.CurrentProxyGroupModel.Name, Mode=OneWay}" TextTrimming="CharacterEllipsis"

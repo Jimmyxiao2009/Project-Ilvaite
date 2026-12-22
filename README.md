@@ -4,6 +4,8 @@
 
 [主包 APPX](https://github.com/Jimmyxiao2009/Project-Ilvaite/releases/download/r2-preview.5/Ilvaite_2.0.0.5_ARM.appx) · [签名证书 CER](https://github.com/Jimmyxiao2009/Project-Ilvaite/releases/download/r2-preview.5/Ilvaite.cer) · [含依赖的完整 ZIP](https://github.com/Jimmyxiao2009/Project-Ilvaite/releases/download/r2-preview.5/Ilvaite-2.0.0.5-ARM32.zip)
 
+**未发布源码的新功能**：AnyTLS 订阅 TLS 兼容性。导入时可选择，或在已有订阅的分组菜单中设置。仅对明确声明跳过验证的 AnyTLS 节点生效；开启后存在代理服务器身份冒充和凭据泄露风险，默认关闭。设置后请断开并重新连接 VPN。目标 HTTPS 仍独立验证。以下发布链接仍指向 2.0.0.5。
+
 2.0.0.5 新增 AnyTLS 批量证书核对。已有订阅无需重新导入。使用动态节点配置并关闭自动切换，在“节点 → 诊断 → 批量测速分组”选择订阅，返回列表点“分组测速”。结束后在诊断点“批量核对订阅证书”。新建订阅可以勾选测速后自动提示。
 
 只列出订阅明确声明兼容选项、首次因自签名证书 [18] 失败的未绑定地址。通过独立渠道核实全部 SHA-256 后，点一次“已核对并绑定”即可保存并重测。不能核实请取消。主机名、有效期和目标 HTTPS 校验保持启用。无法自动信任未知或轮换的证书。

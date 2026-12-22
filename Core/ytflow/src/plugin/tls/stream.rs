@@ -72,10 +72,24 @@ impl Observation {
     }
 }
 
+// This is local authorization, never a deserialized proxy field. Recheck it
+// before a new handshake or reuse of a pooled AnyTLS session.
+#[derive(Clone)]
+pub(crate) struct CompatibilityAuthorization {
+    pub(crate) key: String,
+    pub(crate) read: fn(&str) -> bool,
+}
+impl CompatibilityAuthorization {
+    pub(crate) fn active(&self) -> bool {
+        (self.read)(&self.key)
+    }
+}
+
 #[derive(Clone)]
 pub(crate) struct NodeLeaf {
     pub trusted: Vec<X509>,
     pub candidate: ObservedLeaf,
+    pub compatibility: Option<CompatibilityAuthorization>,
 }
 
 #[test]
@@ -101,6 +115,7 @@ pub struct SslStreamFactory {
     sni: Option<String>,
     alpn_set: bool,
     verified: bool,
+    compatibility: Option<CompatibilityAuthorization>,
     next: Weak<dyn StreamOutboundFactory>,
 }
 
@@ -131,9 +146,17 @@ impl SslStreamFactory {
         sni: Option<String>,
         node: Option<NodeLeaf>,
     ) -> Self {
-        let skip_cert_check = skip_cert_check && node.is_none();
+        let compatibility = node.as_ref().and_then(|n| n.compatibility.clone());
+        // Ordinary profile TLS retains its existing behavior. For scoped
+        // AnyTLS, only local authorization with no explicit pin can select
+        // compatibility mode; do not mark the stream as verified.
+        let skip_cert_check = if let Some(n) = &node {
+            n.trusted.is_empty() && compatibility.is_some()
+        } else {
+            skip_cert_check
+        };
         let (leaf, observation) = match node {
-            Some(node) => (node.trusted, Some(node.candidate)),
+            Some(node) => (node.trusted, (!skip_cert_check).then_some(node.candidate)),
             None => (Vec::new(), None),
         };
         let alpn = encode_alpn(&alpn);
@@ -171,6 +194,7 @@ impl SslStreamFactory {
             preferred: AtomicUsize::new(0),
             observation,
             verified: !skip_cert_check,
+            compatibility,
             sni,
             alpn_set,
             next,
@@ -225,6 +249,10 @@ impl SslStreamFactory {
             next,
             ..
         } = self;
+        if self.compatibility.as_ref().is_some_and(|a| !a.active()) {
+            log::event("订阅 TLS 兼容授权已撤销，请重新选择节点");
+            return Err(FlowError::UnexpectedData);
+        }
         let ctx = &self.contexts[index];
         let outbound_factory = next.upgrade().ok_or(FlowError::NoOutbound)?;
 

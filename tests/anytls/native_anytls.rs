@@ -19,7 +19,7 @@ fn full_subscription() {
         .build()
         .unwrap()
         .block_on(async {
-            tokio::time::timeout(Duration::from_secs(45), run())
+            tokio::time::timeout(Duration::from_secs(75), run())
                 .await
                 .unwrap_or_else(|_| panic!("integration timeout\n{}", diagnostics::snapshot()))
         });
@@ -119,7 +119,7 @@ async fn run() {
         vec![],
         Arc::downgrade(&raw),
         Arc::downgrade(&udp),
-    );
+    ).with_compatibility_reader(|_| true); // A manual group must never inherit subscription consent.
     outbound.load_proxies().unwrap();
     let shared = Arc::new(outbound);
     let rpc = Responder::new(shared.clone());
@@ -478,6 +478,11 @@ async fn mixed(root: &std::path::Path) {
             return Ok(None);
         }
         std::fs::read(path).map(Some).map_err(|_| ())
+    })
+    .with_compatibility_reader(|key| {
+        std::fs::read_to_string(
+            std::path::PathBuf::from(env::var("BATCH_ROOT").unwrap()).join("compat-key"),
+        ).is_ok_and(|approved| approved == key)
     });
     outbound.load_proxies().unwrap();
     let shared = Arc::new(outbound);
@@ -554,6 +559,57 @@ async fn mixed(root: &std::path::Path) {
         "{}",
         diagnostics::snapshot()
     );
+    // Use the same creation-time serialization consumed by the UWP FFI.
+    let creation = serde_json::to_value(ProxyGroup::query_by_id(group as usize, &conn).unwrap().unwrap()).unwrap();
+    let key = format!("{group}.{}", creation["created_at"].as_str().unwrap());
+    let consent = root.join("compat-key");
+    std::fs::write(&consent, &key).unwrap();
+    shared.manual_select(0).unwrap();
+    assert_eq!(info()["compatibility_active"], true);
+    assert_eq!(info()["pin_count"], 0);
+    for fallback in [false, true] {
+        measure(true, fallback, ports[2], false);
+        wait().await;
+        let report = info();
+        let delays = &report["probe"]["delays"];
+        for i in 0..2 {
+            assert!(delays[i].as_i64().unwrap() > 0, "{report}\n{}", diagnostics::snapshot());
+        }
+        assert_eq!(delays[2], -1);
+        assert_eq!(delays[3], -1);
+        assert_eq!(report["compatibility_active"], true);
+        assert_eq!(report["pin_count"], 0);
+        call("stop_probe", Value::Null);
+    }
+    measure(false, false, ports[3], false);
+    wait().await;
+    assert_eq!(info()["probe"]["delays"], json!([-1, -1, -1, -1]));
+    for i in 0..2 {
+        shared.manual_select(i).unwrap();
+        let dest = DestinationAddr {
+            host: HostName::Ip("127.0.0.1".parse().unwrap()),
+            port: ports[9 + i],
+        };
+        let mut ctx = FlowContext::new(([127, 0, 0, 1], 0).into(), dest);
+        let (inner, prefix) = shared.create_outbound(&mut ctx, b"echo").await.unwrap();
+        let mut stream = CompatStream { inner, reader: StreamReader::new(4096, prefix) };
+        let mut got = [0; 4];
+        stream.read_exact(&mut got).await.unwrap();
+        assert_eq!(&got, b"echo");
+        dns(ports[11 + i]).await;
+    }
+    std::fs::remove_file(&consent).unwrap();
+    assert_eq!(info()["compatibility_active"], false);
+    let mut context = FlowContext::new(([127, 0, 0, 1], 0).into(), DestinationAddr {
+        host: HostName::Ip("127.0.0.1".parse().unwrap()), port: ports[9],
+    });
+    assert!(shared.create_outbound(&mut context, b"echo").await.is_err());
+    shared.manual_select(0).unwrap();
+    measure(false, false, ports[2], false);
+    wait().await;
+    assert_eq!(info()["probe"]["delays"], json!([-1, -1, -1, -1]));
+    assert_eq!(info()["probe"]["review_count"], 2);
+    println!("PASS scoped subscription opt-in, no pins, strict sibling, target TLS, TCP/UDP, auto/fallback and revocation");
     assert!(call("review_batch", json!([9, group])).is_null());
     assert!(call("review_batch", json!([0, group + 1])).is_null());
     let reviewed = call("review_batch", json!([0, group]));

@@ -85,8 +85,9 @@ namespace winrt::YtFlowApp::implementation
         uint32_t id{};
         std::string name;
         std::string type;
+        std::string created_at;
     };
-    NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(FfiProxyGroup, id, name, type)
+    NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(FfiProxyGroup, id, name, type, created_at)
     struct FfiProxyGroupSubscription
     {
         std::string format;

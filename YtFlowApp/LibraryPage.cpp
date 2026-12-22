@@ -25,6 +25,12 @@ namespace winrt::YtFlowApp::implementation
 {
     using Windows::Foundation::IInspectable;
 
+    static hstring SubscriptionCompatibilityKey(FfiProxyGroup const &group)
+    {
+        return hstring{L"Ilvaite.AnyTlsCompatibility.v1."} + to_hstring(group.id) +
+            L"." + to_hstring(group.created_at);
+    }
+
     LibraryPage::LibraryPage()
     {
         // Xaml objects should not call InitializeComponent during construction.
@@ -344,11 +350,24 @@ namespace winrt::YtFlowApp::implementation
                     conn.UpdateProxySubscriptionRetrievedByProxyGroup(newGroupId, res->userinfo.upload_bytes_used,
                                                                       res->userinfo.download_bytes_used,
                                                                       res->userinfo.bytes_total, res->expiresAt);
-                    auto const newGroupModel = make<ProxyGroupModel>(conn.GetProxyGroupById(newGroupId));
+                    auto const newGroupInfo = conn.GetProxyGroupById(newGroupId);
+                    auto const newGroupModel = make<ProxyGroupModel>(newGroupInfo);
                     co_await resume_foreground(lifetime->Dispatcher());
                     get_self<ProxyGroupModel>(newGroupModel)
                         ->AttachSubscriptionInfo(conn.GetProxySubscriptionByProxyGroup(newGroupId));
                     m_model->ProxyGroups().Append(newGroupModel);
+                    try
+                    {
+                        auto values = Windows::Storage::ApplicationData::Current().LocalSettings().Values();
+                        auto key = SubscriptionCompatibilityKey(newGroupInfo);
+                        values.TryRemove(key);
+                        if (AllowAnyTlsCompatibility().IsChecked().Value())
+                            values.Insert(key, box_value(hstring{L"allow"}));
+                    }
+                    catch (...)
+                    {
+                        NotifyUser(L"订阅已导入，TLS 兼容性设置未保存。请在订阅菜单中重新设置。", L"订阅导入");
+                    }
                     if (OfferBatchReview().IsChecked().Value())
                     {
                         try
@@ -383,10 +402,55 @@ namespace winrt::YtFlowApp::implementation
             }
             ProxyGroupAddSubscriptionUrlText().Text(L"");
             OfferBatchReview().IsChecked(false);
+            AllowAnyTlsCompatibility().IsChecked(false);
         }
         catch (...)
         {
             NotifyException(L"导入订阅");
+        }
+    }
+
+    fire_and_forget LibraryPage::SubscriptionCompatibility_Click(IInspectable const &, RoutedEventArgs const &)
+    {
+        auto lifetime = get_strong();
+        if (isDialogShown) co_return;
+        auto group = m_model->CurrentProxyGroupModel();
+        if (!group || !group.IsSubscription()) co_return;
+        try
+        {
+            auto conn = FfiDbInstance.Connect();
+            auto const info = conn.GetProxyGroupById(group.Id());
+            if (info.type != "subscription") co_return;
+            auto const key = SubscriptionCompatibilityKey(info);
+            auto values = Windows::Storage::ApplicationData::Current().LocalSettings().Values();
+            auto const enabled = values.HasKey(key) &&
+                unbox_value_or<hstring>(values.Lookup(key), hstring{}) == L"allow";
+            ContentDialog dialog;
+            TextBlock body;
+            body.TextWrapping(TextWrapping::Wrap);
+            body.Text(enabled
+                ? L"禁用该订阅的 AnyTLS 证书兼容策略，恢复严格验证。请断开 VPN 后重新连接，以关闭已建立的连接。"
+                : L"仅允许本订阅明确声明 skip-cert-verify 或 insecure 的 AnyTLS 节点跳过代理服务器证书验证。服务器身份将无法验证，可能遭遇中间人攻击并泄露代理凭据。目标网站 HTTPS 不受影响。手动绑定的证书仍优先。仅在信任该订阅并了解风险时开启。");
+            dialog.Title(box_value(hstring{L"订阅 TLS 兼容性"}));
+            dialog.Content(body);
+            dialog.PrimaryButtonText(enabled ? L"恢复严格验证" : L"了解风险并允许");
+            dialog.SecondaryButtonText(L"取消");
+            isDialogShown = true;
+            auto const answer = co_await dialog.ShowAsync();
+            isDialogShown = false;
+            if (answer != ContentDialogResult::Primary) co_return;
+            // The group may have been removed/recreated while the dialog was open.
+            auto current = conn.GetProxyGroupById(group.Id());
+            if (current.type != "subscription" || SubscriptionCompatibilityKey(current) != key)
+                co_return;
+            if (enabled) values.TryRemove(key);
+            else values.Insert(key, box_value(hstring{L"allow"}));
+            NotifyUser(L"已保存订阅 TLS 策略。请断开并重新连接 VPN 后测速或选择节点。", L"订阅 TLS 兼容性");
+        }
+        catch (...)
+        {
+            isDialogShown = false;
+            NotifyException(L"订阅 TLS 兼容性");
         }
     }
 

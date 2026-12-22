@@ -22,6 +22,7 @@ pub(super) struct Policy {
 }
 pub struct DynOutbound {
     pub(super) read_leaf: fn(&str) -> Result<Option<Vec<u8>>, ()>,
+    pub(super) read_compatibility: fn(&str) -> bool,
     pub(super) db: Database,
     pub(super) plugin_cache: PluginCache,
     pub(super) fixed_outbounds: Vec<FixedOutbound>,
@@ -45,6 +46,7 @@ impl DynOutbound {
     ) -> Self {
         Self {
             read_leaf: super::select::local_leaf,
+            read_compatibility: super::select::local_compatibility,
             db,
             plugin_cache,
             fixed_outbounds,
@@ -58,6 +60,12 @@ impl DynOutbound {
     /// Trusted host storage, independent of downloaded proxy configuration.
     pub fn with_leaf_reader(mut self, read: fn(&str) -> Result<Option<Vec<u8>>, ()>) -> Self {
         self.read_leaf = read;
+        self
+    }
+
+    /// Test/host authorization storage. Not a field from a subscription.
+    pub fn with_compatibility_reader(mut self, read: fn(&str) -> bool) -> Self {
+        self.read_compatibility = read;
         self
     }
 

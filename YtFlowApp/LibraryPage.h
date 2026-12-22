@@ -45,6 +45,8 @@ namespace winrt::YtFlowApp::implementation
                                                      Windows::UI::Xaml::RoutedEventArgs const &e);
         fire_and_forget CreateSubscriptionButton_Click(Windows::Foundation::IInspectable const &sender,
                                                        Windows::UI::Xaml::RoutedEventArgs const &e);
+        fire_and_forget SubscriptionCompatibility_Click(Windows::Foundation::IInspectable const &,
+                                                          Windows::UI::Xaml::RoutedEventArgs const &);
         void SyncSubscriptionButton_Click(Windows::Foundation::IInspectable const &sender,
                                           Windows::UI::Xaml::RoutedEventArgs const &e);
         void ProxyGroupItem_Click(Windows::Foundation::IInspectable const &sender,

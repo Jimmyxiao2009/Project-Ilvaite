@@ -113,3 +113,8 @@ assert control("DynOutboundHomeWidget", "ReviewBatch").get("Click") == "ReviewBa
 assert control("DynOutboundHomeWidget", "ReviewBatch").get("Visibility") == "Collapsed"
 assert control("DynOutboundHomeWidget", "BatchHint").get("TextWrapping") == "Wrap"
 print("PASS: optional subscription prompt and batch certificate review entry")
+
+# Compatibility is deliberately opt-in and independent of certificate review.
+assert control("LibraryPage", "AllowAnyTlsCompatibility").get("IsChecked") == "False"
+assert any(n.get("Click") == "SubscriptionCompatibility_Click" for n in pages["LibraryPage"].iter())
+print("PASS: opt-in subscription compatibility control and existing-subscription menu")
