@@ -35,7 +35,7 @@ impl Default for Options {
     }
 }
 impl Options {
-    fn endpoint(&self) -> Option<(String, u16, Vec<u8>)> {
+    pub(super) fn endpoint(&self) -> Option<(String, u16, Vec<u8>)> {
         if self.url.len() > 1024
             || !(2..=30).contains(&self.seconds)
             || !(1..=4).contains(&self.parallel)
@@ -72,7 +72,7 @@ impl Options {
         let req = format!("GET {path} HTTP/1.1\r\nHost: {authority}\r\nConnection: close\r\n\r\n");
         Some((host.to_owned(), port, req.into_bytes()))
     }
-    fn indices(&self, outbound: &DynOutbound) -> Vec<usize> {
+    pub(super) fn indices(&self, outbound: &DynOutbound) -> Vec<usize> {
         let first = outbound.fixed_outbounds.len();
         outbound
             .proxy_list

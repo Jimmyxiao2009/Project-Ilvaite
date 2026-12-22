@@ -106,12 +106,21 @@ impl Reader<'_> {
         loop {
             let key = match self.next()? {
                 Event::MappingEnd => {
+                    if fields.contains_key("ws-opts") {
+                        inherited.retain(|k, _| !k.starts_with("ws-opts."));
+                    }
+                    if fields.contains_key("headers") {
+                        inherited.retain(|k, _| !k.starts_with("headers."));
+                    }
                     inherited.extend(fields);
                     return Some(inherited);
                 }
                 Event::Scalar(key, ..) if key.len() <= 80 && fields.len() < 64 => key,
                 _ => return None,
             };
+            if key.contains('.') {
+                return None;
+            }
             if key == "<<" {
                 if merged {
                     return None;

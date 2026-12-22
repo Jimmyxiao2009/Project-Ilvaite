@@ -27,7 +27,15 @@ fn convert(fields: Fields) -> Option<Proxy> {
     for key in fields.keys().map(String::as_str) {
         match key {
             "name" | "type" | "server" | "port" | "password" | "udp" => (),
-            "cipher" if kind == "ss" => (),
+            "cipher" if matches!(kind, "ss" | "vmess") => (),
+            "username" if matches!(kind, "socks5" | "http") => (),
+            "uuid" | "alterId" if kind == "vmess" => (),
+            "network" | "sni" | "servername" | "tls" | "alpn" | "skip-cert-verify"
+                if matches!(kind, "vmess" | "trojan" | "http" | "socks5") =>
+            {
+                ()
+            }
+            "insecure" if kind == "anytls" => (),
             "uuid"
             | "network"
             | "tls"
@@ -61,7 +69,9 @@ fn convert(fields: Fields) -> Option<Proxy> {
     let name = get("name")?;
     let server = get("server")?;
     let port: u16 = get("port")?.parse().ok()?;
-    let password = if kind == "vless" {
+    let password = if matches!(kind, "http" | "socks5") {
+        get("password").unwrap_or("")
+    } else if matches!(kind, "vless" | "vmess") {
         get("uuid")?
     } else {
         get("password")?
@@ -70,7 +80,7 @@ fn convert(fields: Fields) -> Option<Proxy> {
         || name.len() > 512
         || name.chars().any(char::is_control)
         || port == 0
-        || password.is_empty()
+        || (password.is_empty() && !matches!(kind, "http" | "socks5"))
         || server.is_empty()
         || server.len() > 253
     {
@@ -84,6 +94,97 @@ fn convert(fields: Fields) -> Option<Proxy> {
             url::Host::Ipv6(ip) => HostName::Ip(ip.into()),
         },
     };
+    if matches!(kind, "http" | "socks5" | "trojan" | "vmess") {
+        use crate::proxy::protocol::{HttpProxy, Socks5Proxy, TrojanProxy, VMessProxy};
+        use ytflow::config::plugin::parse_supported_security;
+        if !matches!(get("network"), None | Some("tcp"))
+            || flag(get("skip-cert-verify"))?.unwrap_or(false)
+        {
+            return None;
+        }
+        let tls = if flag(get("tls"))?.unwrap_or(kind == "trojan") {
+            let sni = match (get("sni"), get("servername")) {
+                (Some(_), Some(_)) => return None,
+                (a, b) => a.or(b).map(str::to_owned),
+            };
+            if sni
+                .as_ref()
+                .is_some_and(|n| n.is_empty() || n.len() > 253 || url::Host::parse(n).is_err())
+            {
+                return None;
+            }
+            let alpn = fields.get("alpn").cloned().unwrap_or_default();
+            if alpn
+                .iter()
+                .any(|s| s.is_empty() || s.len() > 255 || s.contains(','))
+                || alpn.iter().map(|s| s.len() + 1).sum::<usize>() > 4096
+            {
+                return None;
+            }
+            Some(ProxyTlsLayer {
+                sni,
+                alpn,
+                skip_cert_check: Some(false),
+            })
+        } else {
+            if kind == "trojan"
+                || ["sni", "servername", "alpn"]
+                    .iter()
+                    .any(|k| fields.contains_key(*k))
+            {
+                return None;
+            }
+            None
+        };
+        let udp_supported = flag(get("udp"))?.unwrap_or(false);
+        let protocol = match kind {
+            "vmess" => {
+                let user_id = uuid::Uuid::parse_str(password).ok()?;
+                if user_id.is_nil() || get("password").is_some() {
+                    return None;
+                }
+                ProxyProtocolType::VMess(VMessProxy {
+                    user_id,
+                    alter_id: get("alterId").unwrap_or("0").parse().ok()?,
+                    security: parse_supported_security(get("cipher").unwrap_or("auto").as_bytes())?,
+                })
+            }
+            "trojan" => ProxyProtocolType::Trojan(TrojanProxy {
+                password: serde_bytes::ByteBuf::from(password.as_bytes().to_vec()),
+            }),
+            _ => {
+                let user = get("username").unwrap_or("");
+                if user.is_empty() != password.is_empty()
+                    || user.len() > 255
+                    || password.len() > 255
+                {
+                    return None;
+                }
+                let username = serde_bytes::ByteBuf::from(user.as_bytes().to_vec());
+                let password = serde_bytes::ByteBuf::from(password.as_bytes().to_vec());
+                if kind == "socks5" {
+                    ProxyProtocolType::Socks5(Socks5Proxy { username, password })
+                } else {
+                    if udp_supported {
+                        return None;
+                    }
+                    ProxyProtocolType::Http(HttpProxy { username, password })
+                }
+            }
+        };
+        let p = Proxy {
+            name: name.into(),
+            legs: vec![ProxyLeg {
+                protocol,
+                dest: DestinationAddr { host, port },
+                tls,
+                obfs: None,
+            }],
+            udp_supported,
+        };
+        crate::proxy::data::compose_data_proxy_v1(&p).ok()?;
+        return Some(p);
+    }
     if kind == "vless" {
         use crate::proxy::obfs::{ProxyObfsType, WebSocketObfs};
         let user = uuid::Uuid::parse_str(password).ok()?;
@@ -177,7 +278,10 @@ fn convert(fields: Fields) -> Option<Proxy> {
                 return None;
             }
             let hints = AnyTlsHints {
-                skip_cert_verify: flag(get("skip-cert-verify"))?,
+                skip_cert_verify: match (flag(get("skip-cert-verify"))?, flag(get("insecure"))?) {
+                    (Some(a), Some(b)) if a != b => return None,
+                    (a, b) => a.or(b),
+                },
                 client_fingerprint: get("client-fingerprint").map(str::to_owned),
                 tfo: flag(get("tfo"))?,
             };
@@ -334,4 +438,21 @@ proxies:
     }
     bomb += "proxies: []\n";
     assert!(decode_clash(bomb.as_bytes()).is_err());
+}
+
+#[test]
+fn mixed_yaml_uses_existing_protocol_factories() {
+    let s=decode_clash(br#"proxies:
+ - {name: vm, type: vmess, server: example.org, port: 443, uuid: "a2345678-1234-4321-b234-567812345678", alterId: 0, cipher: auto, tls: true}
+ - {name: http, type: http, server: proxy.example.org, port: 8080}
+ - {name: socks, type: socks5, server: proxy.example.org, port: 1080, username: user, password: pass, udp: true}
+ - {name: trojan, type: trojan, server: example.org, port: 443, password: value}
+ - {name: invalid, type: trojan, server: example.org, port: 443, password: value, tls: false}
+"#).unwrap();
+    assert_eq!(s.proxies.len(), 4);
+    assert!(s.proxies[3].legs[0].tls.is_some());
+    for p in s.proxies {
+        let data = crate::proxy::data::compose_data_proxy_v1(&p).unwrap();
+        assert!(!data.is_empty());
+    }
 }
