@@ -1,6 +1,10 @@
 # Ilvaite · Windows 10 Mobile
 
-**R2 开发分支**　[2.0.0.1 的功能、限制和测试记录](docs/R2.md) · [构建步骤](docs/Build.md) · [预览版下载](https://github.com/Jimmyxiao2009/Project-Ilvaite/releases/tag/r2-preview.1)
+**R2 开发分支**　[2.0.0.2 的功能、限制和测试记录](docs/R2.md) · [构建步骤](docs/Build.md) · [预览版下载](https://github.com/Jimmyxiao2009/Project-Ilvaite/releases/tag/r2-preview.2)
+
+[主包 APPX](https://github.com/Jimmyxiao2009/Project-Ilvaite/releases/download/r2-preview.2/Ilvaite_2.0.0.2_ARM.appx) · [签名证书 CER](https://github.com/Jimmyxiao2009/Project-Ilvaite/releases/download/r2-preview.2/Ilvaite.cer) · [含依赖的完整 ZIP](https://github.com/Jimmyxiao2009/Project-Ilvaite/releases/download/r2-preview.2/Ilvaite-2.0.0.2-ARM32.zip)
+
+最低 Windows 10 Mobile 15063，ARM32。侧载测试包，尚未完成 Lumia 950 真机验收。完整 Clash 策略、DNS 和远程 provider 未启用。
 
 ## R1 记录
 
