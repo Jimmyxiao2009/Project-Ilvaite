@@ -2,12 +2,18 @@ use std::str::FromStr;
 use std::{borrow::Cow, collections::BTreeMap};
 
 use aho_corasick::AhoCorasick;
-use cidr::{Ipv4Cidr, Ipv6Cidr};
+use cidr::{Cidr, Ipv4Cidr, Ipv6Cidr};
 use itertools::Itertools;
 
 use crate::plugin::rule_dispatcher::set::{IdRangeHandle, RuleMappedAhoCorasick};
 
 use super::*;
+
+fn lookup<'a>(actions: &'a BTreeMap<&str, ActionHandle>, key: &str) -> Option<&'a ActionHandle> {
+    actions
+        .get(key)
+        .or_else(|| actions.get(key.to_ascii_lowercase().as_str()))
+}
 
 struct QuanxDomainRule<'s> {
     domain: Cow<'s, [u8]>,
@@ -25,8 +31,8 @@ impl<'s> QuanxDomainRule<'s> {
         mut segs: impl Iterator<Item = &'s str>,
         action_map: &BTreeMap<&'a str, ActionHandle>,
     ) -> Option<QuanxDomainRule<'s>> {
-        let mut domain = Cow::Borrowed(segs.next()?);
-        let action = action_map.get(segs.next()?)?;
+        let mut domain = Cow::Borrowed(segs.next().filter(|s| !s.is_empty())?);
+        let action = lookup(action_map, segs.next()?)?;
         if domain.as_bytes().iter().any(|&b| b.is_ascii_uppercase()) {
             domain = Cow::Owned(domain.to_ascii_lowercase());
         }
@@ -47,7 +53,7 @@ impl<I> QuanxIpRule<I> {
         action_map: &BTreeMap<&str, ActionHandle>,
     ) -> Option<Self> {
         let item = set_parser(segs.next()?)?;
-        let action = action_map.get(segs.next()?)?;
+        let action = lookup(action_map, segs.next()?)?;
         let no_resolve = segs
             .next()
             .map_or(false, |s| s.eq_ignore_ascii_case("no-resolve"));
@@ -64,10 +70,12 @@ fn push_id_range_handle_into_sorted(
     idx: usize,
     handle: RuleHandle,
 ) {
-    if let Some((idx_range, _)) = ranges
-        .last_mut()
-        .filter(|(_, last)| last.action() == handle.action())
-    {
+    if let Some((idx_range, _)) = ranges.last_mut().filter(|(range, last)| {
+        // A gap can contain a higher-priority rule of a different type.
+        range.end == idx
+            && last.action() == handle.action()
+            && last.rule_id() + range.len() as u32 == handle.rule_id()
+    }) {
         *idx_range = idx_range.start..idx_range.end.max(idx + 1);
         return;
     }
@@ -94,7 +102,10 @@ fn build_ac_from_line_segs<'s, S: Iterator<Item = &'s str>>(
             push_id_range_handle_into_sorted(rule_ranges, ac_id, RuleHandle::new(action, rule_id));
             domain
         });
-    AhoCorasick::builder().build(it).ok()
+    AhoCorasick::builder()
+        .ascii_case_insensitive(true)
+        .build(it)
+        .ok()
 }
 
 fn build_ip_rules_from_line_segs<'s, 'r, 'f: 'r, S: Iterator<Item = &'s str>, I>(
@@ -180,7 +191,7 @@ impl RuleSet {
             &mut first_resolving_rule_id,
         )
         .collect_vec();
-        ipv4_rules.sort_by_key(|(cidr, handle)| (*cidr, handle.rule_id()));
+        ipv4_rules.sort_by_key(|(cidr, handle)| (cidr.first_address(), handle.rule_id()));
         let mut ipv6_rules = build_ip_rules_from_line_segs(
             lines.clone(),
             &["ip6-cidr", "ip-cidr6"],
@@ -189,7 +200,7 @@ impl RuleSet {
             &mut first_resolving_rule_id,
         )
         .collect_vec();
-        ipv6_rules.sort_by_key(|(cidr, handle)| (*cidr, handle.rule_id()));
+        ipv6_rules.sort_by_key(|(cidr, handle)| (cidr.first_address(), handle.rule_id()));
         let geoip_rule_it = build_ip_rules_from_line_segs(
             lines.clone(),
             &["geoip"],
@@ -197,16 +208,16 @@ impl RuleSet {
             |s| Some(s.to_ascii_uppercase()),
             &mut first_resolving_rule_id,
         );
-        let geoip_rules = match geoip_db {
-            Some(geoip_db) => Some(GeoIpSet {
-                iso_code_rule: geoip_rule_it.collect(),
-                geoip_reader: maxminddb::Reader::from_source(super::super::rules::geoip::CountryData::Shared(geoip_db)).ok()?,
-            }),
-            None => {
-                // Make sure side-effects (e.g. updating first_resolving_rule_id) are applied
-                geoip_rule_it.for_each(|_| {});
-                None
-            }
+        use super::super::rules::geoip::{CountryData, GeoIpRuleMap};
+        let iso_code_rule: GeoIpRuleMap = geoip_rule_it.collect();
+        let geoip_rules = if iso_code_rule.is_empty() {
+            None
+        } else {
+            let data = geoip_db.map_or(CountryData::Embedded, CountryData::Shared);
+            Some(GeoIpSet {
+                iso_code_rule,
+                geoip_reader: maxminddb::Reader::from_source(data).ok()?,
+            })
         };
 
         let final_rule = lines
@@ -214,7 +225,7 @@ impl RuleSet {
                 if !segs.next()?.eq_ignore_ascii_case("final") {
                     return None;
                 }
-                let action = action_map.get(segs.next()?)?;
+                let action = lookup(action_map, segs.next()?)?;
                 Some(RuleHandle::new(*action, id))
             })
             .next();
@@ -232,12 +243,91 @@ impl RuleSet {
                 handle_map: keyword_rule_ranges,
                 ac: keyword_ac,
             }),
-            dst_ipv4_ordered_set: ipv4_rules,
-            dst_ipv6_ordered_set: ipv6_rules,
+            dst_ipv4_ordered_set: super::super::rules::ip::index_ranges(ipv4_rules),
+            dst_ipv6_ordered_set: super::super::rules::ip::index_ranges(ipv6_rules),
             dst_geoip: geoip_rules,
             r#final: final_rule,
             first_resolving_rule_id,
             ..Default::default()
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const DIRECT: ActionHandle = ActionHandle(0);
+    const PROXY: ActionHandle = ActionHandle(1);
+    const REJECT: ActionHandle = ActionHandle(2);
+
+    fn rules(lines: &[&str]) -> RuleSet {
+        let map = BTreeMap::from([("direct", DIRECT), ("proxy", PROXY), ("reject", REJECT)]);
+        RuleSet::load_quanx_filter(lines.iter().copied(), &map, None).unwrap()
+    }
+
+    #[test]
+    fn preserve_priority_across_different_rule_types() {
+        let set = rules(&[
+            "DOMAIN,first.test,DIRECT",
+            "DOMAIN-SUFFIX,blocked.test,REJECT",
+            "DOMAIN,sub.blocked.test,DIRECT",
+            "DOMAIN-KEYWORD,,direct",
+            "FINAL,PROXY",
+        ]);
+        let lookup = |d| set.r#match(None, None, None, Some(d), None);
+        assert_eq!(lookup("SUB.Blocked.Test."), Some(REJECT));
+        assert_eq!(lookup("First.TEST"), Some(DIRECT));
+        assert_eq!(lookup("notblocked.test"), Some(PROXY));
+        let set = rules(&[
+            "domain,a.test,direct",
+            "ip-cidr,10.0.0.0/8,proxy",
+            "domain,b.test,direct",
+        ]);
+        assert!(!set.should_resolve(None, "a.test", None));
+        assert!(set.should_resolve(None, "b.test", None));
+    }
+
+    #[test]
+    fn nested_cidrs_preserve_outer_range_and_file_order() {
+        let set = rules(&[
+            "ip-cidr,10.0.0.0/8,direct",
+            "ip-cidr,10.0.1.0/24,reject",
+            "ip6-cidr,2001:db8::/32,direct",
+            "ip-cidr6,2001:db8:1::/48,reject",
+            "final,proxy",
+        ]);
+        for ip in ["10.0.1.1", "10.2.3.4"] {
+            assert_eq!(
+                set.r#match(None, Some(ip.parse().unwrap()), None, None, None),
+                Some(DIRECT)
+            );
+        }
+        for ip in ["2001:db8:1::1", "2001:db8:2::1"] {
+            assert_eq!(
+                set.r#match(None, None, Some(ip.parse().unwrap()), None, None),
+                Some(DIRECT)
+            );
+        }
+    }
+
+    #[test]
+    fn custom_country_rule_uses_offline_database() {
+        let set = rules(&["geoip,cn,DIRECT", "final,proxy"]);
+        assert!(set.should_resolve(None, "dns.test", None));
+        for (ip, expected) in [("223.5.5.5", DIRECT), ("8.8.8.8", PROXY)] {
+            assert_eq!(
+                set.r#match(
+                    None,
+                    Some(ip.parse().unwrap()),
+                    None,
+                    Some("dns.test"),
+                    None
+                ),
+                Some(expected)
+            );
+        }
+        let set = rules(&["geoip,cn,direct,no-resolve", "final,proxy"]);
+        assert!(!set.should_resolve(None, "dns.test", None));
     }
 }

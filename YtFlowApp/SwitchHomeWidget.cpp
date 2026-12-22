@@ -46,12 +46,22 @@ namespace winrt::YtFlowApp::implementation
         // The choices belong to this plugin instance and are immutable.
         if (m_labels.empty())
         {
+            bool const emptyPreset = info.choices.size() == 4 && info.choices.back().name == "OfflineCN";
             for (auto const &choice : info.choices)
             {
                 hstring name = to_hstring(choice.name), detail = to_hstring(choice.description);
                 if (m_name == L"rule-switch")
                 {
-                    if (choice.name == "Rule") { name = L"智能分流"; detail = L"按配置中的规则决定直连或代理"; }
+                    if (choice.name == "Rule")
+                    {
+                        name = emptyPreset ? L"按配置 · 无规则" : L"智能分流";
+                        detail = emptyPreset ? L"此配置默认走代理，按地区分流请选大陆直连" : L"按配置中的规则决定直连或代理";
+                    }
+                    if (choice.name == "OfflineCN")
+                    {
+                        name = L"大陆直连 · 离线 GeoIP";
+                        detail = L"用当前网络的 DNS 解析域名。大陆 IP 直连，其余及解析失败走代理";
+                    }
                     if (choice.name == "Proxy") { name = L"全局代理"; detail = L"忽略分流规则，使用当前节点"; }
                     if (choice.name == "Direct") { name = L"全部直连"; detail = L"保留 VPN 隧道，不经过代理节点"; }
                 }

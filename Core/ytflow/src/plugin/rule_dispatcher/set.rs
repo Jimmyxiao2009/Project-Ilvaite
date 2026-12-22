@@ -29,9 +29,11 @@ pub struct RuleSet {
     pub(super) dst_domain_full: Option<RuleMappedAhoCorasick>,
     pub(super) dst_domain_sub: Option<RuleMappedAhoCorasick>,
     pub(super) dst_domain_keyword: Option<RuleMappedAhoCorasick>,
+    // A mixed DNS answer must not send an unmatched address to the direct exit.
+    pub(super) offline_country_only: bool,
     pub(super) dst_geoip: Option<rules::GeoIpSet>,
-    pub(super) dst_ipv4_ordered_set: Vec<(Ipv4Cidr, RuleHandle)>,
-    pub(super) dst_ipv6_ordered_set: Vec<(Ipv6Cidr, RuleHandle)>,
+    pub(super) dst_ipv4_ordered_set: Vec<(Ipv4Cidr, RuleHandle, Ipv4Addr)>,
+    pub(super) dst_ipv6_ordered_set: Vec<(Ipv6Cidr, RuleHandle, Ipv6Addr)>,
     pub(super) r#final: Option<RuleHandle>,
     pub(super) first_resolving_rule_id: Option<RuleId>,
 }

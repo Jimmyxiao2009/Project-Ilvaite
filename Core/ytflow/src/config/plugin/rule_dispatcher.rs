@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 #[cfg(feature = "plugins")]
 use std::sync::Weak;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::config::factory::*;
 use crate::config::*;
@@ -19,14 +19,14 @@ static RULE_DISPATCHER_ALLOWED_RESOURCE_TYPES: [&str; 2] =
     [RESOURCE_TYPE_GEOIP_COUNTRY, RESOURCE_TYPE_QUANX_FILTER];
 static RULE_DISPATCHER_ALLOWED_LITERAL_RESOURCE_TYPES: [&str; 1] = [RESOURCE_TYPE_QUANX_FILTER];
 
-#[derive(Clone, Deserialize)]
+#[derive(Clone, Deserialize, Serialize)]
 pub struct Action<'a> {
     pub(super) tcp: Option<&'a str>,
     pub(super) udp: Option<&'a str>,
     pub(super) resolver: Option<&'a str>,
 }
 
-#[derive(Clone, Deserialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(untagged)]
 pub enum ResourceSource<'a> {
     Key(&'a str),
@@ -36,7 +36,7 @@ pub enum ResourceSource<'a> {
     },
 }
 
-#[derive(Clone, Deserialize)]
+#[derive(Clone, Deserialize, Serialize)]
 pub struct RuleDispatcherConfig<'a> {
     pub(super) resolver: Option<&'a str>,
     pub(super) source: ResourceSource<'a>,
@@ -356,8 +356,13 @@ fn load_rule_set(
                     match rd::RuleSet::load_quanx_filter(
                         text.lines(),
                         &rule_action_map,
-                        additional_geoip_db
-                            .and_then(|source| load_additional_geoip_db(source, plugin_name, set)),
+                        match additional_geoip_db {
+                            Some(source) => match load_additional_geoip_db(source, plugin_name, set) {
+                                Some(db) => Some(db),
+                                None => return Default::default(),
+                            },
+                            None => None,
+                        },
                     ) {
                         Some(ruleset) => return ruleset,
                         // TODO: log ruleset build error
@@ -381,8 +386,13 @@ fn load_rule_set(
                     match rd::RuleSet::load_quanx_filter(
                         text.iter().flat_map(|t| t.lines()),
                         &rule_action_map,
-                        additional_geoip_db
-                            .and_then(|source| load_additional_geoip_db(source, plugin_name, set)),
+                        match additional_geoip_db {
+                            Some(source) => match load_additional_geoip_db(source, plugin_name, set) {
+                                Some(db) => Some(db),
+                                None => return Default::default(),
+                            },
+                            None => None,
+                        },
                     ) {
                         Some(ruleset) => return ruleset,
                         // TODO: log ruleset build error

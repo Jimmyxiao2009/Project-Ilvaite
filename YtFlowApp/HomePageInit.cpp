@@ -39,7 +39,7 @@ namespace winrt::YtFlowApp::implementation
             if (geoip)
                 RouteHint().Text(L"已配置离线 GeoIP。智能分流按规则顺序匹配，默认中国大陆 IP 直连，其余走代理。");
             else if (!hasRules)
-                RouteHint().Text(L"未配置外部规则集。若要按地区分流，请断开后新建配置，选择“离线 GeoIP”。");
+                RouteHint().Text(L"没有外部规则集。空白预设可直接选“大陆直连”。自定义规则按配置执行。");
         }
         catch (...) {} // Keep the generic explanation for nonstandard profiles.
     }

@@ -292,12 +292,13 @@ impl VpnPlugIn {
             .Lookup(h!("YTFLOW_PROFILE_ID"))?
             .try_into()
             .unwrap_or(0);
-        let (entry_plugins, all_plugins) = match load_plugins(profile_id as _, &conn) {
+        let (entry_plugins, mut all_plugins) = match load_plugins(profile_id as _, &conn) {
             Ok(Ok(p)) => p,
             Ok(Err(s)) => return Err(s.into()),
             Err(e) => return Err(format!("Failed to load plugins from: {}", e).into()),
         };
 
+        ytflow::config::plugin::add_phone_geoip(&mut all_plugins);
         use ytflow::config::loader::{ProfileLoadResult, ProfileLoader};
         let (factory, required_resources, errors) =
             ProfileLoader::parse_profile(entry_plugins.iter(), &all_plugins);

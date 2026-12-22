@@ -9,11 +9,9 @@ fn match_ac<'a>(
 ) -> impl Iterator<Item = RuleHandle> + 'a {
     let matches = ac.ac.find_overlapping_iter(domain);
     let handle_it = matches.into_iter().filter(filter).map(|m| {
-        ac.handle_map
-            .iter()
-            .find(|(range, _)| range.contains(&m.pattern().as_usize()))
-            .expect("Cannot find a matching rule for domain")
-            .1
+        let id = m.pattern().as_usize();
+        let index = ac.handle_map.partition_point(|(range, _)| range.end <= id);
+        ac.handle_map[index].1
     });
     handle_it
 }

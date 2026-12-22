@@ -147,13 +147,14 @@
                             Foreground="{ThemeResource SystemControlPageTextBaseMediumBrush}"
                             TextWrapping="Wrap"
                         >
-                            自定义规则优先于规则集。
+                            自定义规则优先于规则集。可用 geoip,cn,direct 匹配内置地区库。
                         </TextBlock>
                     </StackPanel>
                 </muxc:Expander>
                 <TextBlock Margin="{StaticResource SubheaderMargin}" Style="{ThemeResource BaseTextBlockStyle}">
                     规则匹配使用的 DNS
                 </TextBlock>
+                <TextBlock TextWrapping="Wrap" Margin="0,0,0,8" Text="地区分流需要解析域名。若 DoH 不可用，可选系统 DNS，当前网络将能看到查询的域名。" />
                 <ComboBox x:Name="RuleResolverComboBox" SelectedIndex="1">
                     <ComboBoxItem Tag="local">系统DNS</ComboBoxItem>
                     <ComboBoxItem Tag="1111">1.1.1.1 (DoH)</ComboBoxItem>

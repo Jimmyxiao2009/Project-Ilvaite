@@ -205,9 +205,9 @@ namespace winrt::YtFlowApp::implementation
             }
         }
 
-        RulesetListView().Items().Clear();
         if (!splitRoutingEnabled)
         {
+            RulesetListView().Items().Clear();
             lastSelectedIndex = 0;
             co_return;
         }
@@ -226,6 +226,7 @@ namespace winrt::YtFlowApp::implementation
                           });
             if (updated)
             {
+                RulesetListView().Items().Clear();
                 AddListRuleset(L"loyalsoldier-surge-private", SplitRoutingRuleDecision::Direct);
                 AddListRuleset(L"loyalsoldier-surge-reject", SplitRoutingRuleDecision::Reject);
                 AddListRuleset(L"loyalsoldier-surge-proxy", SplitRoutingRuleDecision::Proxy);
@@ -244,6 +245,7 @@ namespace winrt::YtFlowApp::implementation
                           });
             if (updated)
             {
+                RulesetListView().Items().Clear();
                 AddListRuleset(L"loyalsoldier-surge-private", SplitRoutingRuleDecision::Direct);
                 AddListRuleset(L"loyalsoldier-surge-reject", SplitRoutingRuleDecision::Reject);
                 AddListRuleset(L"loyalsoldier-surge-proxy", SplitRoutingRuleDecision::Proxy);
@@ -264,6 +266,7 @@ namespace winrt::YtFlowApp::implementation
                           });
             if (updated)
             {
+                RulesetListView().Items().Clear();
                 AddListRuleset(L"loyalsoldier-surge-private", SplitRoutingRuleDecision::Direct);
                 AddListRuleset(L"loyalsoldier-surge-reject", SplitRoutingRuleDecision::Reject);
                 AddListRuleset(L"loyalsoldier-surge-proxy", SplitRoutingRuleDecision::Direct);

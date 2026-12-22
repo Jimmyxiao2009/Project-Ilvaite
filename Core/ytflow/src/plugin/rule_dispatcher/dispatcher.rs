@@ -26,11 +26,33 @@ struct AsyncMatchContext {
 
 impl AsyncMatchContext {
     async fn try_match<'m>(&self, me: &'m RuleDispatcher) -> FlowResult<&'m Action> {
-        let (v4_res, v6_res) = join(
-            self.resolver.resolve_ipv4(self.dst_domain.clone()),
-            self.resolver.resolve_ipv6(self.dst_domain.clone()),
-        )
-        .await;
+        let v4 = self.resolver.resolve_ipv4(self.dst_domain.clone());
+        let v6 = self.resolver.resolve_ipv6(self.dst_domain.clone());
+        if me.rule_set.offline_country_only {
+            // Bound both lookups independently: a stalled AAAA query must not
+            // discard an A result. The actual connection can use either family.
+            use tokio::time::{timeout, Duration};
+            let limit = Duration::from_secs(3);
+            let (v4, v6) = join(timeout(limit, v4), timeout(limit, v6)).await;
+            let v4 = v4.ok().and_then(Result::ok).unwrap_or_default();
+            let v6 = v6.ok().and_then(Result::ok).unwrap_or_default();
+            let mut answers = v4
+                .into_iter()
+                .map(|ip| (Some(ip), None))
+                .chain(v6.into_iter().map(|ip| (None, Some(ip))))
+                .map(|(a, b)| me.rule_set.r#match(self.src, a, b, None, self.dst_port));
+            let Some(first) = answers.next() else {
+                crate::plugin::diagnostics::event("离线分流 DNS 无结果，按默认出口转发");
+                return Ok(&me.fallback);
+            };
+            return match first {
+                Some(id) if answers.all(|other| other == Some(id)) => {
+                    me.actions.get(id.0 as usize).ok_or(FlowError::NoOutbound)
+                }
+                _ => Ok(&me.fallback),
+            };
+        }
+        let (v4_res, v6_res) = join(v4, v6).await;
         let dst_ip_v4 = v4_res.unwrap_or_default().first().copied();
         let dst_ip_v6 = v6_res.unwrap_or_default().first().copied();
         let dst_domain = Some(self.dst_domain.as_str());
@@ -170,5 +192,56 @@ impl Resolver for RuleDispatcher {
         let action = self.match_domain(&domain).await?;
         let resolver = action.resolver.upgrade().ok_or(FlowError::NoOutbound)?;
         resolver.resolve_ipv6(domain).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::plugin::reject::RejectHandler;
+
+    struct Dns;
+    #[async_trait]
+    impl Resolver for Dns {
+        async fn resolve_ipv4(&self, domain: String) -> ResolveResultV4 {
+            match domain.as_str() {
+                "cn.test" | "mixed.test" => Ok(smallvec::smallvec!["223.5.5.5".parse().unwrap()]),
+                "multi.test" => Ok(smallvec::smallvec![
+                    "223.5.5.5".parse().unwrap(),
+                    "8.8.8.8".parse().unwrap()
+                ]),
+                _ => Err(FlowError::NoOutbound),
+            }
+        }
+        async fn resolve_ipv6(&self, domain: String) -> ResolveResultV6 {
+            match domain.as_str() {
+                "cn.test" | "v6.test" => Ok(smallvec::smallvec!["2400:3200::1".parse().unwrap()]),
+                "mixed.test" => Ok(smallvec::smallvec!["2001:4860:4860::8888".parse().unwrap()]),
+                _ => Err(FlowError::NoOutbound),
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn offline_dns_uses_all_answers_and_falls_back_on_failure() {
+        let dns: Arc<dyn Resolver> = Arc::new(Dns);
+        let action = || Action {
+            tcp_next: Weak::<RejectHandler>::new(),
+            udp_next: Weak::<RejectHandler>::new(),
+            resolver: Arc::downgrade(&dns),
+        };
+        let mut builder = RuleDispatcherBuilder::default();
+        builder.set_resolver(Some(Arc::downgrade(&dns)));
+        let id = builder.add_action(action()).unwrap();
+        let rules = RuleSet::embedded_country([("cn".into(), id)].into_iter()).unwrap();
+        let dispatcher = builder.build(rules, action(), Weak::new());
+        for domain in ["cn.test", "v6.test"] {
+            let result = dispatcher.match_domain(domain).await.unwrap();
+            assert!(std::ptr::eq(result, &dispatcher.actions[0]));
+        }
+        for domain in ["mixed.test", "multi.test", "error.test"] {
+            let result = dispatcher.match_domain(domain).await.unwrap();
+            assert!(std::ptr::eq(result, &dispatcher.fallback));
+        }
     }
 }

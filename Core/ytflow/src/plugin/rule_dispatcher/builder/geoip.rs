@@ -14,7 +14,9 @@ impl RuleSet {
     pub(crate) fn embedded_country(
         mapping: impl Iterator<Item = (String, ActionHandle)>,
     ) -> Option<Self> {
-        Self::country_rules(mapping, CountryData::Embedded)
+        let mut rules = Self::country_rules(mapping, CountryData::Embedded)?;
+        rules.offline_country_only = true;
+        Some(rules)
     }
 
     fn country_rules(

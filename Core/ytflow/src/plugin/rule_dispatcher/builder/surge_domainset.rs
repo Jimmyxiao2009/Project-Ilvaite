@@ -13,9 +13,11 @@ impl RuleSet {
             .map(|l| l.trim())
             .filter(|l| !l.is_empty() && !l.starts_with('#'));
         let full_ac = AhoCorasick::builder()
+            .ascii_case_insensitive(true)
             .build(lines.clone().filter(|l| !l.starts_with('.')))
             .ok()?;
         let sub_ac = AhoCorasick::builder()
+            .ascii_case_insensitive(true)
             .build(lines.clone().filter_map(|l| l.strip_prefix('.')))
             .ok()?;
 

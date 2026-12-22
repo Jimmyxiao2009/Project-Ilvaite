@@ -46,8 +46,10 @@ impl PluginResponder for Responder {
     fn collect_info(&self, hash: &mut u32) -> Option<Vec<u8>> {
         let guard = self.switch.current_choice.load();
 
-        let ptr_hash = Arc::as_ptr(&guard) as u32;
-        if std::mem::replace(hash, ptr_hash) == ptr_hash {
+        // An allocator can reuse an address between polls. Choices are immutable
+        // and indices are below u32::MAX, so zero can stay the initial sentinel.
+        let selection = guard.idx + 1;
+        if std::mem::replace(hash, selection) == selection {
             return None;
         }
 
