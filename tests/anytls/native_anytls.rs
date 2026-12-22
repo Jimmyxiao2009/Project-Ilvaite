@@ -41,7 +41,11 @@ async fn run() {
         links.push_str(&format!("anytls://{password}@127.0.0.1:{port}?fp=chrome&insecure=1&sni={sni}&type=tcp#private-label\n"));
     }
     let ss = env::var_os("SS_TEST").is_some();
-    let feed = if ss {
+    let ws = env::var_os("WS_TEST").is_some();
+    let feed = if ws {
+        yaml.push_str(&format!("  - {{name: ws, type: vless, server: 127.0.0.1, port: {port}, uuid: 11111111-1111-1111-1111-111111111111, network: ws, tls: true, servername: localhost, udp: true, ws-opts: {{path: /r2, headers: {{Host: localhost}}}}}}\n"));
+        yaml
+    } else if ss {
         yaml.push_str(&format!("  - {{name: relay, type: ss, server: 127.0.0.1, port: {port}, password: test-pass, cipher: aes-128-gcm, udp: true}}\n"));
         yaml
     } else if env::var_os("LEAF").is_some() {
@@ -50,7 +54,7 @@ async fn run() {
         base64::engine::general_purpose::STANDARD.encode(links)
     };
     let (sub, _) = decode_subscription(feed.as_bytes()).unwrap();
-    assert_eq!(sub.proxies.len(), if ss { 4 } else { 3 });
+    assert_eq!(sub.proxies.len(), if ss || ws { 4 } else { 3 });
     for proxy in sub.proxies {
         let bytes = compose_data_proxy_v1(&proxy).unwrap();
         Proxy::create(group.into(), proxy.name, bytes, 0, &conn).unwrap();
@@ -80,7 +84,7 @@ async fn run() {
             port: p.parse().unwrap(),
         };
         let mut ctx = FlowContext::new(([127, 0, 0, 1], 0).into(), dest.clone());
-        if ss && i == 0 {
+        if (ws || ss) && i == 0 {
             outbound.manual_select(3).unwrap();
         } else if i == 0 {
             assert!(outbound.create_outbound(&mut ctx, b"").await.is_err());
@@ -195,7 +199,7 @@ async fn run() {
             outbound.manual_select(0).unwrap();
             println!("PASS AnyTLS no selection, mismatched hostname and wrong password rejected");
         }
-        let protocol = if ss {
+        let protocol = if ws { "VLESS WebSocket + TLS" } else if ss {
             "Shadowsocks AES-128-GCM"
         } else {
             "AnyTLS"
@@ -245,7 +249,8 @@ async fn run() {
         }
     }
     let log = diagnostics::snapshot();
-    if ss {
+    if ws {assert!(log.contains("证书校验通过"));}
+    if ss || ws {
         assert!(!log.contains("AnyTLS 开始"));
     } else {
         assert!(log.contains("证书校验通过") && log.contains("已收到开流确认"));

@@ -44,6 +44,7 @@ fn encode_tls(
 
 fn encode_obfs(
     obfs: &ProxyObfsType,
+    vless: bool,
     plugin_name: impl Into<String>,
     next: &str,
 ) -> DynOutboundV1Plugin {
@@ -71,12 +72,17 @@ fn encode_obfs(
             name: plugin_name.into(),
             plugin: "ws-client".into(),
             plugin_version: 0,
-            param: to_cbor(cbor!({
-                "host" => ws.host.as_deref(),
-                "path" => &*ws.path,
-                "headers" => &ws.headers,
-                "next" => next,
-            })),
+            param: if vless {
+                to_cbor(cbor!({
+                    "host" => ws.host.as_deref(), "path" => &*ws.path,
+                    "headers" => &ws.headers, "next" => next, "http1_only" => true,
+                }))
+            } else {
+                to_cbor(cbor!({
+                    "host" => ws.host.as_deref(), "path" => &*ws.path,
+                    "headers" => &ws.headers, "next" => next,
+                }))
+            },
         },
     }
 }
@@ -197,13 +203,19 @@ fn compose_single_leg(leg: &ProxyLeg) -> DynOutboundV1Proxy {
         p
     });
     let obfs = leg.obfs.as_ref().map(|obfs| {
-        let p = encode_obfs(obfs, "o", tcp_outbound);
+        let p = encode_obfs(
+            obfs,
+            matches!(&leg.protocol, ProxyProtocolType::Vless(_)),
+            "o",
+            tcp_outbound,
+        );
         tcp_outbound = "o.tcp";
         p
     });
     let redir = encode_redir(&leg.dest, "r", tcp_outbound, "$out.udp");
     tcp_outbound = "r.tcp";
-    let main_protocol = encode_protocol(&leg.protocol, leg.tls.is_some(), "p", tcp_outbound, "r.udp");
+    let main_protocol =
+        encode_protocol(&leg.protocol, leg.tls.is_some(), "p", tcp_outbound, "r.udp");
     tcp_outbound = "p.tcp";
 
     DynOutboundV1Proxy {
@@ -233,7 +245,12 @@ fn compose_multiple_legs(legs: &[ProxyLeg]) -> DynOutboundV1Proxy {
             });
             let obfs = leg.obfs.as_ref().map(|obfs| {
                 let plugin_name = format!("o{}", idx);
-                let p = encode_obfs(obfs, &plugin_name, &tcp_outbound);
+                let p = encode_obfs(
+                    obfs,
+                    matches!(&leg.protocol, ProxyProtocolType::Vless(_)),
+                    &plugin_name,
+                    &tcp_outbound,
+                );
                 tcp_outbound = plugin_name + ".tcp";
                 p
             });
@@ -267,15 +284,53 @@ fn compose_multiple_legs(legs: &[ProxyLeg]) -> DynOutboundV1Proxy {
     }
 }
 
+pub(crate) fn valid_vless_transport(leg: &ProxyLeg) -> bool {
+    match &leg.obfs {
+        None => true,
+        Some(ProxyObfsType::WebSocket(ws)) => {
+            leg.tls
+                .as_ref()
+                .is_some_and(|t| t.alpn.is_empty() || t.alpn == ["http/1.1"])
+                && ws.path.starts_with('/')
+                && ws.path.len() <= 4096
+                && ws.path.bytes().all(|b| b.is_ascii_graphic() && b != b'#')
+                && ws.host.as_ref().map_or(true, |h| {
+                    !h.is_empty()
+                        && h.len() <= 255
+                        && h.bytes()
+                            .all(|b| b.is_ascii_alphanumeric() || b".-:[]".contains(&b))
+                })
+                && ws.headers.keys().all(|h| {
+                    !matches!(
+                        h.to_ascii_lowercase().as_str(),
+                        "host"
+                            | "connection"
+                            | "upgrade"
+                            | "content-length"
+                            | "transfer-encoding"
+                            | "sec-websocket-key"
+                            | "sec-websocket-version"
+                    )
+                })
+        }
+        _ => false,
+    }
+}
+
 pub fn compose_data_proxy(proxy: &Proxy) -> ComposeResult<Vec<u8>> {
     for leg in &proxy.legs {
         if let ProxyProtocolType::Vless(p) = &leg.protocol {
             if !matches!(uuid::Uuid::parse_str(&p.user_id), Ok(id) if !id.is_nil())
-                || leg.dest.port == 0 || leg.obfs.is_some()
-                || leg.tls.as_ref().is_some_and(|t| t.skip_cert_check == Some(true)
-                    || t.sni.as_ref().is_some_and(|s| s.is_empty() || s.len() > 253 || s.contains('\0'))
-                    || t.alpn.iter().any(|a| a.is_empty() || a.len() > 255)
-                    || t.alpn.iter().map(|a| a.len()+1).sum::<usize>() > 4096)
+                || leg.dest.port == 0
+                || !valid_vless_transport(leg)
+                || leg.tls.as_ref().is_some_and(|t| {
+                    t.skip_cert_check == Some(true)
+                        || t.sni
+                            .as_ref()
+                            .is_some_and(|s| s.is_empty() || s.len() > 253 || s.contains('\0'))
+                        || t.alpn.iter().any(|a| a.is_empty() || a.len() > 255)
+                        || t.alpn.iter().map(|a| a.len() + 1).sum::<usize>() > 4096
+                })
             {
                 return Err(ComposeError::InvalidVless);
             }

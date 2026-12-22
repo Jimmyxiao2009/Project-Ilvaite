@@ -23,6 +23,7 @@ use crate::flow::*;
 use crate::plugin::h2::TokioHyperExecutor;
 
 struct WebSocketStream<S> {
+    tls_state: TlsState,
     rx_buffer: Option<Buffer>,
     rx_ws_res: Option<Vec<u8>>,
     ws: TokioWebSocketStream<S>,
@@ -58,6 +59,13 @@ impl WebSocketStreamOutboundFactory {
             next,
             h2_probe_state: Default::default(),
         }
+    }
+
+    pub fn http1_only(mut self, enabled: bool) -> Self {
+        if enabled {
+            self.h2_probe_state = Mutex::new(H2ProbeState::NotSupported);
+        }
+        self
     }
 
     fn create_upgrade_req<B>(
@@ -138,6 +146,7 @@ impl WebSocketStreamOutboundFactory {
         context.application_layer_protocol = ["http/1.1"].into_iter().collect();
         let (lower, initial_res) = next.create_outbound(context, &[]).await?;
         context.application_layer_protocol.clear();
+        let tls_state = lower.tls_state();
         let reader = StreamReader::new(4096, initial_res);
 
         let (mut ws, res) = tokio_ws::client_async(
@@ -155,7 +164,7 @@ impl WebSocketStreamOutboundFactory {
                 .map_err(ws_stream_err_to_flow_err)?;
         }
         Ok((
-            Box::new(WebSocketStream::new(ws)),
+            Box::new(WebSocketStream::new(ws, tls_state)),
             res.into_body().unwrap_or_default(),
         ))
     }
@@ -227,7 +236,10 @@ impl StreamOutboundFactory for WebSocketStreamOutboundFactory {
                 .await
                 .map_err(ws_stream_err_to_flow_err)?;
         }
-        Ok((Box::new(WebSocketStream::new(ws)), Default::default()))
+        Ok((
+            Box::new(WebSocketStream::new(ws, TlsState::Plain)),
+            Default::default(),
+        ))
     }
 }
 
@@ -248,8 +260,9 @@ fn ws_handshake_err_to_flow_err(e: WsError) -> FlowError {
 }
 
 impl<S> WebSocketStream<S> {
-    fn new(stream: TokioWebSocketStream<S>) -> Self {
+    fn new(stream: TokioWebSocketStream<S>, tls_state: TlsState) -> Self {
         Self {
+            tls_state,
             ws: stream,
             rx_buffer: None,
             rx_ws_res: None,
@@ -258,8 +271,18 @@ impl<S> WebSocketStream<S> {
 }
 
 impl<S: AsyncRead + AsyncWrite + Unpin + Send + 'static> Stream for WebSocketStream<S> {
+    fn tls_state(&self) -> TlsState {
+        self.tls_state
+    }
+
     fn poll_request_size(&mut self, cx: &mut Context<'_>) -> Poll<FlowResult<SizeHint>> {
-        let res = ready!(self.ws.poll_next_unpin(cx));
+        let res = loop {
+            match ready!(self.ws.poll_next_unpin(cx)) {
+                Some(Ok(WsMessage::Ping(_) | WsMessage::Pong(_))) => continue,
+                Some(Ok(WsMessage::Binary(data))) if data.is_empty() => continue,
+                other => break other,
+            }
+        };
         Poll::Ready(match res {
             None | Some(Ok(WsMessage::Close(_))) => Err(FlowError::Eof),
             Some(Ok(WsMessage::Binary(buf))) => {

@@ -12,6 +12,8 @@ fn default_path() -> &'static str {
 
 #[derive(Deserialize)]
 pub struct WsClientConfig<'a> {
+    #[serde(default)]
+    http1_only: bool,
     host: Option<&'a str>,
     #[serde(default = "default_path")]
     path: &'a str,
@@ -22,6 +24,7 @@ pub struct WsClientConfig<'a> {
 
 #[cfg_attr(not(feature = "plugins"), allow(dead_code))]
 pub struct WsClientFactory<'a> {
+    http1_only: bool,
     host: Option<&'a str>,
     path: &'a str,
     headers: HeaderMap,
@@ -51,6 +54,7 @@ impl<'de> WsClientFactory<'de> {
         }
         Ok(ParsedPlugin {
             factory: WsClientFactory {
+                http1_only: config.http1_only,
                 host: config.host,
                 path: config.path,
                 headers,
@@ -92,6 +96,7 @@ impl<'de> Factory for WsClientFactory<'de> {
                 std::mem::take(&mut self.headers),
                 next,
             )
+            .http1_only(self.http1_only)
         });
         set.fully_constructed
             .stream_outbounds

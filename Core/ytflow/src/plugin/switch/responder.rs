@@ -151,7 +151,7 @@ mod tests {
                             Command {
                                 id: 1,
                                 r#fn: "set_mode",
-                                p: params.into(),
+                                p: serde_bytes::ByteBuf::from(params),
                             },
                         )]);
                         let bytes = cbor4ii::serde::to_vec(vec![], &command).unwrap();

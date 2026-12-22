@@ -1,23 +1,82 @@
-//! Bounded YAML event reader. Never resolve aliases or coerce numeric passwords.
+//! Bounded YAML event reader. Keep scalars as strings and bound both alias replay and anchor storage.
 use std::collections::BTreeMap;
 use yaml_rust::parser::{Event, Parser};
 
 pub(super) type Fields = BTreeMap<String, Vec<String>>;
 
-struct Reader<'a>(Parser<std::str::Chars<'a>>);
+struct Reader<'a> {
+    source: Parser<std::str::Chars<'a>>,
+    saved: BTreeMap<usize, Vec<Event>>,
+    recording: Vec<(usize, usize, Vec<Event>)>,
+    replay: std::vec::IntoIter<Event>,
+    depth: usize,
+    budget: usize,
+}
+
+fn charge(budget: &mut usize, event: &Event) -> Option<()> {
+    let bytes = match event {
+        Event::Scalar(s, ..) => s.len(),
+        _ => 0,
+    };
+    *budget = budget.checked_sub(64 + bytes)?;
+    Some(())
+}
 
 impl Reader<'_> {
     fn next(&mut self) -> Option<Event> {
-        match self.0.next().ok()?.0 {
-            Event::Alias(_) => None,
-            Event::Scalar(s, style, 0, None) if s.len() <= 16384 && !s.contains('\0') => {
-                Some(Event::Scalar(s, style, 0, None))
+        let raw = if let Some(e) = self.replay.next() {
+            e
+        } else {
+            match self.source.next().ok()?.0 {
+                Event::Alias(id) => {
+                    // Only completed anchors, never a cycle or forward reference.
+                    let events = self.saved.get(&id)?;
+                    for e in events {
+                        charge(&mut self.budget, e)?;
+                    }
+                    self.replay = events.clone().into_iter();
+                    self.replay.next()?
+                }
+                e => e,
             }
-            Event::MappingStart(0) => Some(Event::MappingStart(0)),
-            Event::SequenceStart(0) => Some(Event::SequenceStart(0)),
-            Event::Scalar(..) | Event::MappingStart(_) | Event::SequenceStart(_) => None,
-            e => Some(e),
+        };
+        let (id, event) = match raw {
+            Event::Scalar(s, style, id, None) if s.len() <= 16384 && !s.contains('\0') => {
+                (id, Event::Scalar(s, style, 0, None))
+            }
+            Event::MappingStart(id) => (id, Event::MappingStart(0)),
+            Event::SequenceStart(id) => (id, Event::SequenceStart(0)),
+            Event::Scalar(..) | Event::Alias(_) => return None,
+            e => (0, e),
+        };
+        charge(&mut self.budget, &event)?;
+        if id > 0 {
+            if self.saved.len() + self.recording.len() >= 1024 {
+                return None;
+            }
+            self.recording.push((id, self.depth, vec![]));
         }
+        match event {
+            Event::MappingStart(_) | Event::SequenceStart(_) => self.depth += 1,
+            Event::MappingEnd | Event::SequenceEnd => self.depth = self.depth.checked_sub(1)?,
+            _ => (),
+        }
+        if self.depth > 24 {
+            return None;
+        }
+        for (_, _, events) in &mut self.recording {
+            charge(&mut self.budget, &event)?;
+            events.push(event.clone());
+        }
+        if self
+            .recording
+            .last()
+            .is_some_and(|(_, level, _)| *level == self.depth)
+        {
+            let (id, _, events) = self.recording.pop()?;
+            self.saved.insert(id, events);
+        }
+        Some(event)
     }
 
     fn skip(&mut self, first: Event) -> Option<()> {
@@ -42,13 +101,49 @@ impl Reader<'_> {
 
     fn node(&mut self) -> Option<Fields> {
         let mut fields = Fields::new();
+        let mut inherited = Fields::new();
+        let mut merged = false;
         loop {
             let key = match self.next()? {
-                Event::MappingEnd => return Some(fields),
+                Event::MappingEnd => {
+                    inherited.extend(fields);
+                    return Some(inherited);
+                }
                 Event::Scalar(key, ..) if key.len() <= 80 && fields.len() < 64 => key,
                 _ => return None,
             };
+            if key == "<<" {
+                if merged {
+                    return None;
+                }
+                merged = true;
+                match self.next()? {
+                    Event::MappingStart(_) => inherited = self.node()?,
+                    Event::SequenceStart(_) => loop {
+                        match self.next()? {
+                            Event::SequenceEnd => break,
+                            Event::MappingStart(_) => {
+                                for (k, v) in self.node()? {
+                                    inherited.entry(k).or_insert(v);
+                                }
+                            }
+                            _ => return None,
+                        }
+                    },
+                    _ => return None,
+                }
+                continue;
+            }
             let val = match self.next()? {
+                Event::MappingStart(_) if key == "ws-opts" || key == "headers" => {
+                    let nested = self.node()?;
+                    for (k, v) in nested {
+                        if fields.insert(format!("{key}.{k}"), v).is_some() {
+                            return None;
+                        }
+                    }
+                    vec![String::new()]
+                }
                 Event::Scalar(text, ..) => vec![text],
                 Event::SequenceStart(_) if key == "alpn" => {
                     let mut list = Vec::new();
@@ -77,7 +172,14 @@ pub(super) fn nodes(text: &str, mut emit: impl FnMut(Fields)) -> Option<()> {
     if text.len() > 4 * 1024 * 1024 || text.contains('\0') {
         return None;
     }
-    let mut r = Reader(Parser::new(text.trim_start_matches('\u{feff}').chars()));
+    let mut r = Reader {
+        source: Parser::new(text.trim_start_matches('\u{feff}').chars()),
+        saved: BTreeMap::new(),
+        recording: Vec::new(),
+        replay: vec![].into_iter(),
+        depth: 0,
+        budget: 16 * 1024 * 1024,
+    };
     for e in [
         Event::StreamStart,
         Event::DocumentStart,

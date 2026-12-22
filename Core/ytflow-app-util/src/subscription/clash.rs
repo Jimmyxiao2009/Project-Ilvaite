@@ -1,6 +1,8 @@
 use super::clash_yaml::{nodes, Fields};
 use super::{DecodeError, DecodeResult, Subscription, SubscriptionFormat};
-use crate::proxy::protocol::{AnyTlsHints, AnyTlsProxy, ProxyProtocolType, ShadowsocksProxy};
+use crate::proxy::protocol::{
+    AnyTlsHints, AnyTlsProxy, ProxyProtocolType, ShadowsocksProxy, VlessProxy,
+};
 use crate::proxy::tls::ProxyTlsLayer;
 use crate::proxy::{Proxy, ProxyLeg};
 use ytflow::config::plugin::parse_supported_cipher;
@@ -26,6 +28,24 @@ fn convert(fields: Fields) -> Option<Proxy> {
         match key {
             "name" | "type" | "server" | "port" | "password" | "udp" => (),
             "cipher" if kind == "ss" => (),
+            "uuid"
+            | "network"
+            | "tls"
+            | "sni"
+            | "servername"
+            | "alpn"
+            | "skip-cert-verify"
+            | "encryption"
+            | "flow"
+            | "ws-opts"
+            | "ws-opts.path"
+            | "ws-opts.headers"
+            | "ws-opts.headers.Host"
+            | "ws-opts.headers.host"
+                if kind == "vless" =>
+            {
+                ()
+            }
             "sni" | "servername" | "client-fingerprint" | "tfo" | "alpn" | "skip-cert-verify"
             | "network"
                 if kind == "anytls" =>
@@ -41,7 +61,11 @@ fn convert(fields: Fields) -> Option<Proxy> {
     let name = get("name")?;
     let server = get("server")?;
     let port: u16 = get("port")?.parse().ok()?;
-    let password = get("password")?;
+    let password = if kind == "vless" {
+        get("uuid")?
+    } else {
+        get("password")?
+    };
     if name.is_empty()
         || name.len() > 512
         || name.chars().any(char::is_control)
@@ -60,6 +84,74 @@ fn convert(fields: Fields) -> Option<Proxy> {
             url::Host::Ipv6(ip) => HostName::Ip(ip.into()),
         },
     };
+    if kind == "vless" {
+        use crate::proxy::obfs::{ProxyObfsType, WebSocketObfs};
+        let user = uuid::Uuid::parse_str(password).ok()?;
+        if user.is_nil()
+            || get("password").is_some()
+            || !matches!(get("flow"), None | Some(""))
+            || !matches!(get("encryption"), None | Some("none"))
+            || flag(get("skip-cert-verify"))?.unwrap_or(false)
+        {
+            return None;
+        }
+        let tls = if flag(get("tls"))?.unwrap_or(false) {
+            let sni = match (get("sni"), get("servername")) {
+                (Some(_), Some(_)) => return None,
+                (a, b) => a.or(b).map(str::to_owned),
+            };
+            if sni.as_ref().is_some_and(|n| url::Host::parse(n).is_err()) {
+                return None;
+            }
+            Some(ProxyTlsLayer {
+                sni,
+                alpn: fields.get("alpn").cloned().unwrap_or_default(),
+                skip_cert_check: Some(false),
+            })
+        } else {
+            if ["sni", "servername", "alpn"]
+                .iter()
+                .any(|key| fields.contains_key(*key))
+            {
+                return None;
+            }
+            None
+        };
+        let obfs = match get("network") {
+            None | Some("tcp") if !fields.keys().any(|k| k.starts_with("ws-opts")) => None,
+            Some("ws") => {
+                if get("ws-opts").is_some_and(|s| !s.is_empty())
+                    || get("ws-opts.headers").is_some_and(|s| !s.is_empty())
+                {
+                    return None;
+                }
+                let host = match (get("ws-opts.headers.Host"), get("ws-opts.headers.host")) {
+                    (Some(_), Some(_)) => return None,
+                    (a, b) => a.or(b).map(str::to_owned),
+                };
+                Some(ProxyObfsType::WebSocket(WebSocketObfs {
+                    host,
+                    path: get("ws-opts.path").unwrap_or("/").into(),
+                    ..Default::default()
+                }))
+            }
+            _ => return None,
+        };
+        let p = Proxy {
+            name: name.into(),
+            legs: vec![ProxyLeg {
+                protocol: ProxyProtocolType::Vless(VlessProxy {
+                    user_id: user.to_string(),
+                }),
+                dest: DestinationAddr { host, port },
+                tls,
+                obfs,
+            }],
+            udp_supported: flag(get("udp"))?.unwrap_or(false),
+        };
+        crate::proxy::data::compose_data_proxy_v1(&p).ok()?;
+        return Some(p);
+    }
     let password = serde_bytes::ByteBuf::from(password.as_bytes().to_vec());
     let (protocol, tls) = match kind {
         "anytls" => {
@@ -215,4 +307,31 @@ rules: [MATCH]
             assert!(decode_clash(bad.as_bytes()).is_err());
         }
     }
+}
+
+#[test]
+fn anchored_vless_and_typed_websocket() {
+    let doc = r#"base: &base
+  type: vless
+  uuid: 11111111-1111-1111-1111-111111111111
+  server: localhost
+  tls: true
+  port: 444
+  network: ws
+  ws-opts: {path: /echo, headers: {Host: demo.test}}
+proxies:
+  - {name: one, <<: *base, port: 443}
+  - {name: two, <<: [*base]}
+"#;
+    let nodes = decode_clash(doc.as_bytes()).unwrap().proxies;
+    assert_eq!(nodes.len(), 2);
+    assert_eq!(nodes[0].legs[0].dest.port, 443);
+    assert_eq!(nodes[1].legs[0].dest.port, 444);
+    assert!(decode_clash(b"proxies: [&a {<<: *a}]").is_err());
+    let mut bomb = String::from("a: &a [one]\n");
+    for (prev, next) in [('a', 'b'), ('b', 'c'), ('c', 'd'), ('d', 'e'), ('e', 'f')] {
+        bomb += &format!("{next}: &{next} [{}]\n", format!("*{prev},").repeat(16));
+    }
+    bomb += "proxies: []\n";
+    assert!(decode_clash(bomb.as_bytes()).is_err());
 }

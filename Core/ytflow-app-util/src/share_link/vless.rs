@@ -6,6 +6,7 @@ use super::decode::{
     extract_name_from_frag, parse_host_transparent, DecodeError, DecodeResult, QueryMap,
 };
 use super::encode::{url_encode_host, EncodeError, EncodeResult};
+use crate::proxy::obfs::{ProxyObfsType, WebSocketObfs};
 use crate::proxy::protocol::{ProxyProtocolType, VlessProxy};
 use crate::proxy::tls::ProxyTlsLayer;
 use crate::proxy::{Proxy, ProxyLeg};
@@ -24,10 +25,18 @@ impl VlessProxy {
                 return Err(DecodeError::InvalidUrl);
             }
         }
-        if !matches!(
-            queries.remove("type").as_deref(),
-            None | Some("tcp" | "raw")
-        ) || !matches!(queries.remove("headerType").as_deref(), None | Some("none"))
+        let obfs = match queries.remove("type").as_deref() {
+            None | Some("tcp" | "raw") => None,
+            Some("ws") => Some(ProxyObfsType::WebSocket(WebSocketObfs {
+                host: queries.remove("host").map(|v| v.into_owned()),
+                path: queries
+                    .remove("path")
+                    .map_or_else(|| "/".into(), |v| v.into_owned()),
+                ..Default::default()
+            })),
+            _ => return Err(DecodeError::UnknownValue("transport")),
+        };
+        if !matches!(queries.remove("headerType").as_deref(), None | Some("none"))
             || !matches!(queries.remove("flow").as_deref(), None | Some(""))
             || !matches!(queries.remove("encryption").as_deref(), None | Some("none"))
         {
@@ -76,22 +85,26 @@ impl VlessProxy {
             host: parse_host_transparent(url)?,
             port,
         };
-        Ok(Proxy {
+        let proxy = Proxy {
             name: extract_name_from_frag(url, &dest)?,
             legs: vec![ProxyLeg {
                 protocol: ProxyProtocolType::Vless(Self {
                     user_id: user.to_string(),
                 }),
                 dest,
-                obfs: None,
+                obfs,
                 tls,
             }],
             udp_supported: true,
-        })
+        };
+        if !crate::proxy::data::valid_vless_transport(&proxy.legs[0]) {
+            return Err(DecodeError::UnknownValue("websocket"));
+        }
+        Ok(proxy)
     }
 
     pub(super) fn encode_share_link(&self, leg: &ProxyLeg, proxy: &Proxy) -> EncodeResult<String> {
-        if leg.obfs.is_some() {
+        if !crate::proxy::data::valid_vless_transport(leg) {
             return Err(EncodeError::UnsupportedComponent("obfs"));
         }
         let id = uuid::Uuid::parse_str(&self.user_id)
@@ -105,8 +118,18 @@ impl VlessProxy {
         ))
         .map_err(|_| EncodeError::InvalidEncoding("host"))?;
         let mut q = url.query_pairs_mut();
-        q.append_pair("type", "tcp")
-            .append_pair("encryption", "none");
+        if let Some(ProxyObfsType::WebSocket(ws)) = &leg.obfs {
+            if !ws.headers.is_empty() {
+                return Err(EncodeError::UnsupportedComponent("headers"));
+            }
+            q.append_pair("type", "ws").append_pair("path", &ws.path);
+            if let Some(host) = &ws.host {
+                q.append_pair("host", host);
+            }
+        } else {
+            q.append_pair("type", "tcp");
+        }
+        q.append_pair("encryption", "none");
         if let Some(tls) = &leg.tls {
             if tls.skip_cert_check == Some(true) {
                 return Err(EncodeError::UnsupportedComponent("insecure"));
@@ -134,6 +157,7 @@ mod tests {
     #[test]
     fn vless_round_trip() {
         for suffix in [
+            "type=ws&security=tls&host=front.test&path=%2Fdemo%3Fa%3Db&alpn=http%2F1.1&sni=test.example#WS",
             "type=tcp&security=none#Lab",
             "type=raw&security=tls&sni=v.example&alpn=h2#Phone",
         ] {
@@ -153,6 +177,9 @@ mod tests {
     fn no_silent_downgrade() {
         for suffix in [
             "type=ws",
+            "type=ws&security=tls&alpn=h2",
+            "type=ws&security=tls&host=a%0D%0Ab",
+            "type=ws&security=tls&path=invalid",
             "security=reality",
             "flow=xtls-rprx-vision",
             "security=tls&allowInsecure=1",
