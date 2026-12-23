@@ -21,6 +21,41 @@ fn flag(value: Option<&str>) -> Option<Option<bool>> {
     }
 }
 
+fn transport(fields: &Fields) -> Option<Option<crate::proxy::obfs::ProxyObfsType>> {
+    use crate::proxy::obfs::{ProxyObfsType, WebSocketObfs};
+    let get = |key: &str| fields.get(key)?.first().map(String::as_str);
+    let obfs = match get("network") {
+        None | Some("tcp") if !fields.keys().any(|k| k.starts_with("ws-opts")) => None,
+        Some("ws") => {
+            if get("ws-opts").is_some_and(|s| !s.is_empty())
+                || get("ws-opts.headers").is_some_and(|s| !s.is_empty())
+            {
+                return None;
+            }
+            let host = match (get("ws-opts.headers.Host"), get("ws-opts.headers.host")) {
+                (Some(_), Some(_)) => return None,
+                (a, b) => a.or(b).map(str::to_owned),
+            };
+            let path = get("ws-opts.path").unwrap_or("/");
+            if !path.starts_with('/')
+                || path.contains(['\r', '\n', ' ', '#'])
+                || host
+                    .as_ref()
+                    .is_some_and(|s| s.is_empty() || s.contains(['\r', '\n', ' ', '/']))
+            {
+                return None;
+            }
+            Some(ProxyObfsType::WebSocket(WebSocketObfs {
+                host,
+                path: path.into(),
+                ..Default::default()
+            }))
+        }
+        _ => return None,
+    };
+    Some(obfs)
+}
+
 fn convert(fields: Fields) -> Option<Proxy> {
     let get = |key: &str| fields.get(key)?.first().map(String::as_str);
     let kind = get("type")?;
@@ -36,22 +71,18 @@ fn convert(fields: Fields) -> Option<Proxy> {
                 ()
             }
             "insecure" if kind == "anytls" => (),
-            "uuid"
-            | "network"
-            | "tls"
-            | "sni"
-            | "servername"
-            | "alpn"
-            | "skip-cert-verify"
-            | "encryption"
-            | "packet-encoding"
-            | "flow"
-            | "ws-opts"
+            "uuid" | "network" | "tls" | "sni" | "servername" | "alpn" | "skip-cert-verify"
+            | "encryption" | "packet-encoding" | "flow"
+                if kind == "vless" =>
+            {
+                ()
+            }
+            "ws-opts"
             | "ws-opts.path"
             | "ws-opts.headers"
             | "ws-opts.headers.Host"
             | "ws-opts.headers.host"
-                if kind == "vless" =>
+                if matches!(kind, "vless" | "trojan" | "vmess") =>
             {
                 ()
             }
@@ -98,7 +129,8 @@ fn convert(fields: Fields) -> Option<Proxy> {
     if matches!(kind, "http" | "socks5" | "trojan" | "vmess") {
         use crate::proxy::protocol::{HttpProxy, Socks5Proxy, TrojanProxy, VMessProxy};
         use ytflow::config::plugin::parse_supported_security;
-        if !matches!(get("network"), None | Some("tcp"))
+        let obfs = transport(&fields)?;
+        if (obfs.is_some() && !matches!(kind, "trojan" | "vmess"))
             || flag(get("skip-cert-verify"))?.unwrap_or(false)
         {
             return None;
@@ -182,7 +214,7 @@ fn convert(fields: Fields) -> Option<Proxy> {
                 protocol,
                 dest: DestinationAddr { host, port },
                 tls,
-                obfs: None,
+                obfs,
             }],
             udp_supported,
         };
@@ -190,7 +222,6 @@ fn convert(fields: Fields) -> Option<Proxy> {
         return Some(p);
     }
     if kind == "vless" {
-        use crate::proxy::obfs::{ProxyObfsType, WebSocketObfs};
         let user = uuid::Uuid::parse_str(password).ok()?;
         if user.is_nil()
             || get("password").is_some()
@@ -222,26 +253,7 @@ fn convert(fields: Fields) -> Option<Proxy> {
             }
             None
         };
-        let obfs = match get("network") {
-            None | Some("tcp") if !fields.keys().any(|k| k.starts_with("ws-opts")) => None,
-            Some("ws") => {
-                if get("ws-opts").is_some_and(|s| !s.is_empty())
-                    || get("ws-opts.headers").is_some_and(|s| !s.is_empty())
-                {
-                    return None;
-                }
-                let host = match (get("ws-opts.headers.Host"), get("ws-opts.headers.host")) {
-                    (Some(_), Some(_)) => return None,
-                    (a, b) => a.or(b).map(str::to_owned),
-                };
-                Some(ProxyObfsType::WebSocket(WebSocketObfs {
-                    host,
-                    path: get("ws-opts.path").unwrap_or("/").into(),
-                    ..Default::default()
-                }))
-            }
-            _ => return None,
-        };
+        let obfs = transport(&fields)?;
         let p = Proxy {
             name: name.into(),
             legs: vec![ProxyLeg {
@@ -449,6 +461,34 @@ rules: [MATCH]
         for p in sub.proxies {
             let data = compose_data_proxy_v1(&p).unwrap();
             assert_eq!(analyze_data_proxy(p.name.clone(), &data, 0).unwrap(), p);
+        }
+    }
+
+    #[test]
+    fn websocket_proxy_roundtrip() {
+        for (kind, auth) in [
+            ("vmess", "uuid: 11111111-1111-1111-1111-111111111111"),
+            ("trojan", "password: value"),
+        ] {
+            for (net, path, ok) in [
+                ("ws", "/r2", true),
+                ("tcp", "/r2", false),
+                ("ws", "bad", false),
+            ] {
+                let y = format!("proxies: [{{name: relay, type: {kind}, server: example.org, port: 443, {auth}, tls: true, network: {net}, ws-opts: {{path: {path}, headers: {{Host: example.org}}}}}}]");
+                if !ok {
+                    assert!(decode_subscription(y.as_bytes()).is_err());
+                    continue;
+                }
+                let p = decode_subscription(y.as_bytes())
+                    .unwrap()
+                    .0
+                    .proxies
+                    .remove(0);
+                assert!(p.legs[0].obfs.is_some());
+                let bytes = compose_data_proxy_v1(&p).unwrap();
+                assert_eq!(analyze_data_proxy(p.name.clone(), &bytes, 0).unwrap(), p);
+            }
         }
     }
 

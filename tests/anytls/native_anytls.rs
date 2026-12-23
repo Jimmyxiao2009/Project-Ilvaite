@@ -45,7 +45,16 @@ async fn run() {
     }
     let ss = env::var_os("SS_TEST").is_some();
     let ws = env::var_os("WS_TEST").is_some();
-    let feed = if ws {
+    let extra = env::var("WS_EXTRA").ok();
+    let feed = if let Some(kind) = extra.as_deref() {
+        let auth = if kind == "trojan" {
+            "password: test-pass"
+        } else {
+            "uuid: 11111111-1111-1111-1111-111111111111, alterId: 0, cipher: aes-128-gcm"
+        };
+        yaml.push_str(&format!("  - {{name: ws, type: {kind}, server: 127.0.0.1, port: {port}, {auth}, network: ws, tls: true, servername: localhost, ws-opts: {{path: /r2, headers: {{Host: localhost}}}}}}\n"));
+        yaml
+    } else if ws {
         yaml.push_str(&format!("  - {{name: ws, type: vless, server: 127.0.0.1, port: {port}, uuid: 11111111-1111-1111-1111-111111111111, network: ws, packet-encoding: xudp, tls: true, servername: localhost, udp: true, ws-opts: {{path: /r2, headers: {{Host: localhost}}}}}}\n"));
         yaml
     } else if ss {
@@ -72,7 +81,7 @@ async fn run() {
     let data = compose_data_proxy_v1(&tcp_only).unwrap();
     Proxy::create(group.into(), "tcp".into(), data, 0, &conn).unwrap();
     let mut test_group = 0;
-    if ws {
+    if ws && extra.is_none() {
         test_group = ProxyGroup::create_subscription(
             "feed".into(),
             "clash".into(),
@@ -119,7 +128,8 @@ async fn run() {
         vec![],
         Arc::downgrade(&raw),
         Arc::downgrade(&udp),
-    ).with_compatibility_reader(|_| true); // A manual group must never inherit subscription consent.
+    )
+    .with_compatibility_reader(|_| true); // A manual group must never inherit subscription consent.
     outbound.load_proxies().unwrap();
     let shared = Arc::new(outbound);
     let rpc = Responder::new(shared.clone());
@@ -267,7 +277,9 @@ async fn run() {
             outbound.manual_select(0).unwrap();
             println!("PASS AnyTLS no selection, mismatched hostname and wrong password rejected");
         }
-        let protocol = if ws {
+        let protocol = if let Some(kind) = extra.as_deref() {
+            kind
+        } else if ws {
             "VLESS WebSocket + TLS (XUDP)"
         } else if ss {
             "Shadowsocks AES-128-GCM"
@@ -291,7 +303,8 @@ async fn run() {
             tokio::join!(
                 async {
                     // SS AEAD frames have a 14-bit payload length.
-                    for chunk in data[37..].chunks(if ss { 4096 } else { 70000 }) {
+                    for chunk in data[37..].chunks(if ss || extra.is_some() { 4096 } else { 70000 })
+                    {
                         tx.write_all(chunk).await.unwrap();
                     }
                     tx.flush().await.unwrap();
@@ -339,7 +352,7 @@ async fn run() {
             println!("PASS {protocol} production UDP DNS {host}");
         }
     }
-    if ws {
+    if ws && extra.is_none() {
         let shared = Arc::new(outbound);
         let rpc = Responder::new(shared.clone());
         let info = || -> serde_json::Value {
@@ -482,7 +495,8 @@ async fn mixed(root: &std::path::Path) {
     .with_compatibility_reader(|key| {
         std::fs::read_to_string(
             std::path::PathBuf::from(env::var("BATCH_ROOT").unwrap()).join("compat-key"),
-        ).is_ok_and(|approved| approved == key)
+        )
+        .is_ok_and(|approved| approved == key)
     });
     outbound.load_proxies().unwrap();
     let shared = Arc::new(outbound);
@@ -560,7 +574,12 @@ async fn mixed(root: &std::path::Path) {
         diagnostics::snapshot()
     );
     // Use the same creation-time serialization consumed by the UWP FFI.
-    let creation = serde_json::to_value(ProxyGroup::query_by_id(group as usize, &conn).unwrap().unwrap()).unwrap();
+    let creation = serde_json::to_value(
+        ProxyGroup::query_by_id(group as usize, &conn)
+            .unwrap()
+            .unwrap(),
+    )
+    .unwrap();
     let key = format!("{group}.{}", creation["created_at"].as_str().unwrap());
     let consent = root.join("compat-key");
     std::fs::write(&consent, &key).unwrap();
@@ -573,7 +592,11 @@ async fn mixed(root: &std::path::Path) {
         let report = info();
         let delays = &report["probe"]["delays"];
         for i in 0..2 {
-            assert!(delays[i].as_i64().unwrap() > 0, "{report}\n{}", diagnostics::snapshot());
+            assert!(
+                delays[i].as_i64().unwrap() > 0,
+                "{report}\n{}",
+                diagnostics::snapshot()
+            );
         }
         assert_eq!(delays[2], -1);
         assert_eq!(delays[3], -1);
@@ -592,7 +615,10 @@ async fn mixed(root: &std::path::Path) {
         };
         let mut ctx = FlowContext::new(([127, 0, 0, 1], 0).into(), dest);
         let (inner, prefix) = shared.create_outbound(&mut ctx, b"echo").await.unwrap();
-        let mut stream = CompatStream { inner, reader: StreamReader::new(4096, prefix) };
+        let mut stream = CompatStream {
+            inner,
+            reader: StreamReader::new(4096, prefix),
+        };
         let mut got = [0; 4];
         stream.read_exact(&mut got).await.unwrap();
         assert_eq!(&got, b"echo");
@@ -600,9 +626,13 @@ async fn mixed(root: &std::path::Path) {
     }
     std::fs::remove_file(&consent).unwrap();
     assert_eq!(info()["compatibility_active"], false);
-    let mut context = FlowContext::new(([127, 0, 0, 1], 0).into(), DestinationAddr {
-        host: HostName::Ip("127.0.0.1".parse().unwrap()), port: ports[9],
-    });
+    let mut context = FlowContext::new(
+        ([127, 0, 0, 1], 0).into(),
+        DestinationAddr {
+            host: HostName::Ip("127.0.0.1".parse().unwrap()),
+            port: ports[9],
+        },
+    );
     assert!(shared.create_outbound(&mut context, b"echo").await.is_err());
     shared.manual_select(0).unwrap();
     measure(false, false, ports[2], false);

@@ -35,7 +35,7 @@ def make_tls(folder):
     return {"certificateFile": str(certfile), "keyFile": str(keyfile)}
 
 
-def run(tls, ss=False, ws=False):
+def run(tls, ss=False, ws=False, extra_ws=None):
     with ExitStack() as stack:
         folder = Path(stack.enter_context(tempfile.TemporaryDirectory()))
         with endpoint() as tmp:
@@ -53,11 +53,15 @@ def run(tls, ss=False, ws=False):
         if ss:
             inbound = {"listen": address[0], "port": address[1], "protocol": "shadowsocks",
                        "settings": {"method": "aes-128-gcm", "password": "test-pass", "network": "tcp,udp"}}
+        if extra_ws:
+            client = ({"password":"test-pass"} if extra_ws == "trojan" else
+                      {"id":"11111111-1111-1111-1111-111111111111", "alterId":0})
+            inbound.update(protocol=extra_ws, settings={"clients":[client]})
         targets = {(udp, v6): stack.enter_context(endpoint(v6, udp))
-                   for udp in (False, True) for v6 in (False, True)}
+                   for udp in ((False,) if extra_ws else (False, True)) for v6 in (False, True)}
         rules = [{"action": "allow", "ip": [s.getsockname()[0]], "port": s.getsockname()[1],
                   "network": "udp" if udp else "tcp"} for (udp, _), s in targets.items()]
-        if ws:
+        if ws and not extra_ws:
             extra = stack.enter_context(endpoint(False, True))
             extra.settimeout(180)
             rules.append({"action":"allow","ip":["127.0.0.1"],"port":extra.getsockname()[1],"network":"udp"})
@@ -68,7 +72,7 @@ def run(tls, ss=False, ws=False):
         rules.append({"action":"block", "ip":["0.0.0.0/0","::/0"]})
         cfg = folder/"config.json"
         config = {"inbounds": [inbound], "outbounds": [{"protocol":"freedom","settings":{"finalRules":rules}}]}
-        if ws:
+        if ws and not extra_ws:
             check = stack.enter_context(endpoint())
             check.settimeout(180)
             port = check.getsockname()[1]
@@ -117,7 +121,9 @@ def run(tls, ss=False, ws=False):
                        XRAY_TARGETS=",".join(str(s.getsockname()[1]) for s in targets.values()))
             if tls:
                 env["SSL_CERT_FILE"] = cert["certificateFile"]
-            if ws:
+            if extra_ws:
+                env["WS_EXTRA"] = extra_ws
+            elif ws:
                 env["PROBE_PORT"] = str(port)
                 env["XUDP_ECHO"] = str(extra.getsockname()[1])
             if ss or ws:
@@ -164,6 +170,8 @@ if __name__ == "__main__":
     if sys.argv[2] == "--native-ss":
         run(False, ss=True)
         run(True, ws=True)
+        for proto in ("trojan", "vmess"):
+            run(True, ws=True, extra_ws=proto)
     else:
         run(False)
         run(True)
