@@ -312,6 +312,38 @@ impl VpnPlugIn {
         };
 
         ytflow::config::plugin::add_phone_geoip(&mut all_plugins);
+        // Rebuild opt-in routes from the last committed profile at connect time.
+        // No remote fetch, schema migration or mutation of user-created rules.
+        use ytflow::data::{Proxy, ProxyGroup};
+        let mut installed = 0;
+        for group in ProxyGroup::query_all(&conn)
+            .unwrap_or_else(|_| {
+                ytflow::plugin::diagnostics::unsupported_clash_rules();
+                vec![]
+            })
+            .iter()
+            .filter(|g| g.r#type == "subscription")
+        {
+            let Ok(Some((text, groups))) = Proxy::cached_clash(group.id, &conn) else {
+                continue;
+            };
+            if installed < 8
+                && ytflow_app_util::subscription::cached_rules(&text).is_some_and(|lines| {
+                    ytflow::config::plugin::add_phone_clash(
+                        &mut all_plugins,
+                        group.id.0,
+                        &group.created_at.to_string(),
+                        &group.name,
+                        &lines,
+                        &groups,
+                    )
+                })
+            {
+                installed += 1;
+            } else {
+                ytflow::plugin::diagnostics::unsupported_clash_rules();
+            }
+        }
         use ytflow::config::loader::{ProfileLoadResult, ProfileLoader};
         let (factory, required_resources, errors) =
             ProfileLoader::parse_profile(entry_plugins.iter(), &all_plugins);

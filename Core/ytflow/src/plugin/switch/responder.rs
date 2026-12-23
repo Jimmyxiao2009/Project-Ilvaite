@@ -45,7 +45,12 @@ impl Responder {
             udp_next: new_choice.udp_next.clone(),
         };
         // Serialize writers across both RPC listeners. Readers see one complete TCP/UDP pair.
-        self.cache.set(PLUGIN_CACHE_KEY_LAST_SELECT, &idx).ok()?;
+        let name = &self.choices[idx as usize].name;
+        if name.starts_with("Clash#") {
+            self.cache.set(PLUGIN_CACHE_KEY_LAST_SELECT, name).ok()?;
+        } else {
+            self.cache.set(PLUGIN_CACHE_KEY_LAST_SELECT, &idx).ok()?;
+        }
         let old_choice = self.switch.current_choice.swap(Arc::new(new_choice));
         Some(old_choice.idx)
     }

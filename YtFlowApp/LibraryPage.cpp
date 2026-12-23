@@ -382,7 +382,7 @@ namespace winrt::YtFlowApp::implementation
                     }
                     if (res->skipped || std::string_view(res->format) == "clash")
                         NotifyUser(hstring{L"已跳过 "} + to_hstring(res->skipped) +
-                            L" 个不支持或无效的节点。Clash 只应用可用节点和可解析的扁平测速分组。规则、DNS 和远程提供方未启用。", L"订阅导入");
+                            L" 个不支持或无效的节点。可在重连后到路由页选择兼容的订阅规则。代理出口使用当前节点。暂不应用订阅 DNS 和远程提供方。", L"订阅导入");
                 }
                 catch (hresult_error const &hr)
                 {

@@ -58,16 +58,25 @@ impl Proxy {
         group: ProxyGroupId,
         conn: &super::Connection,
     ) -> DataResult<Vec<ClashGroup>> {
+        Ok(Self::cached_clash(group, conn)?
+            .map(|(_, groups)| groups)
+            .unwrap_or_default())
+    }
+
+    pub fn cached_clash(
+        group: ProxyGroupId,
+        conn: &super::Connection,
+    ) -> DataResult<Option<(String, Vec<ClashGroup>)>> {
         let bytes:Option<Vec<u8>>=conn.query_row("SELECT additional_info FROM yt_proxy_subscriptions WHERE proxy_group_id=?1 AND typeof(additional_info)='blob' AND format='clash'",[group.0],|r|r.get(0)).optional()?;
         let Some(bytes) = bytes else {
-            return Ok(vec![]);
+            return Ok(None);
         };
         let profile: CachedProfile =
             cbor4ii::serde::from_slice(&bytes).map_err(|_| DataError::InvalidData {
                 domain: "profile",
                 field: "cache",
             })?;
-        Ok(profile.groups)
+        Ok(Some((profile.source, profile.groups)))
     }
     pub fn query_all_by_group(
         proxy_group_id: ProxyGroupId,

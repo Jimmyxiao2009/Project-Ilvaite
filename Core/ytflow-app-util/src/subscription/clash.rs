@@ -389,6 +389,7 @@ pub fn decode_clash(data: &[u8]) -> DecodeResult<Subscription> {
                 groups.push(group);
             }
         },
+        None,
     )
     .ok_or(DecodeError::InvalidEncoding)?;
     Ok(Subscription {

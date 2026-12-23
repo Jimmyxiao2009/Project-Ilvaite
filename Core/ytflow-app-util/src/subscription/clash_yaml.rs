@@ -185,6 +185,7 @@ pub(super) fn nodes(
     text: &str,
     mut emit: impl FnMut(Fields),
     mut group: impl FnMut(Fields),
+    mut rules: Option<&mut Vec<String>>,
 ) -> Option<()> {
     if text.len() > 4 * 1024 * 1024 || text.contains('\0') {
         return None;
@@ -208,9 +209,26 @@ pub(super) fn nodes(
     }
     let mut found = false;
     let mut groups = false;
+    let mut seen_rules = false;
     loop {
         match r.next()? {
             Event::MappingEnd => break,
+            Event::Scalar(key, ..) if key == "rules" && rules.is_some() => {
+                if seen_rules || r.next()? != Event::SequenceStart(0) {
+                    return None;
+                }
+                seen_rules = true;
+                let rules = rules.as_deref_mut()?;
+                loop {
+                    match r.next()? {
+                        Event::SequenceEnd => break,
+                        Event::Scalar(text, ..) if rules.len() < 8192 && text.len() <= 512 => {
+                            rules.push(text)
+                        }
+                        _ => return None,
+                    }
+                }
+            }
             Event::Scalar(key, ..) if key == "proxy-groups" => {
                 if groups || r.next()? != Event::SequenceStart(0) {
                     return None;
@@ -253,4 +271,23 @@ pub(super) fn nodes(
         }
     }
     (found && r.next()? == Event::DocumentEnd && r.next()? == Event::StreamEnd).then_some(())
+}
+
+/// Read the cached source at VPN startup, including aliases. Only complete
+/// supported rule lists will be offered by the phone route switch.
+pub fn cached_rules(text: &str) -> Option<Vec<String>> {
+    let mut result = Vec::new();
+    nodes(text, |_| {}, |_| {}, Some(&mut result))?;
+    (!result.is_empty()).then_some(result)
+}
+
+#[test]
+fn read_rules_from_bounded_yaml_events() {
+    let text = "common: &r [\"DOMAIN,a.test,DIRECT\", \"MATCH,PROXY\"]\nproxies: []\nrules: *r\n";
+    assert_eq!(
+        cached_rules(text).unwrap(),
+        ["DOMAIN,a.test,DIRECT", "MATCH,PROXY"]
+    );
+    assert!(cached_rules(&format!("{text}rules: []")).is_none());
+    assert!(cached_rules("proxies: []\nrules: [[nested]]").is_none());
 }

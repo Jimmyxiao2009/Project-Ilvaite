@@ -95,10 +95,32 @@ impl<'de> Factory for SwitchFactory<'de> {
             })?,
             Some(db.clone()),
         );
-        let last_choice_idx: u32 = cache
-            .get(PLUGIN_CACHE_KEY_LAST_SELECT)
-            .unwrap_or_default()
-            .unwrap_or_default();
+        let last_choice_idx: u32 =
+            if let Ok(Some(saved)) = cache.get::<String>(PLUGIN_CACHE_KEY_LAST_SELECT) {
+                // Subscription IDs survive group reordering. A removed subscription
+                // must never activate another subscription occupying the same slot.
+                self.config
+                    .choices
+                    .iter()
+                    .position(|c| c.name == saved)
+                    .unwrap_or(1) as u32
+            } else {
+                let idx: u32 = cache
+                    .get(PLUGIN_CACHE_KEY_LAST_SELECT)
+                    .unwrap_or_default()
+                    .unwrap_or_default();
+                // A legacy number may identify OfflineCN, never a subscription.
+                if self
+                    .config
+                    .choices
+                    .get(idx as usize)
+                    .is_some_and(|c| c.name.starts_with("Clash#"))
+                {
+                    1
+                } else {
+                    idx
+                }
+            };
         let mut choices = vec![];
 
         let switch = Arc::new_cyclic(|weak| {
@@ -270,6 +292,195 @@ pub fn add_phone_geoip(plugins: &mut Vec<Plugin>) -> bool {
     true
 }
 
+// Only direct / reject / selected-proxy actions are representable by the
+// existing phone profile. Never silently drop one unknown rule or action.
+fn phone_rules(
+    lines: &[String],
+    groups: &[crate::data::ClashGroup],
+) -> Option<(Vec<String>, String)> {
+    let mut output = vec![];
+    let mut alias: Option<&str> = None;
+    let mut terminal = false;
+    for line in lines {
+        if terminal || line.chars().any(char::is_control) {
+            return None;
+        }
+        let fields: Vec<_> = line.split(',').map(str::trim).collect();
+        let kind = fields.first()?.to_ascii_uppercase();
+        let (value, target, suffix) = match fields.as_slice() {
+            [_, target] if kind == "MATCH" || kind == "FINAL" => {
+                terminal = true;
+                ("", *target, "")
+            }
+            [_, value, target] => (*value, *target, ""),
+            [_, value, target, "no-resolve"]
+                if matches!(kind.as_str(), "GEOIP" | "IP-CIDR" | "IP-CIDR6") =>
+            {
+                (*value, *target, ",no-resolve")
+            }
+            _ => return None,
+        };
+        let action = match target {
+            "DIRECT" => "direct",
+            "REJECT" => "reject",
+            "PROXY" => "proxy",
+            name if !name.is_empty() && groups.iter().filter(|g| g.name == name).count() == 1 => {
+                if alias.is_some_and(|a| a != name) {
+                    return None;
+                }
+                alias = Some(name);
+                "proxy"
+            }
+            _ => return None,
+        };
+        if terminal {
+            output.push(format!("final,{action}"));
+            continue;
+        }
+        let valid = match kind.as_str() {
+            "DOMAIN" | "DOMAIN-SUFFIX" | "DOMAIN-KEYWORD" => {
+                !value.is_empty()
+                    && value.len() <= 253
+                    && value.is_ascii()
+                    && !value.contains([' ', '*', '/'])
+            }
+            "IP-CIDR" => value.parse::<cidr::Ipv4Cidr>().is_ok(),
+            "IP-CIDR6" => value.parse::<cidr::Ipv6Cidr>().is_ok(),
+            "GEOIP" => value.len() == 2 && value.bytes().all(|b| b.is_ascii_alphabetic()),
+            _ => false,
+        };
+        if !valid {
+            return None;
+        }
+        output.push(format!("{kind},{value},{action}{suffix}"));
+    }
+    terminal.then(|| (output, alias.unwrap_or("PROXY").to_owned()))
+}
+
+/// Attach a separate, opt-in switch choice to a stock dynamic phone profile.
+/// Existing custom rules and switch indices are left untouched.
+pub fn add_phone_clash(
+    plugins: &mut Vec<Plugin>,
+    group: u32,
+    created: &str,
+    label: &str,
+    lines: &[String],
+    groups: &[crate::data::ClashGroup],
+) -> bool {
+    use super::rule_dispatcher::{Action, ResourceSource, RuleDispatcherConfig};
+    use std::collections::BTreeMap;
+    let Some((lines, alias)) = phone_rules(lines, groups) else {
+        return false;
+    };
+    if ![
+        ("outbound", "dyn-outbound"),
+        ("reject", "reject"),
+        ("proxy-forward", "forward"),
+        ("direct-forward", "forward"),
+    ]
+    .iter()
+    .all(|(name, kind)| plugins.iter().any(|p| p.name == *name && p.plugin == *kind))
+    {
+        return false;
+    }
+    let name = format!("ilvaite-clash-{group}");
+    if plugins.iter().any(|p| p.name == name) {
+        return false;
+    }
+    let Some(base) = plugins
+        .iter()
+        .find(|p| p.name == "custom-rule-dispatcher" && p.plugin == "rule-dispatcher")
+    else {
+        return false;
+    };
+    let Ok(base) = parse_param::<RuleDispatcherConfig, _>(&base.name, &base.param) else {
+        return false;
+    };
+    let resolver = base.resolver.map(str::to_owned);
+    let Some(switch) = plugins
+        .iter_mut()
+        .find(|p| p.name == "rule-switch" && p.plugin == "switch" && p.plugin_version == 0)
+    else {
+        return false;
+    };
+    let Ok(mut config) = parse_param::<SwitchConfig, _>(&switch.name, &switch.param) else {
+        return false;
+    };
+    if config
+        .choices
+        .get(1)
+        .map(|c| (c.name.as_str(), c.tcp_next, c.udp_next))
+        != Some(("Proxy", "proxy-forward.tcp", "resolve-proxy.udp"))
+        || config
+            .choices
+            .get(2)
+            .map(|c| (c.name.as_str(), c.tcp_next, c.udp_next))
+            != Some(("Direct", "direct-forward.tcp", "resolve-local.udp"))
+    {
+        return false;
+    }
+    let action = |tcp, udp| Action {
+        tcp: Some(tcp),
+        udp: Some(udp),
+        resolver: None,
+    };
+    let proxy = action("proxy-forward.tcp", "resolve-proxy.udp");
+    let dispatcher = RuleDispatcherConfig {
+        resolver: resolver.as_deref(),
+        source: ResourceSource::Literal {
+            format: "quanx-filter",
+            text: lines.into_iter().map(Into::into).collect(),
+        },
+        geoip: None,
+        actions: BTreeMap::from([
+            ("proxy", proxy.clone()),
+            ("direct", action("direct-forward.tcp", "resolve-local.udp")),
+            ("reject", action("reject.tcp", "reject.udp")),
+        ]),
+        rules: BTreeMap::from([
+            ("direct", "direct"),
+            ("proxy", "proxy"),
+            ("reject", "reject"),
+        ]),
+        fallback: proxy,
+    };
+    let tcp = format!("{name}.tcp");
+    let udp = format!("{name}.udp");
+    let clean = |s: &str| {
+        s.chars()
+            .filter(|ch| {
+                !ch.is_control() && !matches!(ch,'\u{202a}'..='\u{202e}'|'\u{2066}'..='\u{2069}')
+            })
+            .take(48)
+            .collect::<String>()
+    };
+    config.choices.push(Choice {
+        name: format!("Clash#{group}@{created}"),
+        description: format!(
+            "{} · {} 使用当前节点，DNS 沿用本机配置",
+            clean(label),
+            clean(&alias)
+        ),
+        tcp_next: &tcp,
+        udp_next: &udp,
+    });
+    let Ok(param) = cbor4ii::serde::to_vec(vec![], &dispatcher) else {
+        return false;
+    };
+    let Ok(updated) = cbor4ii::serde::to_vec(vec![], &config) else {
+        return false;
+    };
+    switch.param = updated;
+    plugins.push(Plugin {
+        id: None,
+        name,
+        plugin: "rule-dispatcher".into(),
+        plugin_version: 0,
+        param,
+    });
+    true
+}
+
 #[cfg(test)]
 mod phone_tests {
     use super::super::rule_dispatcher::{
@@ -358,6 +569,61 @@ mod phone_tests {
         assert_eq!(r.actions["direct"].udp, Some("resolve-local.udp"));
         assert_eq!(r.fallback.tcp, Some("proxy-forward.tcp"));
         assert_eq!(r.fallback.udp, Some("resolve-proxy.udp"));
+    }
+
+    #[test]
+    fn subscription_choice_is_atomic_and_preserves_the_default() {
+        let mut p = preset("");
+        for (name, kind) in [
+            ("outbound", "dyn-outbound"),
+            ("reject", "reject"),
+            ("proxy-forward", "forward"),
+            ("direct-forward", "forward"),
+        ] {
+            p.push(Plugin {
+                id: None,
+                name: name.into(),
+                plugin: kind.into(),
+                plugin_version: 0,
+                param: vec![],
+            });
+        }
+        let old = p[2].param.clone();
+        for invalid in [
+            "GEOSITE,cn,DIRECT",
+            "RULE-SET,remote,DIRECT",
+            "IP-CIDR,broken,DIRECT",
+            "DOMAIN,test,missing",
+            "MATCH,DIRECT\n",
+        ] {
+            assert!(!add_phone_clash(
+                &mut p,
+                9,
+                "date",
+                "test",
+                &[invalid.into(), "MATCH,PROXY".into()],
+                &[]
+            ));
+            assert_eq!(old, p[2].param);
+        }
+        let lines = [
+            "DOMAIN-SUFFIX,test,DIRECT",
+            "DOMAIN-KEYWORD,ads,REJECT",
+            "IP-CIDR,10.0.0.0/8,DIRECT,no-resolve",
+            "GEOIP,CN,DIRECT",
+            "MATCH,PROXY",
+        ]
+        .map(String::from);
+        assert!(add_phone_clash(&mut p, 9, "date", "test", &lines, &[]));
+        assert!(!add_phone_clash(&mut p, 9, "date", "test", &lines, &[]));
+        let parsed = SwitchFactory::parse(&p[2]).unwrap().factory.config;
+        assert_eq!(parsed.choices[3].name, "Clash#9@date");
+        let last = p.last().unwrap();
+        RuleDispatcherFactory::parse(last).unwrap();
+        let r: RuleDispatcherConfig = parse_param(&last.name, &last.param).unwrap();
+        assert_eq!(r.actions["direct"].udp, Some("resolve-local.udp"));
+        assert_eq!(r.actions["proxy"].tcp, Some("proxy-forward.tcp"));
+        assert_eq!(r.resolver, Some("doh-resolver.resolver"));
     }
 
     #[test]
