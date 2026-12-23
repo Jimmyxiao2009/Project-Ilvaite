@@ -521,7 +521,11 @@ namespace winrt::YtFlowApp::implementation
         try
         {
             auto const group = m_model->CurrentProxyGroupModel();
-            if (!group || !group.IsSubscription()) return;
+            auto const isSubscription = group && group.IsSubscription();
+            SubscriptionCompatibilityPanel().Visibility(isSubscription
+                ? Visibility::Visible
+                : Visibility::Collapsed);
+            if (!isSubscription) return;
             auto conn = FfiDbInstance.Connect();
             auto const info = conn.GetProxyGroupById(group.Id());
             auto const key = SubscriptionCompatibilityKey(info);
