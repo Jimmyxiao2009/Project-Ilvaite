@@ -528,8 +528,12 @@ impl IVpnPlugIn_Impl for VpnPlugIn {
             packets.Append(&vpn_buffer)?;
             // Do not stall the VPN event thread behind a full or closing TUN.
             if let Some(buf) = buf {
-                if let Err(flume::TrySendError::Disconnected(_)) = rx_buf_tx.try_send(buf) {
-                    break;
+                match rx_buf_tx.try_send(buf) {
+                    Ok(()) => (),
+                    Err(flume::TrySendError::Disconnected(_)) => break,
+                    Err(flume::TrySendError::Full(_)) => {
+                        ytflow::plugin::diagnostics::tun_overflow()
+                    }
                 }
             }
         }

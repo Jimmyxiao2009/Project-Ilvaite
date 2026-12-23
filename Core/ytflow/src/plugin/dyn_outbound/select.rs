@@ -61,7 +61,10 @@ pub(super) fn local_compatibility(key: &str) -> bool {
         if !settings.HasKey(&key)? {
             return Ok(false);
         }
-        Ok(String::from_utf16_lossy(HSTRING::try_from(settings.Lookup(&key)?)?.as_wide()) == "allow")
+        Ok(
+            String::from_utf16_lossy(HSTRING::try_from(settings.Lookup(&key)?)?.as_wide())
+                == "allow",
+        )
     };
     read().unwrap_or(false)
 }
@@ -113,6 +116,7 @@ pub(super) struct Selection {
     pub(super) name: String,
     pub(super) tcp: Arc<dyn StreamOutboundFactory>,
     pub(super) udp: Arc<dyn DatagramSessionFactory>,
+    pub(super) has_udp: bool,
     _plugin_set: Option<PluginSet>, // Keep dependent plugins alive
 }
 
@@ -234,6 +238,7 @@ impl super::DynOutbound {
             }
         }
         self.current.store(Arc::new(Some(new_selection)));
+        self.clear_rotation();
         log::code("节点加载成功，序号", idx as i32 + 1);
         Ok(())
     }
@@ -256,6 +261,7 @@ impl super::DynOutbound {
             name: outbound.name.to_owned(),
             tcp,
             udp,
+            has_udp: true,
             _plugin_set: None,
         })
     }
@@ -294,7 +300,9 @@ impl super::DynOutbound {
         if hints.as_ref().and_then(|h| h.skip_cert_verify) == Some(true) {
             if let (Some(key), Some(group_record)) = (
                 leaf_key.as_ref(),
-                list.1.iter().find(|g| g.id.0 == group && g.r#type == "subscription"),
+                list.1
+                    .iter()
+                    .find(|g| g.id.0 == group && g.r#type == "subscription"),
             ) {
                 if (self.read_leaf)(key)
                     .map_err(|_| SelectError::BadCertificate)?
@@ -348,7 +356,10 @@ impl super::DynOutbound {
             }
         }
         let pin_count = trusted.len();
-        let observed = leaf_key.as_ref().filter(|_| compatibility.is_none()).map(|_| ObservedLeaf::default());
+        let observed = leaf_key
+            .as_ref()
+            .filter(|_| compatibility.is_none())
+            .map(|_| ObservedLeaf::default());
         let leaf = leaf_key.as_ref().map(|_| NodeLeaf {
             trusted,
             candidate: observed.clone().unwrap_or_default(),
@@ -416,6 +427,7 @@ impl super::DynOutbound {
             observed,
             pin_count,
             compatibility,
+            has_udp: udp_entry.is_some(),
             _plugin_set: Some(load_res.plugin_set),
         })
     }

@@ -463,12 +463,25 @@ async fn mixed(root: &std::path::Path) {
             yaml.push_str(&format!("  - {{name: node-{i}, type: anytls, server: 127.0.0.1, port: {port}, password: test-pass, sni: localhost, udp: true, {field}, alpn: [h2, http/1.1]}}\n"));
         }
         yaml.push_str("  - {name: offline, type: http, server: 127.0.0.1, port: 1}\n");
+        yaml.push_str("proxy-groups:\n  - {name: round, type: load-balance, strategy: round-robin, proxies: [node-0, node-1, node-2, offline]}\n");
         let (sub, _) = decode_subscription(yaml.as_bytes()).unwrap();
         assert_eq!(sub.proxies.len(), 4);
-        for proxy in sub.proxies {
-            let bytes = compose_data_proxy_v1(&proxy).unwrap();
-            Proxy::create(group.into(), proxy.name, bytes, 0, &conn).unwrap();
-        }
+        assert_eq!(sub.groups.len(), 1);
+        let mut profile = Some(CachedProfile {
+            source: yaml,
+            groups: sub.groups,
+        });
+        let inputs = sub
+            .proxies
+            .into_iter()
+            .map(|proxy| ProxyInput {
+                proxy: compose_data_proxy_v1(&proxy).unwrap().into(),
+                proxy_version: 0,
+                name: proxy.name,
+                profile: profile.take(),
+            })
+            .collect();
+        Proxy::batch_update_by_group(group.into(), inputs, &mut conn).unwrap();
         std::fs::write(root.join("group-id"), group.to_string()).unwrap();
         group
     };
@@ -609,8 +622,20 @@ async fn mixed(root: &std::path::Path) {
     measure(false, false, ports[3], false);
     wait().await;
     assert_eq!(info()["probe"]["delays"], json!([-1, -1, -1, -1]));
+    assert_eq!(
+        call(
+            "measure",
+            json!([0,true,false,info()["current_proxy_idx"],{
+                "url":format!("https://localhost:{}/check", ports[2]), "parallel":2,"seconds":4,
+                "fallback":false,"group":group,"policy":"round"
+            }])
+        ),
+        true
+    );
+    wait().await;
+    assert_eq!(info()["probe"]["rotating"], 2);
     for i in 0..2 {
-        shared.manual_select(i).unwrap();
+        call("clear_diagnostics", Value::Null);
         let dest = DestinationAddr {
             host: HostName::Ip("127.0.0.1".parse().unwrap()),
             port: ports[9 + i],
@@ -625,7 +650,17 @@ async fn mixed(root: &std::path::Path) {
         stream.read_exact(&mut got).await.unwrap();
         assert_eq!(&got, b"echo");
         dns(ports[11 + i]).await;
+        let log = diagnostics::snapshot();
+        for net in ["TCP", "UDP"] {
+            assert!(
+                log.contains(&format!("代理 {net} 开始，节点序号 [{}]", i + 1)),
+                "{log}"
+            );
+        }
     }
+    call("stop_probe", Value::Null);
+    assert_eq!(info()["probe"]["rotating"], 0);
+    println!("PASS round-robin of two healthy AnyTLS nodes with independent TCP and UDP cursors, then stop");
     std::fs::remove_file(&consent).unwrap();
     assert_eq!(info()["compatibility_active"], false);
     let mut context = FlowContext::new(

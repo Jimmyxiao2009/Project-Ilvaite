@@ -72,7 +72,9 @@ impl PluginResponder for Responder {
             hints: selected.and_then(|s| s.hints.as_ref()),
             leaf_key: selected.and_then(|s| s.leaf_key.clone()),
             pinned: selected.is_some_and(|s| s.pin_count != 0),
-            compatibility_active: selected.and_then(|s| s.compatibility.as_ref()).is_some_and(|a| a.active()),
+            compatibility_active: selected
+                .and_then(|s| s.compatibility.as_ref())
+                .is_some_and(|a| a.active()),
             pin_count: selected.map_or(0, |s| s.pin_count),
             candidate: selected
                 .and_then(|s| s.observed.as_ref())
@@ -134,6 +136,7 @@ impl PluginResponder for Responder {
                 let key: String = from_slice(params)?;
                 let mut monitor = self.monitor.lock().unwrap();
                 monitor.stop();
+                self.dyn_outbound.clear_rotation();
                 let ok = self.dyn_outbound.reload_leaf(&key);
                 to_vec(vec![], &ok).unwrap()
             }

@@ -8,7 +8,7 @@
   <Identity
     Name="MobileCore.Ilvaite"
     Publisher="CN=Ilvaite Development"
-    Version="2.0.0.5" />
+    Version="2.0.0.6" />
   <mp:PhoneIdentity PhoneProductId="56af954f-d761-435c-8897-592c7d5e8968" PhonePublisherId="00000000-0000-0000-0000-000000000000"/>
   <Properties>
     <DisplayName>Ilvaite</DisplayName>

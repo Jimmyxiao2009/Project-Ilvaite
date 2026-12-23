@@ -61,6 +61,9 @@ namespace winrt::YtFlowApp::implementation
     {
         hstring label = m_running ? L"停止测速" : (ProbeGroup().SelectedIndex() > 0 ? L"分组测速" : L"全部测速");
         ProbeButton().Content(box_value(label));
+        auto i = ProbeGroup().SelectedIndex();
+        bool rotation = i > 0 && static_cast<size_t>(i) <= m_kinds.size() && m_kinds[i - 1] == "load-balance";
+        ProbeStrategy().Visibility(rotation ? Visibility::Collapsed : Visibility::Visible);
     }
 
     void DynOutboundHomeWidget::UpdateInfo()
@@ -192,7 +195,9 @@ namespace winrt::YtFlowApp::implementation
             else if (done && passed)
             {
                 status = to_hstring(passed) + L" 个可用 · 最低 " + to_hstring(best) + L" ms";
-                if (probe.at("switched").get<bool>()) status = status + L" · 已自动选择";
+                auto rotating = probe.value("rotating", 0u);
+                if (rotating) status = status + L" · 正在轮询 " + to_hstring(rotating) + L" 个节点";
+                else if (probe.at("switched").get<bool>()) status = status + L" · 已自动选择";
             }
             else if (done) status = L"未测到可用节点，已保留原选择";
             else status = L"点“全部测速”检查所有节点";
@@ -788,7 +793,7 @@ namespace winrt::YtFlowApp::implementation
             m_groups.push_back(id);
             m_policies.push_back(name);
             m_kinds.push_back(kind);
-            ProbeGroup().Items().Append(box_value(to_hstring(name + " · " + kind + " #" + std::to_string(id))));
+            ProbeGroup().Items().Append(box_value(to_hstring(name + " · " + (kind == "load-balance" ? "自动轮询" : kind) + " #" + std::to_string(id))));
             if (id == wanted && chosen == name) selected = static_cast<int>(m_groups.size());
         }
         ProbeGroup().SelectedIndex(selected);

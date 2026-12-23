@@ -350,8 +350,13 @@ fn group_from_fields(mut fields: Fields) -> Option<ytflow::data::ClashGroup> {
     let mut take = |k: &str| fields.remove(k)?.into_iter().next();
     let name = take("name")?;
     let kind = take("type")?;
-    if !matches!(kind.as_str(), "select" | "url-test" | "fallback")
-        || name.is_empty()
+    if kind == "load-balance" && take("strategy")?.as_str() != "round-robin" {
+        return None;
+    }
+    if !matches!(
+        kind.as_str(),
+        "select" | "url-test" | "fallback" | "load-balance"
+    ) || name.is_empty()
         || name.len() > 256
         || name.chars().any(char::is_control)
     {
@@ -359,6 +364,7 @@ fn group_from_fields(mut fields: Fields) -> Option<ytflow::data::ClashGroup> {
     }
     let members = fields.remove("proxies")?;
     if members.is_empty()
+        || (kind == "load-balance" && members.len() > 16)
         || fields.keys().any(|k| {
             !matches!(
                 k.as_str(),
@@ -464,6 +470,18 @@ rules: [MATCH]
         }
     }
 
+    #[test]
+    fn explicit_rotation_only() {
+        for (strategy, accepted) in [
+            ("", false),
+            (", strategy: consistent-hashing", false),
+            (", strategy: round-robin", true),
+        ] {
+            let y=format!("proxies: [{{name: a, type: http, server: localhost, port: 1080}}]\nproxy-groups: [{{name: g, type: load-balance, proxies: [a]{strategy}}}]");
+            let s = decode_subscription(y.as_bytes()).unwrap().0;
+            assert_eq!(!s.groups.is_empty(), accepted);
+        }
+    }
     #[test]
     fn websocket_proxy_roundtrip() {
         for (kind, auth) in [

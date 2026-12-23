@@ -15,6 +15,14 @@ pub(crate) async fn trace<T>(f: impl std::future::Future<Output = T>) -> T {
     TRACE.scope(NEXT.fetch_add(1, Ordering::Relaxed), f).await
 }
 
+pub fn tun_overflow() {
+    static DROPS: AtomicU32 = AtomicU32::new(0);
+    let drops = DROPS.fetch_add(1, Ordering::Relaxed).wrapping_add(1);
+    if drops.is_power_of_two() {
+        code("VPN 入站队列已满，进程累计丢包", drops as i32);
+    }
+}
+
 pub fn unsupported_clash_rules() {
     event("此 Clash 订阅无可用完整规则或超出上限，保留原路由");
 }

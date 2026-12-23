@@ -120,6 +120,7 @@ pub(super) struct Report {
     pub done: usize,
     // Each slot includes the fixed-outbound offset. 0 pending, -1 failed, >0 ms.
     pub delays: Vec<i32>,
+    pub rotating: usize,
     pub switched: bool,
     pub switch_error: bool,
     #[serde(rename = "review_round")]
@@ -165,6 +166,7 @@ impl Monitor {
             log::event("未能保存自动切换设置");
         }
         self.stop();
+        outbound.clear_rotation();
     }
     pub fn stop(&mut self) {
         let mut report = self.report.lock().unwrap();
@@ -174,6 +176,7 @@ impl Monitor {
         report.running = false;
         report.automatic = false;
         report.current_delay = None;
+        report.rotating = 0;
         report.switched = false;
         report.switch_error = false;
         if let Some(worker) = self.worker.take() {
@@ -249,6 +252,7 @@ impl Monitor {
             self.revision = self.revision.wrapping_add(1);
             drop(report);
             self.stop();
+            outbound.clear_rotation();
             outbound.remap_selection();
             let options = self.report.lock().unwrap().options.clone();
             if auto && !options.indices(outbound).is_empty() {
@@ -262,6 +266,7 @@ impl Monitor {
 
     pub fn start(&mut self, outbound: Arc<DynOutbound>, automatic: bool) {
         self.stop();
+        outbound.clear_rotation();
         let generation = {
             let mut report = self.report.lock().unwrap();
             report.automatic = automatic;
@@ -273,6 +278,11 @@ impl Monitor {
         let state = self.report.clone();
         self.worker = Some(tokio::spawn(async move {
             let options = state.lock().unwrap().options.clone();
+            let rotate = outbound.proxy_list.load().2.iter().any(|p| {
+                Some(p.group) == options.group
+                    && options.policy.as_ref() == Some(&p.name)
+                    && p.kind == "load-balance"
+            });
             loop {
                 let first = outbound.fixed_outbounds.len();
                 let indices = {
@@ -332,7 +342,21 @@ impl Monitor {
                         .map(|i| report.delays[*i])
                         .collect::<Vec<_>>();
                     let winner = choose(&ordered, options.fallback).map(|i| indices[i]);
-                    if let Some(idx) = winner {
+                    if rotate {
+                        let healthy = indices
+                            .iter()
+                            .copied()
+                            .filter(|&i| report.delays[i] > 0)
+                            .collect::<Vec<_>>();
+                        if outbound.rotate(&healthy) {
+                            report.rotating = healthy.len();
+                            report.switched = true;
+                        } else {
+                            outbound.clear_rotation();
+                            report.rotating = 0;
+                            report.switch_error = !healthy.is_empty();
+                        }
+                    } else if let Some(idx) = winner {
                         // Only install a chain that passed the full HTTPS check.
                         match outbound.manual_select(idx) {
                             Ok(()) => report.switched = true,
@@ -345,7 +369,7 @@ impl Monitor {
                 // Avoid repeatedly scanning the whole subscription on mobile data.
                 loop {
                     sleep(INTERVAL).await;
-                    if !applied {
+                    if !applied || rotate {
                         break;
                     }
                     let current = outbound.current.load_full();

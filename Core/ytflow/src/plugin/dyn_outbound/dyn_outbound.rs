@@ -20,7 +20,18 @@ pub(super) struct Policy {
     pub kind: String,
     pub indices: Vec<usize>,
 }
+use std::sync::atomic::{AtomicUsize, Ordering};
+type Chain = Arc<Option<super::select::Selection>>;
+
+struct Rotation {
+    tcp: Vec<Chain>,
+    udp: Vec<Chain>,
+    next_tcp: AtomicUsize,
+    next_udp: AtomicUsize,
+}
+
 pub struct DynOutbound {
+    rotation: arc_swap::ArcSwapOption<Rotation>,
     pub(super) read_leaf: fn(&str) -> Result<Option<Vec<u8>>, ()>,
     pub(super) read_compatibility: fn(&str) -> bool,
     pub(super) db: Database,
@@ -45,6 +56,7 @@ impl DynOutbound {
         udp_next: Weak<dyn DatagramSessionFactory>,
     ) -> Self {
         Self {
+            rotation: Default::default(),
             read_leaf: super::select::local_leaf,
             read_compatibility: super::select::local_compatibility,
             db,
@@ -67,6 +79,55 @@ impl DynOutbound {
     pub fn with_compatibility_reader(mut self, read: fn(&str) -> bool) -> Self {
         self.read_compatibility = read;
         self
+    }
+
+    pub(super) fn clear_rotation(&self) {
+        self.rotation.store(None);
+    }
+
+    pub(super) fn rotate(&self, healthy: &[usize]) -> bool {
+        if healthy.is_empty() || healthy.len() > 16 {
+            return false;
+        }
+        // Construct the entire replacement first. A flow keeps its own chain
+        // while dialing, even when the next health check replaces this pool.
+        let mut tcp = vec![];
+        let mut udp = vec![];
+        for &i in healthy {
+            let Ok(selection) = self.load_proxy(i) else {
+                return false;
+            };
+            let datagrams = selection.has_udp;
+            let chain = Arc::new(Some(selection));
+            if datagrams {
+                udp.push(chain.clone());
+            }
+            tcp.push(chain);
+        }
+        self.current.store(tcp[0].clone());
+        self.rotation.store(Some(Arc::new(Rotation {
+            tcp,
+            udp,
+            next_tcp: AtomicUsize::new(0),
+            next_udp: AtomicUsize::new(0),
+        })));
+        true
+    }
+
+    fn next_chain(&self, datagram: bool) -> Chain {
+        let guard = self.rotation.load();
+        let Some(rotation) = guard.as_ref() else {
+            return self.current.load_full();
+        };
+        let (chains, cursor) = if datagram {
+            (&rotation.udp, &rotation.next_udp)
+        } else {
+            (&rotation.tcp, &rotation.next_tcp)
+        };
+        if chains.is_empty() {
+            return Arc::new(None);
+        }
+        chains[cursor.fetch_add(1, Ordering::Relaxed) % chains.len()].clone()
     }
 
     pub fn load_proxies(&self) -> DataResult<()> {
@@ -142,7 +203,7 @@ impl StreamOutboundFactory for DynOutbound {
         context: &mut FlowContext,
         initial_data: &'_ [u8],
     ) -> FlowResult<(Box<dyn Stream>, Buffer)> {
-        let current = self.current.load_full();
+        let current = self.next_chain(false);
         let Some(selected) = current.as_ref() else {
             log::event("TCP 无已加载节点，请手动选择");
             return Err(FlowError::NoOutbound);
@@ -164,7 +225,7 @@ impl StreamOutboundFactory for DynOutbound {
 #[async_trait]
 impl DatagramSessionFactory for DynOutbound {
     async fn bind(&self, context: Box<FlowContext>) -> FlowResult<Box<dyn DatagramSession>> {
-        let current = self.current.load_full();
+        let current = self.next_chain(true);
         let Some(selected) = current.as_ref() else {
             log::event("UDP 无已加载节点，请手动选择");
             return Err(FlowError::NoOutbound);
