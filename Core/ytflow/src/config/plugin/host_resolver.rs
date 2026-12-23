@@ -21,6 +21,7 @@ struct DohSpec<'a> {
 
 #[derive(Deserialize)]
 struct HostResolverConfig<'a> {
+    ipv6: Option<bool>,
     #[serde(borrow, default)]
     doh: Vec<DohSpecConfig<'a>>,
     #[serde(borrow)]
@@ -31,6 +32,7 @@ struct HostResolverConfig<'a> {
 
 #[cfg_attr(not(feature = "plugins"), allow(dead_code))]
 pub struct HostResolverFactory<'a> {
+    ipv6: bool,
     doh: Vec<DohSpec<'a>>,
     udp: Vec<&'a str>,
     _tcp: Vec<&'a str>,
@@ -77,6 +79,7 @@ impl<'de> HostResolverFactory<'de> {
             .collect();
         Ok(ParsedPlugin {
             factory: HostResolverFactory {
+                ipv6: config.ipv6.unwrap_or(true),
                 doh,
                 udp: config.udp,
                 _tcp: config.tcp,
@@ -129,7 +132,7 @@ impl<'de> Factory for HostResolverFactory<'de> {
                         None
                     }
                 });
-            host_resolver::HostResolver::new(udp, doh)
+            host_resolver::HostResolver::new(udp, doh).with_ipv6(self.ipv6)
         });
         set.errors.extend(errors);
         set.fully_constructed

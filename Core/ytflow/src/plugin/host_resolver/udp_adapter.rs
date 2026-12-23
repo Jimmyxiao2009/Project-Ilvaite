@@ -74,7 +74,14 @@ impl UdpSocket for FlowDatagramSocket {
 
         let (_dest, chunk) = ready!(session.as_mut().poll_recv_from(cx))
             .ok_or_else(|| io::Error::new(io::ErrorKind::ConnectionReset, "UDP recv error"))?;
-        buf[..chunk.len()].copy_from_slice(&chunk);
+        buf.get_mut(..chunk.len())
+            .ok_or_else(|| {
+                io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "DNS reply exceeds receive buffer",
+                )
+            })?
+            .copy_from_slice(&chunk);
         // Cheat trust_dns_resolver as if the packet comes from the remote peer
         let dest = SocketAddr::new(index.to_ne_bytes().into(), 53);
         Poll::Ready(Ok((chunk.len(), dest)))

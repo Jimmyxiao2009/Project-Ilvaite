@@ -157,37 +157,9 @@ impl DynOutbound {
                 continue;
             }
             let definitions = data::Proxy::policy_groups(g.id, &conn)?;
-            let mut group_names = std::collections::BTreeMap::new();
-            for d in &definitions {
-                *group_names.entry(&d.name).or_insert(0usize) += 1;
-            }
-            for d in &definitions {
-                if group_names.get(&d.name) != Some(&1) || d.members.is_empty() {
-                    continue;
-                }
-                let mut seen = std::collections::BTreeSet::new();
-                let indices = d
-                    .members
-                    .iter()
-                    .map(|name| {
-                        if matches!(name.as_str(), "DIRECT" | "REJECT" | "GLOBAL")
-                            || group_names.contains_key(name)
-                            || !seen.insert(name)
-                        {
-                            return None;
-                        }
-                        names.get(&(g.id.0, name.as_str())).copied().flatten()
-                    })
-                    .collect::<Option<Vec<_>>>();
-                if let Some(indices) = indices {
-                    policies.push(Policy {
-                        group: g.id.0,
-                        name: d.name.clone(),
-                        kind: d.kind.clone(),
-                        indices,
-                    });
-                }
-            }
+            policies.extend(resolve_policies(g.id.0, &definitions, |name| {
+                names.get(&(g.id.0, name)).copied()
+            }));
         }
         conn.commit()?;
         self.proxy_list
@@ -242,4 +214,98 @@ impl DatagramSessionFactory for DynOutbound {
         })
         .await
     }
+}
+
+// A singleton selector delegates to its child. Nested fallback groups keep
+// depth-first failover order, nested latency groups compare the same probes.
+// Do not flatten a weighted pool or change the meaning of a mixed policy.
+fn resolve_policies(
+    group: u32,
+    definitions: &[data::ClashGroup],
+    lookup: impl Fn(&str) -> Option<Option<usize>>,
+) -> Vec<Policy> {
+    use std::collections::{BTreeMap, BTreeSet};
+    let mut groups = BTreeMap::new();
+    for d in definitions {
+        groups
+            .entry(d.name.as_str())
+            .and_modify(|v| *v = None)
+            .or_insert(Some(d));
+    }
+    let resolve = |d: &data::ClashGroup| -> Option<Policy> {
+        if lookup(&d.name).is_some() || groups.get(d.name.as_str())?.is_none() {
+            return None;
+        }
+        let mut stack = vec![(d.name.as_str(), 0usize)];
+        let mut visited = BTreeSet::new();
+        let mut seen = BTreeSet::new();
+        let mut indices = Vec::new();
+        let mut kind = None;
+        while let Some((name, depth)) = stack.pop() {
+            if depth > 16 || matches!(name, "DIRECT" | "REJECT" | "GLOBAL") {
+                return None;
+            }
+            if let Some(child) = groups.get(name) {
+                let child = child.as_ref()?;
+                if !visited.insert(name) || lookup(name).is_some() || child.members.is_empty() {
+                    return None;
+                }
+                if child.members.len() > 1 {
+                    let next = child.kind.as_str();
+                    if kind.is_some_and(|k| k != next || k == "load-balance") {
+                        return None;
+                    }
+                    kind = Some(next);
+                }
+                if stack.len() + child.members.len() > 4608 {
+                    return None;
+                }
+                stack.extend(child.members.iter().rev().map(|v| (v.as_str(), depth + 1)));
+            } else {
+                let idx = lookup(name)??;
+                if !seen.insert(idx) || indices.len() >= 4096 {
+                    return None;
+                }
+                indices.push(idx);
+            }
+        }
+        let kind = kind.unwrap_or(&d.kind);
+        if indices.is_empty() || (kind == "load-balance" && indices.len() > 16) {
+            return None;
+        }
+        Some(Policy {
+            group,
+            name: d.name.clone(),
+            kind: kind.into(),
+            indices,
+        })
+    };
+    definitions.iter().filter_map(resolve).collect()
+}
+
+#[test]
+fn nested_health_order_and_cycle_guard() {
+    let g = |name: &str, kind: &str, names: &[&str]| data::ClashGroup {
+        name: name.into(),
+        kind: kind.into(),
+        members: names.iter().map(|n| n.to_string()).collect(),
+    };
+    let result = resolve_policies(
+        7,
+        &[
+            g("outer", "select", &["top"]),
+            g("top", "fallback", &["a", "inner"]),
+            g("inner", "fallback", &["c", "b"]),
+            g("mixed", "url-test", &["inner", "a"]),
+            g("cycle", "select", &["other"]),
+            g("other", "select", &["cycle"]),
+            g("duplicate", "select", &["a", "a"]),
+            g("missing", "fallback", &["not-found"]),
+        ],
+        |k| ["a", "b", "c"].iter().position(|s| *s == k).map(Some),
+    );
+    assert_eq!(result.len(), 3);
+    assert_eq!(result[0].kind, "fallback");
+    assert_eq!(result[0].indices, [0, 2, 1]);
+    assert_eq!(result[2].indices, [2, 1]);
 }

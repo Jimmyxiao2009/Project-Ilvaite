@@ -463,7 +463,7 @@ async fn mixed(root: &std::path::Path) {
             yaml.push_str(&format!("  - {{name: node-{i}, type: anytls, server: 127.0.0.1, port: {port}, password: test-pass, sni: localhost, udp: true, {field}, alpn: [h2, http/1.1]}}\n"));
         }
         yaml.push_str("  - {name: offline, type: http, server: 127.0.0.1, port: 1}\n");
-        let original = "proxy-providers:\n  lab: {type: http, url: 'https://example.invalid/fixture'}\nproxy-groups:\n  - {name: round, type: load-balance, strategy: round-robin, use: [lab]}\n";
+        let original = "proxy-providers:\n  lab: {type: http, url: 'https://example.invalid/fixture'}\nproxy-groups:\n  - {name: round, type: select, proxies: [pool]}\n  - {name: pool, type: load-balance, strategy: round-robin, use: [lab]}\n";
         let yaml = ytflow_app_util::subscription::providers::resolve(
             original,
             "https://example.invalid",
@@ -472,7 +472,7 @@ async fn mixed(root: &std::path::Path) {
         .unwrap();
         let (sub, _) = decode_subscription(yaml.as_bytes()).unwrap();
         assert_eq!(sub.proxies.len(), 4);
-        assert_eq!(sub.groups.len(), 1);
+        assert_eq!(sub.groups.len(), 2);
         let mut profile = Some(CachedProfile {
             original_source: Some(original.into()),
             source: yaml,
@@ -799,6 +799,7 @@ async fn route_matrix(
         }
     }
     let ports: Vec<u16> = ports.split(',').map(|s| s.parse().unwrap()).collect();
+    dns_round_trip(&direct_udp).await;
     let stats = [StatHandle::default(), StatHandle::default()];
     let proxy_tcp: Arc<dyn StreamOutboundFactory> = proxy.clone();
     let proxy_udp: Arc<dyn DatagramSessionFactory> = proxy;
@@ -833,12 +834,15 @@ async fn route_matrix(
         ("direct", builder.add_action(action(0)).unwrap()),
         ("proxy", builder.add_action(action(1)).unwrap()),
     ]);
-    let rules = RuleSet::load_quanx_filter(
-        ["IP-CIDR,127.0.0.0/8,direct", "final,proxy"].into_iter(),
-        &map,
-        None,
-    )
-    .unwrap();
+    // Resolve a provider-backed rule through the same cached YAML path as the phone.
+    use ytflow_app_util::subscription::{cached_rules, providers};
+    let origin = "https://lab.invalid/sub";
+    let config="proxies: [{type: http, name: sample, server: example.org, port: 8080}]\nrule-providers:\n  loop: {type: http, behavior: ipcidr, url: 'https://lab.invalid/ips'}\nrules: ['GEOSITE,cn,DIRECT','RULE-SET,loop,DIRECT','MATCH,PROXY']";
+    let resolved =
+        providers::resolve(config, origin, &["payload: ['127.0.0.0/8']".into()]).unwrap();
+    let (lines, _) =
+        ytflow::config::plugin::phone_rules(&cached_rules(&resolved).unwrap(), &[]).unwrap();
+    let rules = RuleSet::load_quanx_filter(lines.iter().map(String::as_str), &map, None).unwrap();
     let route = Arc::new_cyclic(|me| builder.build(rules, action(0), me.clone()));
     let choice = |name: &str, a: Action| switch::Choice {
         name: name.to_owned(),
@@ -912,4 +916,48 @@ async fn route_matrix(
         assert_eq!(count(1 - exit), before[1 - exit]);
         println!("PASS native route mode {mode} af {af} TCP echo + UDP DNS exit {exit}");
     }
+}
+
+async fn dns_round_trip(next: &Arc<dyn DatagramSessionFactory>) {
+    use ytflow::plugin::{host_resolver::HostResolver, redirect::DatagramSessionRedirectFactory};
+    let socket = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    let dest = socket.local_addr().unwrap();
+    let relay: Arc<dyn DatagramSessionFactory> = Arc::new(DatagramSessionRedirectFactory {
+        remote_peer: move || dest.into(),
+        next: Arc::downgrade(next),
+    });
+    let service = tokio::spawn(async move {
+        for kind in [1u8, 28] {
+            let mut question = [0; 2048];
+            let (size, peer) = socket.recv_from(&mut question).await.unwrap();
+            let end = 12 + question[12..size].iter().position(|&b| b == 0).unwrap() + 5;
+            assert_eq!(question[end - 3], kind);
+            let mut reply = question[..end].to_vec();
+            reply[2..12].copy_from_slice(&[0x81, 0x80, 0, 1, 0, 1, 0, 0, 0, 0]);
+            reply.extend_from_slice(&[0xc0, 12, 0, kind, 0, 1, 0, 0, 0, 30, 0]);
+            if kind == 1 {
+                reply.extend_from_slice(&[4, 192, 0, 2, 10])
+            } else {
+                reply.push(16);
+                reply.extend_from_slice(&std::net::Ipv6Addr::LOCALHOST.octets());
+            }
+            socket.send_to(&reply, peer).await.unwrap();
+        }
+    });
+    let dns = HostResolver::new([Arc::downgrade(&relay)], []).with_ipv6(false);
+    assert!(dns
+        .resolve_ipv6("www.example.org".into())
+        .await
+        .unwrap()
+        .is_empty());
+    let a = dns.resolve_ipv4("www.example.org".into()).await.unwrap();
+    assert_eq!(a[0].octets(), [192, 0, 2, 10]);
+    let aaaa = dns
+        .with_ipv6(true)
+        .resolve_ipv6("www.example.org".into())
+        .await
+        .unwrap();
+    assert_eq!(aaaa[0], std::net::Ipv6Addr::LOCALHOST);
+    service.await.unwrap();
+    println!("PASS real DNS A/AAAA over loopback HostResolver, IPv6 off/on and UDP redirect");
 }

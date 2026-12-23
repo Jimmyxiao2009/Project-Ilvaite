@@ -329,14 +329,31 @@ impl VpnPlugIn {
             };
             if installed < 8
                 && ytflow_app_util::subscription::cached_rules(&text).is_some_and(|lines| {
-                    ytflow::config::plugin::add_phone_clash(
+                    let created = group.created_at.to_string();
+                    let installed = ytflow::config::plugin::add_phone_clash(
                         &mut all_plugins,
                         group.id.0,
-                        &group.created_at.to_string(),
+                        &created,
                         &group.name,
                         &lines,
                         &groups,
-                    )
+                    );
+                    if installed {
+                        if let Some(dns) =
+                            ytflow_app_util::subscription::providers::cached_dns(&text)
+                        {
+                            ytflow::config::plugin::add_phone_clash_with_dns(
+                                &mut all_plugins,
+                                group.id.0,
+                                &created,
+                                &group.name,
+                                &lines,
+                                &groups,
+                                Some(&dns),
+                            );
+                        }
+                    }
+                    installed
                 })
             {
                 installed += 1;

@@ -57,7 +57,12 @@ namespace winrt::YtFlowApp::implementation
                         name = emptyPreset ? L"按配置 · 无规则" : L"智能分流";
                         detail = emptyPreset ? L"此配置默认走代理，按地区分流请选大陆直连" : L"按配置中的规则决定直连或代理";
                     }
-                    if (choice.name.rfind("Clash#", 0) == 0) name = hstring{L"订阅规则 · "} + to_hstring(choice.name.substr(0, choice.name.find('@')));
+                    if (choice.name.rfind("Clash#", 0) == 0)
+                    {
+                        auto const withDns = choice.name.find("/dns-") != std::string::npos;
+                        name = hstring{withDns ? L"订阅规则和 DNS · " : L"订阅规则 · "} +
+                               to_hstring(choice.name.substr(0, choice.name.find('@')));
+                    }
                     if (choice.name == "OfflineCN")
                     {
                         name = L"大陆直连 · 离线 GeoIP";

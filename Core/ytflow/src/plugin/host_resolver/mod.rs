@@ -28,12 +28,17 @@ impl RuntimeProvider for FlowRuntime {
 }
 
 pub struct HostResolver {
+    ipv6: bool,
     inner: AsyncResolver<GenericConnection, GenericConnectionProvider<FlowRuntime>>,
     factory_ids: Vec<u32>,
     _doh: Vec<Arc<doh_adapter::DohDatagramAdapterFactory>>,
 }
 
 impl HostResolver {
+    pub fn with_ipv6(mut self, enabled: bool) -> Self {
+        self.ipv6 = enabled;
+        self
+    }
     pub fn new(
         datagram_hosts: impl IntoIterator<Item = Weak<dyn DatagramSessionFactory>>,
         doh: impl IntoIterator<Item = doh_adapter::DohDatagramAdapterFactory>,
@@ -87,6 +92,7 @@ impl HostResolver {
             inner,
             factory_ids,
             _doh: doh_factories,
+            ipv6: true,
         }
     }
 }
@@ -120,6 +126,9 @@ impl Resolver for HostResolver {
         Ok(res)
     }
     async fn resolve_ipv6(&self, mut domain: String) -> ResolveResultV6 {
+        if !self.ipv6 {
+            return Ok(Default::default());
+        }
         if !domain.ends_with('.') {
             domain.push('.');
         }

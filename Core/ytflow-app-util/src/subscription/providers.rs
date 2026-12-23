@@ -307,8 +307,12 @@ pub fn resolve(text: &str, parent: &str, bodies: &[String]) -> Option<String> {
         }
     }
     // Preserve the original document separately in the subscription cache.
+    let dns = root
+        .get("dns")
+        .map(|d| format!("dns: {d}\n"))
+        .unwrap_or_default();
     let result = format!(
-        "proxies: {proxies}\nproxy-groups: {groups}\nrules: {}\n",
+        "proxies: {proxies}\nproxy-groups: {groups}\nrules: {}\n{dns}",
         Value::Array(rules)
     );
     if result.len() > LIMIT {
@@ -326,6 +330,48 @@ pub fn resolve(text: &str, parent: &str, bodies: &[String]) -> Option<String> {
         return None;
     }
     Some(result)
+}
+
+/// Only offer a separate resolver choice for a complete supported upstream list.
+/// DNS listener and synthetic addresses remain managed by the native VPN.
+pub fn cached_dns(text: &str) -> Option<ytflow::config::plugin::PhoneDns> {
+    if !text.contains("dns") {
+        return None;
+    }
+    let root = provider_document(text)?;
+    let dns = root.get("dns")?;
+    if dns.get("enable")?.as_str()? != "true" {
+        return None;
+    }
+    for key in dns.as_object()?.keys() {
+        if !matches!(
+            key.as_str(),
+            "enable"
+                | "nameserver"
+                | "ipv6"
+                | "listen"
+                | "enhanced-mode"
+                | "fake-ip-range"
+                | "fake-ip-filter"
+                | "default-nameserver"
+        ) {
+            return None;
+        }
+    }
+    let servers = array(dns, "nameserver")?;
+    if !(1..=4).contains(&servers.len()) {
+        return None;
+    }
+    let servers = servers
+        .iter()
+        .map(|v| v.as_str().map(str::to_owned))
+        .collect::<Option<Vec<_>>>()?;
+    let ipv6 = match dns.get("ipv6").map_or(Some("false"), Value::as_str)? {
+        "false" => false,
+        "true" => true,
+        _ => return None,
+    };
+    Some(ytflow::config::plugin::PhoneDns { servers, ipv6 })
 }
 
 #[cfg(test)]
@@ -375,6 +421,12 @@ rules:
             ]
         );
         assert!(output.contains("0001"));
+        let with_dns=format!("{TEXT}dns: {{enable: true, ipv6: true, nameserver: [1.1.1.1, 'https://223.5.5.5/dns-query']}}");
+        let resolved = resolve(&with_dns, PARENT, &bodies()).unwrap();
+        let dns = cached_dns(&resolved).unwrap();
+        assert_eq!(dns.servers.len(), 2);
+        assert!(dns.ipv6);
+        assert!(cached_dns(&with_dns.replace("ipv6: true", "fallback: [8.8.8.8]")).is_none());
         assert!(plan(&output, PARENT).unwrap().is_empty());
     }
     #[test]

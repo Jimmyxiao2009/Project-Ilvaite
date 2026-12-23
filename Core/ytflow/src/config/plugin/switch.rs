@@ -372,6 +372,18 @@ pub fn add_phone_clash(
     lines: &[String],
     groups: &[crate::data::ClashGroup],
 ) -> bool {
+    add_phone_clash_with_dns(plugins, group, created, label, lines, groups, None)
+}
+
+pub fn add_phone_clash_with_dns(
+    plugins: &mut Vec<Plugin>,
+    group: u32,
+    created: &str,
+    label: &str,
+    lines: &[String],
+    groups: &[crate::data::ClashGroup],
+    dns: Option<&super::PhoneDns>,
+) -> bool {
     use super::rule_dispatcher::{Action, ResourceSource, RuleDispatcherConfig};
     use std::collections::BTreeMap;
     let Some((lines, alias)) = phone_rules(lines, groups) else {
@@ -388,7 +400,39 @@ pub fn add_phone_clash(
     {
         return false;
     }
-    let name = format!("ilvaite-clash-{group}");
+    let mut name = format!("ilvaite-clash-{group}");
+    let mut key = format!("Clash#{group}@{created}");
+    let mut extra = Vec::new();
+    let mut description = "DNS 沿用本机配置".to_owned();
+    if let Some(dns) = dns {
+        use std::hash::{Hash, Hasher};
+        let mut hash = std::collections::hash_map::DefaultHasher::new();
+        dns.servers.hash(&mut hash);
+        dns.ipv6.hash(&mut hash);
+        key.push_str(&format!("/dns-{:x}", hash.finish()));
+        name.push_str("-subscription");
+        if !plugins
+            .iter()
+            .any(|p| p.name == "phy" && p.plugin == "netif")
+        {
+            return false;
+        }
+        let Some(graph) = dns.plugins(&name) else {
+            return false;
+        };
+        if graph
+            .iter()
+            .any(|n| plugins.iter().any(|p| p.name == n.name))
+        {
+            return false;
+        }
+        extra = graph;
+        description = format!(
+            "订阅 DNS 直连 · {}{}",
+            dns.servers.join("、"),
+            if dns.ipv6 { "" } else { " · 仅 A 查询" }
+        );
+    }
     if plugins.iter().any(|p| p.name == name) {
         return false;
     }
@@ -401,7 +445,11 @@ pub fn add_phone_clash(
     let Ok(base) = parse_param::<RuleDispatcherConfig, _>(&base.name, &base.param) else {
         return false;
     };
-    let resolver = base.resolver.map(str::to_owned);
+    let resolver = if dns.is_some() {
+        Some(format!("{name}-dns.resolver"))
+    } else {
+        base.resolver.map(str::to_owned)
+    };
     let Some(switch) = plugins
         .iter_mut()
         .find(|p| p.name == "rule-switch" && p.plugin == "switch" && p.plugin_version == 0)
@@ -429,7 +477,22 @@ pub fn add_phone_clash(
         udp: Some(udp),
         resolver: None,
     };
-    let proxy = action("proxy-forward.tcp", "resolve-proxy.udp");
+    let direct_tcp = format!("{name}-direct.tcp");
+    let direct_udp = format!("{name}-direct.udp");
+    let proxy_udp = format!("{name}-proxy.udp");
+    let proxy = action(
+        "proxy-forward.tcp",
+        if dns.is_some() {
+            &proxy_udp
+        } else {
+            "resolve-proxy.udp"
+        },
+    );
+    let direct = if dns.is_some() {
+        action(&direct_tcp, &direct_udp)
+    } else {
+        action("direct-forward.tcp", "resolve-local.udp")
+    };
     let dispatcher = RuleDispatcherConfig {
         resolver: resolver.as_deref(),
         source: ResourceSource::Literal {
@@ -439,7 +502,7 @@ pub fn add_phone_clash(
         geoip: None,
         actions: BTreeMap::from([
             ("proxy", proxy.clone()),
-            ("direct", action("direct-forward.tcp", "resolve-local.udp")),
+            ("direct", direct),
             ("reject", action("reject.tcp", "reject.udp")),
         ]),
         rules: BTreeMap::from([
@@ -460,9 +523,9 @@ pub fn add_phone_clash(
             .collect::<String>()
     };
     config.choices.push(Choice {
-        name: format!("Clash#{group}@{created}"),
+        name: key,
         description: format!(
-            "{} · {} 使用当前节点，DNS 沿用本机配置",
+            "{} · {} 使用当前节点，{description}",
             clean(label),
             clean(&alias)
         ),
@@ -476,6 +539,7 @@ pub fn add_phone_clash(
         return false;
     };
     switch.param = updated;
+    plugins.extend(extra);
     plugins.push(Plugin {
         id: None,
         name,
@@ -630,6 +694,42 @@ mod phone_tests {
         assert_eq!(r.actions["direct"].udp, Some("resolve-local.udp"));
         assert_eq!(r.actions["proxy"].tcp, Some("proxy-forward.tcp"));
         assert_eq!(r.resolver, Some("doh-resolver.resolver"));
+        p.push(Plugin {
+            id: None,
+            name: "phy".into(),
+            plugin: "netif".into(),
+            plugin_version: 0,
+            param: vec![],
+        });
+        let dns = super::super::PhoneDns {
+            servers: vec!["1.1.1.1".into()],
+            ipv6: false,
+        };
+        assert!(add_phone_clash_with_dns(
+            &mut p,
+            9,
+            "date",
+            "test",
+            &lines,
+            &[],
+            Some(&dns)
+        ));
+        let last = p.last().unwrap();
+        let r: RuleDispatcherConfig = parse_param(&last.name, &last.param).unwrap();
+        assert_eq!(
+            r.resolver,
+            Some("ilvaite-clash-9-subscription-dns.resolver")
+        );
+        assert_eq!(
+            r.actions["direct"].tcp,
+            Some("ilvaite-clash-9-subscription-direct.tcp")
+        );
+        assert_eq!(
+            r.actions["proxy"].udp,
+            Some("ilvaite-clash-9-subscription-proxy.udp")
+        );
+        let parsed = SwitchFactory::parse(&p[2]).unwrap().factory.config;
+        assert!(parsed.choices[4].name.starts_with("Clash#9@date/dns-"));
     }
 
     #[test]
