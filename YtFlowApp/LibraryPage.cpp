@@ -6,6 +6,7 @@
 
 #include "winrt\Windows.Web.Http.Headers.h"
 #include <ranges>
+#include "winrt\Windows.Web.Http.Filters.h"
 
 #include "CoreFfi.h"
 #include "CoreProxy.h"
@@ -275,6 +276,21 @@ namespace winrt::YtFlowApp::implementation
         }
         return client;
     }
+    static nlohmann::json ResolveClashDependencies(std::string const &parent, std::string const &source,
+                                                    nlohmann::json const &bodies)
+    {
+        try
+        {
+            auto const request = nlohmann::json::to_cbor(nlohmann::json::array({parent, source, bodies}));
+            return unwrap_ffi_buffer<nlohmann::json>(
+                ytflow_core::ytflow_app_subscription_providers(request.data(), request.size()));
+        }
+        catch (FfiException const &)
+        {
+            throw hresult_invalid_argument(L"订阅引用的节点或规则集无法使用。请检查 HTTPS 来源、节点格式和规则类型。");
+        }
+    }
+
     IAsyncAction LibraryPage::DownloadSubscriptionProxies(Windows::Web::Http::HttpClient client, Uri uri,
                                                           char const *formatInput,
                                                           std::shared_ptr<SubscriptionDownloadDecodeResult> result)
@@ -305,8 +321,53 @@ namespace winrt::YtFlowApp::implementation
         auto const body = co_await res.Content().ReadAsStringAsync();
         co_await resume_background();
         auto const resStr = to_string(body);
+        std::string resolved;
+        if ((!format || std::string_view(format) == "clash") &&
+            (resStr.find("proxy-providers") != std::string::npos || resStr.find("rule-providers") != std::string::npos))
+        {
+            using namespace Windows::Web::Http::Filters;
+            using namespace Windows::Storage::Streams;
+            auto const parent = to_string(uri.AbsoluteUri());
+            auto const plan = ResolveClashDependencies(parent, resStr, nullptr).get<std::vector<std::string>>();
+            if (!plan.empty())
+            {
+                HttpBaseProtocolFilter filter;
+                filter.AllowAutoRedirect(false);
+                filter.AllowUI(false);
+                filter.CookieUsageBehavior(HttpCookieUsageBehavior::NoCookies);
+                filter.CacheControl().ReadBehavior(HttpCacheReadBehavior::MostRecent);
+                HttpClient dependencyClient{filter};
+                std::vector<std::string> bodies;
+                size_t remaining = 4u * 1024u * 1024u - resStr.size();
+                for (auto const &address : plan)
+                {
+                    auto const response = co_await dependencyClient.GetAsync(
+                        Uri{to_hstring(address)}, HttpCompletionOption::ResponseHeadersRead);
+                    if (response.StatusCode() != HttpStatusCode::Ok)
+                        throw hresult_error(E_FAIL, L"下载订阅依赖失败，HTTP " +
+                            to_hstring(static_cast<int32_t>(response.StatusCode())));
+                    auto const stream = co_await response.Content().ReadAsInputStreamAsync();
+                    Windows::Storage::Streams::Buffer buffer{32768};
+                    std::string data;
+                    for (;;)
+                    {
+                        auto const part = co_await stream.ReadAsync(buffer, buffer.Capacity(), InputStreamOptions::Partial);
+                        if (part.Length() == 0) break;
+                        if (part.Length() > remaining)
+                            throw hresult_invalid_argument(L"订阅和引用资源总计超过 4 MiB。");
+                        remaining -= part.Length();
+                        data.append(reinterpret_cast<char const *>(part.data()), part.Length());
+                    }
+                    stream.Close();
+                    bodies.push_back(std::move(data));
+                }
+                co_await resume_background();
+                resolved = ResolveClashDependencies(parent, resStr, bodies).get<std::string>();
+            }
+        }
         uint32_t skipped{};
-        auto proxies = DecodeSubscriptionProxies(resStr, format, skipped, true);
+        auto proxies = DecodeSubscriptionProxies(resolved.empty() ? resStr : resolved, format, skipped, true,
+            resolved.empty() ? std::string_view{} : std::string_view{resStr});
         if (formatInput && skipped)
             throw hresult_invalid_argument(hstring{L"有 "} + to_hstring(skipped) + L" 个节点无法解析，已保留原列表。");
         if (!proxies.has_value() || format == nullptr)

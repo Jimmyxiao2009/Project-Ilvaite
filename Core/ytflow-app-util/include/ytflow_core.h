@@ -236,6 +236,8 @@ struct ytflow_result ytflow_app_share_link_encode(const uint8_t *proxy, uintptr_
 
 struct ytflow_result ytflow_app_subscription_userinfo_header_decode(const char *header);
 
+struct ytflow_result ytflow_app_subscription_providers(const uint8_t *request, uintptr_t len);
+
 struct ytflow_result ytflow_app_subscription_decode(const uint8_t *subscription,
                                                     uintptr_t subscription_len,
                                                     const char **format);

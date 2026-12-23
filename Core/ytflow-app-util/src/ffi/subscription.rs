@@ -48,3 +48,22 @@ pub unsafe extern "C" fn ytflow_app_subscription_decode_with_format(
         decode_subscription_with_format(subscription, format).map(|s| serialize_buffer(&s))
     }))
 }
+
+/// CBOR [parent, source, null | bodies]. No network access from the core.
+#[no_mangle]
+pub unsafe extern "C" fn ytflow_app_subscription_providers(
+    request: *const u8,
+    len: usize,
+) -> ytflow_result {
+    ytflow_result::catch_result_unwind(AssertUnwindSafe(move || {
+        use crate::subscription::providers::{plan, resolve};
+        let data = std::slice::from_raw_parts(request, len);
+        let (parent, text, bodies): (&str, &str, Option<Vec<String>>) =
+            cbor4ii::serde::from_slice(data).map_err(|_| DecodeError::InvalidEncoding)?;
+        match bodies {
+            None => plan(text, parent).map(|v| serialize_buffer(&v)),
+            Some(bodies) => resolve(text, parent, &bodies).map(|v| serialize_buffer(&v)),
+        }
+        .ok_or(DecodeError::UnknownValue("Clash provider"))
+    }))
+}

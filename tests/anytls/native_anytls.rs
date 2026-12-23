@@ -463,11 +463,18 @@ async fn mixed(root: &std::path::Path) {
             yaml.push_str(&format!("  - {{name: node-{i}, type: anytls, server: 127.0.0.1, port: {port}, password: test-pass, sni: localhost, udp: true, {field}, alpn: [h2, http/1.1]}}\n"));
         }
         yaml.push_str("  - {name: offline, type: http, server: 127.0.0.1, port: 1}\n");
-        yaml.push_str("proxy-groups:\n  - {name: round, type: load-balance, strategy: round-robin, proxies: [node-0, node-1, node-2, offline]}\n");
+        let original = "proxy-providers:\n  lab: {type: http, url: 'https://example.invalid/fixture'}\nproxy-groups:\n  - {name: round, type: load-balance, strategy: round-robin, use: [lab]}\n";
+        let yaml = ytflow_app_util::subscription::providers::resolve(
+            original,
+            "https://example.invalid",
+            &[yaml],
+        )
+        .unwrap();
         let (sub, _) = decode_subscription(yaml.as_bytes()).unwrap();
         assert_eq!(sub.proxies.len(), 4);
         assert_eq!(sub.groups.len(), 1);
         let mut profile = Some(CachedProfile {
+            original_source: Some(original.into()),
             source: yaml,
             groups: sub.groups,
         });

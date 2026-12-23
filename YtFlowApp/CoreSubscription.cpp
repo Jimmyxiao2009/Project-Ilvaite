@@ -60,7 +60,7 @@ namespace winrt::YtFlowApp::implementation
         return unwrap_ffi_buffer<DecodedSubscriptionUserInfo>(
             ytflow_app_subscription_userinfo_header_decode(resValue.c_str()));
     }
-    std::optional<std::vector<uint8_t>> DecodeSubscriptionProxies(std::string_view data, char const *&decodedFormat, uint32_t &skipped, bool cache)
+    std::optional<std::vector<uint8_t>> DecodeSubscriptionProxies(std::string_view data, char const *&decodedFormat, uint32_t &skipped, bool cache, std::string_view original)
     {
         try
         {
@@ -100,6 +100,7 @@ namespace winrt::YtFlowApp::implementation
             {
                 auto &profile = payload.at(0)["profile"];
                 profile["source"] = std::string(data);
+                if (!original.empty()) profile["original_source"] = std::string(original);
                 profile["groups"] = std::move(decoded.groups);
             }
             return std::make_optional(nlohmann::json::to_cbor(payload));

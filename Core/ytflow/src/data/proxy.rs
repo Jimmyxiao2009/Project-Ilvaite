@@ -26,6 +26,8 @@ pub struct ClashGroup {
 
 #[derive(Clone, Deserialize, Serialize)]
 pub struct CachedProfile {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub original_source: Option<String>,
     pub source: String,
     pub groups: Vec<ClashGroup>,
 }
@@ -273,6 +275,7 @@ fn subscription_cache_rolls_back_with_proxies() {
         proxy: serde_bytes::ByteBuf::from(vec![1]),
         proxy_version: 0,
         profile: Some(CachedProfile {
+            original_source: None,
             source: "proxies: []".into(),
             groups: vec![ClashGroup {
                 name: label.into(),

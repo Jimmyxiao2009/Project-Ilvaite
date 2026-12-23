@@ -187,26 +187,7 @@ pub(super) fn nodes(
     mut group: impl FnMut(Fields),
     mut rules: Option<&mut Vec<String>>,
 ) -> Option<()> {
-    if text.len() > 4 * 1024 * 1024 || text.contains('\0') {
-        return None;
-    }
-    let mut r = Reader {
-        source: Parser::new(text.trim_start_matches('\u{feff}').chars()),
-        saved: BTreeMap::new(),
-        recording: Vec::new(),
-        replay: vec![].into_iter(),
-        depth: 0,
-        budget: 16 * 1024 * 1024,
-    };
-    for e in [
-        Event::StreamStart,
-        Event::DocumentStart,
-        Event::MappingStart(0),
-    ] {
-        if r.next()? != e {
-            return None;
-        }
-    }
+    let mut r = document(text)?;
     let mut found = false;
     let mut groups = false;
     let mut seen_rules = false;
@@ -290,4 +271,99 @@ fn read_rules_from_bounded_yaml_events() {
     );
     assert!(cached_rules(&format!("{text}rules: []")).is_none());
     assert!(cached_rules("proxies: []\nrules: [[nested]]").is_none());
+}
+
+fn document(text: &str) -> Option<Reader<'_>> {
+    if text.len() > 4 * 1024 * 1024 || text.contains('\0') {
+        return None;
+    }
+    let mut r = Reader {
+        source: Parser::new(text.trim_start_matches('\u{feff}').chars()),
+        saved: BTreeMap::new(),
+        recording: Vec::new(),
+        replay: vec![].into_iter(),
+        depth: 0,
+        budget: 16 * 1024 * 1024,
+    };
+    for e in [
+        Event::StreamStart,
+        Event::DocumentStart,
+        Event::MappingStart(0),
+    ] {
+        if r.next()? != e {
+            return None;
+        }
+    }
+    Some(r)
+}
+
+// Reuse the bounded event stream for provider documents. Move inherited
+// values rather than cloning expanded mappings. Never coerce passwords,
+// node labels or ports into YAML booleans or floating-point values.
+use serde_json::{Map, Value};
+
+impl Reader<'_> {
+    fn mapping(&mut self) -> Option<Value> {
+        let mut explicit = Map::new();
+        let mut inherited = Map::new();
+        let mut merged = false;
+        loop {
+            let k = match self.next()? {
+                Event::MappingEnd => break,
+                Event::Scalar(k, ..) => k,
+                _ => return None,
+            };
+            let e = self.next()?;
+            let v = self.value(e)?;
+            if k == "<<" {
+                if merged {
+                    return None;
+                }
+                merged = true;
+                let parts = match v {
+                    Value::Array(parts) => parts,
+                    v => vec![v],
+                };
+                for part in parts {
+                    let Value::Object(map) = part else {
+                        return None;
+                    };
+                    for (k, v) in map {
+                        inherited.entry(k).or_insert(v);
+                    }
+                }
+            } else if explicit.insert(k, v).is_some() {
+                return None;
+            }
+        }
+        inherited.extend(explicit);
+        Some(Value::Object(inherited))
+    }
+    fn value(&mut self, e: Event) -> Option<Value> {
+        match e {
+            Event::Scalar(s, ..) => Some(Value::String(s)),
+            Event::MappingStart(_) => self.mapping(),
+            Event::SequenceStart(_) => {
+                let mut list = Vec::new();
+                loop {
+                    let e = self.next()?;
+                    if e == Event::SequenceEnd {
+                        break;
+                    }
+                    if list.len() >= 8192 {
+                        return None;
+                    }
+                    list.push(self.value(e)?);
+                }
+                Some(Value::Array(list))
+            }
+            _ => None,
+        }
+    }
+}
+
+pub(super) fn provider_document(text: &str) -> Option<Value> {
+    let mut r = document(text)?;
+    let obj = r.mapping()?;
+    (r.next()? == Event::DocumentEnd && r.next()? == Event::StreamEnd).then_some(obj)
 }

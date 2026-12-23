@@ -294,7 +294,7 @@ pub fn add_phone_geoip(plugins: &mut Vec<Plugin>) -> bool {
 
 // Only direct / reject / selected-proxy actions are representable by the
 // existing phone profile. Never silently drop one unknown rule or action.
-fn phone_rules(
+pub fn phone_rules(
     lines: &[String],
     groups: &[crate::data::ClashGroup],
 ) -> Option<(Vec<String>, String)> {

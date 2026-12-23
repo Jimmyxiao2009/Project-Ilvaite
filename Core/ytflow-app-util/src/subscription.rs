@@ -1,6 +1,7 @@
 mod b64_links;
 mod clash;
 mod clash_yaml;
+pub mod providers;
 pub use clash_yaml::cached_rules;
 mod decode;
 mod sip008;
