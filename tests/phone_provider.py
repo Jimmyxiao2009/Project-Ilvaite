@@ -16,6 +16,9 @@ sys.path.insert(0, str(ROOT / "tests" / "anytls"))
 from vless_interop import make_tls
 
 SOURCE = r"""
+#define NOMINMAX
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Web.Http.h>
 #include <winrt/Windows.Web.Http.Filters.h>
