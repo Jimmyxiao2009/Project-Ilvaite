@@ -182,6 +182,20 @@ impl RuleSet {
             )?,
         );
 
+        let mut sites = Vec::new();
+        for (id, mut segs) in lines.clone() {
+            if segs.next()?.eq_ignore_ascii_case("geosite") {
+                if sites.len() >= 64 {
+                    return None;
+                }
+                let name = segs.next()?;
+                let action = lookup(action_map, segs.next()?)?;
+                sites.push(super::super::geosite::Site::new(
+                    name,
+                    RuleHandle::new(*action, id),
+                )?);
+            }
+        }
         let mut first_resolving_rule_id = None;
         let mut ipv4_rules = build_ip_rules_from_line_segs(
             lines.clone(),
@@ -243,6 +257,7 @@ impl RuleSet {
             .next();
 
         Some(Self {
+            sites,
             dst_domain_full: Some(RuleMappedAhoCorasick {
                 handle_map: full_rule_ranges,
                 ac: full_ac,
@@ -279,6 +294,22 @@ mod tests {
         RuleSet::load_quanx_filter(lines.iter().copied(), &map, None).unwrap()
     }
 
+    #[test]
+    fn indexed_geosite_in_rule_order() {
+        let set = rules(&[
+            "DOMAIN,mail.google.com,DIRECT",
+            "GEOSITE,Google,PROXY",
+            "GEOSITE,CN,DIRECT",
+            "GEOIP,CN,DIRECT",
+            "MATCH,REJECT",
+        ]);
+        let check = |d| set.r#match(None, None, None, Some(d), None);
+        assert_eq!(check("MAIL.Google.com."), Some(DIRECT));
+        assert_eq!(check("www.google.com"), Some(PROXY));
+        assert_eq!(check("notgoogle.com"), Some(REJECT));
+        assert_eq!(check("www.baidu.com"), Some(DIRECT));
+        assert!(!set.should_resolve(None, "www.baidu.com", None));
+    }
     #[test]
     fn preserve_priority_across_different_rule_types() {
         let set = rules(&[

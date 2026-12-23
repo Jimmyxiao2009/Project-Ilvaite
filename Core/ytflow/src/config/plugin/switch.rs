@@ -301,6 +301,7 @@ fn phone_rules(
     let mut output = vec![];
     let mut alias: Option<&str> = None;
     let mut terminal = false;
+    let mut sites = 0;
     for line in lines {
         if terminal || line.chars().any(char::is_control) {
             return None;
@@ -346,6 +347,10 @@ fn phone_rules(
             }
             "IP-CIDR" => value.parse::<cidr::Ipv4Cidr>().is_ok(),
             "IP-CIDR6" => value.parse::<cidr::Ipv6Cidr>().is_ok(),
+            "GEOSITE" => {
+                sites += 1;
+                sites <= 64 && crate::plugin::rule_dispatcher::geosite::known(value)
+            }
             "GEOIP" => value.len() == 2 && value.bytes().all(|b| b.is_ascii_alphabetic()),
             _ => false,
         };
@@ -590,7 +595,7 @@ mod phone_tests {
         }
         let old = p[2].param.clone();
         for invalid in [
-            "GEOSITE,cn,DIRECT",
+            "GEOSITE,unknown-test-category,DIRECT",
             "RULE-SET,remote,DIRECT",
             "IP-CIDR,broken,DIRECT",
             "DOMAIN,test,missing",
@@ -607,6 +612,7 @@ mod phone_tests {
             assert_eq!(old, p[2].param);
         }
         let lines = [
+            "GEOSITE,cn,DIRECT",
             "DOMAIN-SUFFIX,test,DIRECT",
             "DOMAIN-KEYWORD,ads,REJECT",
             "IP-CIDR,10.0.0.0/8,DIRECT,no-resolve",

@@ -4,6 +4,7 @@ use std::sync::Weak;
 mod builder;
 #[cfg(feature = "plugins")]
 mod dispatcher;
+pub(crate) mod geosite;
 #[cfg(feature = "plugins")]
 mod rules;
 #[cfg(feature = "plugins")]

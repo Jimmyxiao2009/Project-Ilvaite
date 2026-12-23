@@ -25,6 +25,7 @@ pub(super) struct RuleMappedAhoCorasick {
 
 #[derive(Default)]
 pub struct RuleSet {
+    pub(super) sites: Vec<super::geosite::Site>,
     pub(super) dst_domain_regex: Option<RuleMappedRegexSet>,
     pub(super) dst_domain_full: Option<RuleMappedAhoCorasick>,
     pub(super) dst_domain_sub: Option<RuleMappedAhoCorasick>,

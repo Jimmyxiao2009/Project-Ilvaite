@@ -48,6 +48,19 @@ impl RuleSet {
             });
             handle_it
         });
-        full_it.chain(sub_it).chain(keyword_it).chain(regex_it)
+        let site = if self.sites.is_empty() {
+            None
+        } else {
+            let name = domain.to_ascii_lowercase();
+            self.sites
+                .iter()
+                .find(|site| site.matches(name.as_bytes()))
+                .map(|site| site.handle)
+        };
+        full_it
+            .chain(sub_it)
+            .chain(keyword_it)
+            .chain(regex_it)
+            .chain(site)
     }
 }
