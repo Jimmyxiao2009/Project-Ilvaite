@@ -1,14 +1,14 @@
 # Ilvaite · Windows 10 Mobile
 
-**R2 开发分支**　[2.0.0.5 的功能、限制和测试记录](docs/R2.md) · [构建步骤](docs/Build.md) · [预览版下载](https://github.com/Jimmyxiao2009/Project-Ilvaite/releases/tag/r2-preview.5)
+**R2 开发分支**　[2.0.0.6 的功能、限制和测试记录](docs/R2.md) · [构建步骤](docs/Build.md) · [预览版下载](https://github.com/Jimmyxiao2009/Project-Ilvaite/releases/tag/r2-preview.6)
 
-[主包 APPX](https://github.com/Jimmyxiao2009/Project-Ilvaite/releases/download/r2-preview.5/Ilvaite_2.0.0.5_ARM.appx) · [签名证书 CER](https://github.com/Jimmyxiao2009/Project-Ilvaite/releases/download/r2-preview.5/Ilvaite.cer) · [含依赖的完整 ZIP](https://github.com/Jimmyxiao2009/Project-Ilvaite/releases/download/r2-preview.5/Ilvaite-2.0.0.5-ARM32.zip)
+[主包 APPX](https://github.com/Jimmyxiao2009/Project-Ilvaite/releases/download/r2-preview.6/Ilvaite_2.0.0.6_ARM.appx) · [签名证书 CER](https://github.com/Jimmyxiao2009/Project-Ilvaite/releases/download/r2-preview.6/Ilvaite.cer) · [含依赖的完整 ZIP](https://github.com/Jimmyxiao2009/Project-Ilvaite/releases/download/r2-preview.6/Ilvaite-2.0.0.6-ARM32.zip)
 
-**未发布源码的新功能**：AnyTLS 订阅 TLS 兼容性。导入时可选择，或在已有订阅的分组菜单中设置。仅对明确声明跳过验证的 AnyTLS 节点生效；开启后存在代理服务器身份冒充和凭据泄露风险，默认关闭。设置后请断开并重新连接 VPN。目标 HTTPS 仍独立验证。以下发布链接仍指向 2.0.0.5。
+**2.0.0.6** 改进 RPC 和 VPN 启停，修复多个目标共享源端口时的分流和 TCP 资源回收。加入可选订阅规则、扁平组轮询和 Trojan、VMess 的 WebSocket + TLS 导入。仍是 ARM32 真机测试预览版。
 
-2.0.0.5 新增 AnyTLS 批量证书核对。已有订阅无需重新导入。使用动态节点配置并关闭自动切换，在“节点 → 诊断 → 批量测速分组”选择订阅，返回列表点“分组测速”。结束后在诊断点“批量核对订阅证书”。新建订阅可以勾选测速后自动提示。
+**已有 AnyTLS 订阅** 请到「节点与订阅」打开对应分组菜单，选择「订阅 TLS 兼容性」。新订阅可在导入时选择。沿用 PR #2 的本机授权，默认严格验证，仅对明确声明兼容的单跳 AnyTLS 订阅节点有效。确认风险后断开并重连，无需逐个绑定。开启后无法验证代理身份，可能泄露代理凭据。手动绑定优先，目标 HTTPS 仍独立验证。
 
-只列出订阅明确声明兼容选项、首次因自签名证书 [18] 失败的未绑定地址。通过独立渠道核实全部 SHA-256 后，点一次“已核对并绑定”即可保存并重测。不能核实请取消。主机名、有效期和目标 HTTPS 校验保持启用。无法自动信任未知或轮换的证书。
+**切换路由和选组** 使用动态选择节点配置。通过网址导入兼容 YAML，重连后在「路由」选择「订阅规则」，UDP 选「跟随路由」。规则中的代理指向当前出口，需在「节点 → 诊断 → 批量测速分组」自行选择匹配的组。开启自动切换后，显式 round-robin 的 load-balance 组会在通过检测的成员之间轮询。完整支持范围见[兼容矩阵](docs/R2.md)。
 
 2.0.0.4 移除系统 VPN 连接状态读取。已有配置时直接显示本地列表，点配置连接。概览显示“代理内核运行中”表示本地内核响应。实际 VPN 状态请在系统设置中查看。可点配置列表右下角“…”打开运行中的概览或断开 Ilvaite VPN。建议先备份并断开 VPN，在保留原有安装的情况下直接升级。
 

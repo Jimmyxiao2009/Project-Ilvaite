@@ -6,6 +6,8 @@
 git clone --recurse-submodules https://github.com/Jimmyxiao2009/Project-Ilvaite.git
 Set-Location Project-Ilvaite
 git switch ilvaite-r2
+# 仅复核 2.0.0.6 时可固定源码
+# git checkout --detach 5f7eba11465233569bf24e6409855a0408296510
 git submodule update --init --recursive
 git submodule status
 gh workflow run arm.yml -f baseline=true
@@ -241,3 +243,14 @@ python3 tests/phone_xaml.py
 ~~~powershell
 python -B tests/phone_home_package.py ../Ilvaite-2.0.0.1 ../Ilvaite-2.0.0.3
 ~~~
+
+## 2.0.0.6 回归
+
+本次 ARM32 与核心流水线使用提交 5f7eba1。bb98b2c 仅增加 Windows Xray 测试，可用该版 tests.yml 重放两平台回归。Windows 作业编译 MSVC 测试、Rust 协议测试程序和固定提交的 anytls-go，校验 Xray ZIP 的 SHA-256 后在回环上运行。Linux 作业先运行带 plugins 的两个库测试，再运行 native_vless 和 native_anytls。后者的 --native-ss 夹具现在会依次验证 SS 路由、VLESS、Trojan、VMess。混合 AnyTLS 测试还检查了负载均衡和 UDP。无需提供真实订阅。
+
+签名后执行以下检查，参数是解压的上版和新版目录。脚本核对包身份、PhoneProductId、最低系统、依赖声明和 CER。请将签名私钥仅保存在原签名账户。
+```powershell
+python tests/phone_home_package.py ../Ilvaite-2.0.0.5 ../Ilvaite-2.0.0.6
+python tests/phone_runtime.py ../Ilvaite-2.0.0.6
+python tests/phone_openssl.py ../Ilvaite-2.0.0.6/Ilvaite_2.0.0.6_ARM.appx
+```
