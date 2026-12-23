@@ -117,6 +117,6 @@ print("PASS: optional subscription prompt and batch certificate review entry")
 # Compatibility is selected during subscription import and remains independently editable.
 assert control("LibraryPage", "AllowAnyTlsCompatibility").get("IsChecked") == "True"
 assert 'AllowAnyTlsCompatibility().IsChecked(true)' in (app / "LibraryPage.cpp").read_text(encoding="utf-8-sig")
-assert control("LibraryPage", "SubscriptionCompatibilityStatus")
+assert control("LibraryPage", "SubscriptionCompatibilityStatus") is not None
 assert any(n.get("Click") == "SubscriptionCompatibility_Click" for n in pages["LibraryPage"].iter())
 print("PASS: default-enabled subscription choice and visible existing-subscription status")
