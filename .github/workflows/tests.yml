@@ -48,6 +48,11 @@ jobs:
           cargo +stable build --locked --manifest-path "$source\Cargo.toml" --bin vless-probe --target-dir wire
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           ./xray-env/Scripts/python.exe -B "$source\vless_interop.py" "$pwd\xray-ref\xray.exe" "$pwd\wire\debug\vless-probe.exe"
+      - name: Verify WinRT provider transport against isolated loopback servers
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat"
+          "%RUNNER_TEMP%\xray-env\Scripts\python.exe" -B tests\phone_provider.py
   phone-ui:
     runs-on: ubuntu-22.04
     steps:
