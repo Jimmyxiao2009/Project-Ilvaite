@@ -74,7 +74,7 @@
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <TextBlock Grid.Column="0" Grid.Row="0" Text="YtFlow" />
+                    <TextBlock Grid.Column="0" Grid.Row="0" Text="Ilvaite" />
                     <TextBlock x:Name="PackageVersionText" Grid.Column="0" Grid.Row="1" Style="{StaticResource AboutItemValueStyle}" />
                     <HyperlinkButton
                         Grid.Column="1"

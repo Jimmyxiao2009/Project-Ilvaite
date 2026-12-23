@@ -1,12 +1,12 @@
 # Ilvaite · Windows 10 Mobile
 
-**R2 开发分支**　[2.0.0.6 的功能、限制和测试记录](docs/R2.md) · [构建步骤](docs/Build.md) · [预览版下载](https://github.com/Jimmyxiao2009/Project-Ilvaite/releases/tag/r2-preview.6)
+**R2 开发分支**　[2.0.0.8 的功能、限制和测试记录](docs/R2.md) · [构建步骤](docs/Build.md) · [预览版下载](https://github.com/Jimmyxiao2009/Project-Ilvaite/releases/tag/r2-preview.8)
 
-[主包 APPX](https://github.com/Jimmyxiao2009/Project-Ilvaite/releases/download/r2-preview.6/Ilvaite_2.0.0.6_ARM.appx) · [签名证书 CER](https://github.com/Jimmyxiao2009/Project-Ilvaite/releases/download/r2-preview.6/Ilvaite.cer) · [含依赖的完整 ZIP](https://github.com/Jimmyxiao2009/Project-Ilvaite/releases/download/r2-preview.6/Ilvaite-2.0.0.6-ARM32.zip)
+[主包 APPX](https://github.com/Jimmyxiao2009/Project-Ilvaite/releases/download/r2-preview.8/Ilvaite_2.0.0.8_ARM.appx) · [签名证书 CER](https://github.com/Jimmyxiao2009/Project-Ilvaite/releases/download/r2-preview.8/Ilvaite.cer) · [ARM32 依赖 ZIP](https://github.com/Jimmyxiao2009/Project-Ilvaite/releases/download/r2-preview.8/Ilvaite-2.0.0.8-Dependencies-ARM32.zip)
 
-**2.0.0.6** 改进 RPC 和 VPN 启停，修复多个目标共享源端口时的分流和 TCP 资源回收。加入可选订阅规则、扁平组轮询和 Trojan、VMess 的 WebSocket + TLS 导入。仍是 ARM32 真机测试预览版。
+**2.0.0.8** 新建订阅默认勾选订阅声明的 AnyTLS TLS 兼容选项，并在订阅详情显示状态。About 页面统一显示 Ilvaite。仍是 ARM32 真机测试预览版。
 
-**已有 AnyTLS 订阅** 请到「节点与订阅」打开对应分组菜单，选择「订阅 TLS 兼容性」。新订阅可在导入时选择。沿用 PR #2 的本机授权，默认严格验证，仅对明确声明兼容的单跳 AnyTLS 订阅节点有效。确认风险后断开并重连，无需逐个绑定。开启后无法验证代理身份，可能泄露代理凭据。手动绑定优先，目标 HTTPS 仍独立验证。
+**已有 AnyTLS 订阅** 请在订阅详情查看「订阅 TLS 兼容性」状态。新订阅可在导入时选择，开启后无法验证代理身份，可能泄露代理凭据。策略仅应用于明确声明兼容的订阅节点，目标网站 HTTPS 仍独立验证。
 
 **切换路由和选组** 使用动态选择节点配置。通过网址导入兼容 YAML，重连后在「路由」选择「订阅规则」，UDP 选「跟随路由」。规则中的代理指向当前出口，需在「节点 → 诊断 → 批量测速分组」自行选择匹配的组。开启自动切换后，显式 round-robin 的 load-balance 组会在通过检测的成员之间轮询。完整支持范围见[兼容矩阵](docs/R2.md)。
 
