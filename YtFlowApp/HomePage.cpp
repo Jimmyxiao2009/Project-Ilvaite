@@ -120,7 +120,7 @@ namespace winrt::YtFlowApp::implementation
             {
                 picker = Windows::Storage::Pickers::FileSavePicker();
                 picker.SuggestedStartLocation(Windows::Storage::Pickers::PickerLocationId::Downloads);
-                picker.FileTypeChoices().Insert(L"YtFlow TOML Profile", single_threaded_vector<hstring>({L".toml"}));
+                picker.FileTypeChoices().Insert(L"Ilvaite TOML 配置", single_threaded_vector<hstring>({L".toml"}));
             }
             picker.SuggestedFileName(profile->Name() + L".ytp");
             auto const file = co_await picker.PickSaveFileAsync();

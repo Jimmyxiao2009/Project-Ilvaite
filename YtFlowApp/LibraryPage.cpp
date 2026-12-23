@@ -272,7 +272,7 @@ namespace winrt::YtFlowApp::implementation
         {
             client = Windows::Web::Http::HttpClient();
             client.DefaultRequestHeaders().UserAgent().Clear();
-            client.DefaultRequestHeaders().UserAgent().ParseAdd(L"YtFlowApp/0.0 SubscriptionUpdater/0.0");
+            client.DefaultRequestHeaders().UserAgent().ParseAdd(L"Ilvaite/2.0.0.8 SubscriptionUpdater/2.0.0.8");
         }
         return client;
     }
@@ -463,7 +463,7 @@ namespace winrt::YtFlowApp::implementation
             }
             ProxyGroupAddSubscriptionUrlText().Text(L"");
             OfferBatchReview().IsChecked(false);
-            AllowAnyTlsCompatibility().IsChecked(false);
+            AllowAnyTlsCompatibility().IsChecked(true);
         }
         catch (...)
         {
@@ -506,12 +506,35 @@ namespace winrt::YtFlowApp::implementation
                 co_return;
             if (enabled) values.TryRemove(key);
             else values.Insert(key, box_value(hstring{L"allow"}));
+            UpdateSubscriptionCompatibilityStatus();
             NotifyUser(L"已保存订阅 TLS 策略。请断开并重新连接 VPN 后测速或选择节点。", L"订阅 TLS 兼容性");
         }
         catch (...)
         {
             isDialogShown = false;
             NotifyException(L"订阅 TLS 兼容性");
+        }
+    }
+
+    void LibraryPage::UpdateSubscriptionCompatibilityStatus()
+    {
+        try
+        {
+            auto const group = m_model->CurrentProxyGroupModel();
+            if (!group || !group.IsSubscription()) return;
+            auto conn = FfiDbInstance.Connect();
+            auto const info = conn.GetProxyGroupById(group.Id());
+            auto const key = SubscriptionCompatibilityKey(info);
+            auto const values = Windows::Storage::ApplicationData::Current().LocalSettings().Values();
+            auto const enabled = values.HasKey(key) &&
+                unbox_value_or<hstring>(values.Lookup(key), hstring{}) == L"allow";
+            SubscriptionCompatibilityStatus().Text(enabled
+                ? L"TLS 兼容性：已允许订阅明确声明跳过验证的 AnyTLS 节点。"
+                : L"TLS 兼容性：关闭，AnyTLS 使用严格证书验证。");
+        }
+        catch (...)
+        {
+            SubscriptionCompatibilityStatus().Text(L"无法读取订阅 TLS 兼容性状态。");
         }
     }
 
@@ -632,6 +655,7 @@ namespace winrt::YtFlowApp::implementation
         LoadProxiesForProxyGroup(*model);
         SetValue(m_isProxyGroupLockedProperty, box_value(true));
         m_model->CurrentProxyGroupModel(*model);
+        UpdateSubscriptionCompatibilityStatus();
         VisualStateManager::GoToState(*this, L"DisplayProxyGroupView", true);
         isDetailedViewShown = true;
     }

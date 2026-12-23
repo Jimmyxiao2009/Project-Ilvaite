@@ -184,7 +184,7 @@
                         <TextBlock Style="{ThemeResource BaseTextBlockStyle}" Margin="4, 8, 0, 4">订阅地址</TextBlock>
                         <TextBox x:Name="ProxyGroupAddSubscriptionUrlText" PlaceholderText="https://" MaxWidth="400" InputScope="Url" />
                         <TextBlock Text="更新时同步加载同源 HTTPS 节点和支持的规则集。失败时保留原配置。" TextWrapping="Wrap" FontSize="13"/>
-                        <CheckBox x:Name="AllowAnyTlsCompatibility" IsChecked="False">
+                        <CheckBox x:Name="AllowAnyTlsCompatibility" IsChecked="True">
                             <TextBlock Text="允许此订阅声明的 AnyTLS 跳过证书验证" TextWrapping="Wrap"/>
                         </CheckBox>
                         <TextBlock Text="仅适用于明确声明 skip-cert-verify / insecure 的 AnyTLS 节点。开启后代理服务器身份不再验证，可能遭遇中间人攻击；目标网站 HTTPS 仍独立验证。仅信任该订阅时启用。" TextWrapping="Wrap" FontSize="13"/>
@@ -215,6 +215,7 @@
             Visibility="Collapsed"
         >
             <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
@@ -289,17 +290,23 @@
                             <contract7Present:FontIcon Glyph="&#xE785;" />
                         </contract7Present:AppBarButton.Icon>
                     </AppBarButton>
-                    <AppBarButton Label="订阅 TLS 兼容性"
-                        Visibility="{x:Bind local:BoolToObjectConverter.ToVisibility(Model.CurrentProxyGroupModel.IsSubscription), Mode=OneWay}"
-                        Click="SubscriptionCompatibility_Click" />
                 </CommandBar.SecondaryCommands>
                 <CommandBar.Content>
                     <TextBlock Text="{x:Bind Model.CurrentProxyGroupModel.Name, Mode=OneWay}" TextTrimming="CharacterEllipsis"
                         VerticalAlignment="Center" Margin="12,0,4,0" FontSize="16" />
                 </CommandBar.Content>
             </CommandBar>
+            <Grid Grid.Row="1" Margin="12,8"
+                Visibility="{x:Bind local:BoolToObjectConverter.ToVisibility(Model.CurrentProxyGroupModel.IsSubscription), Mode=OneWay}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="SubscriptionCompatibilityStatus" VerticalAlignment="Center" TextWrapping="Wrap" />
+                <Button Grid.Column="1" Margin="12,0,0,0" Content="更改 TLS 兼容性" Click="SubscriptionCompatibility_Click" />
+            </Grid>
             <ListView
-                Grid.Row="1"
+                Grid.Row="2"
                 x:Name="ProxyGroupProxyList"
                 ItemsSource="{x:Bind Model.CurrentProxyGroupModel.Proxies, Mode=OneWay, FallbackValue={x:Null}}"
                 SelectionMode="Extended"

@@ -87,6 +87,7 @@ namespace winrt::YtFlowApp::implementation
         fire_and_forget UpdateSubscription(std::optional<uint32_t> id);
         void EditProxyInCurrentProxyGroup(com_ptr<ProxyModel> proxyModel) const;
         void PopulateProxyGroupItemsForMenu();
+        void UpdateSubscriptionCompatibilityStatus();
 
         com_ptr<AssetModel> m_model = make_self<AssetModel>();
         bool m_watchingUpdates{false};

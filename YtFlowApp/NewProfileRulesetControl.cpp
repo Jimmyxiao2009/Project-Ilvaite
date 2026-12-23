@@ -373,7 +373,7 @@ namespace winrt::YtFlowApp::implementation
             try
             {
                 client.DefaultRequestHeaders().UserAgent().Clear();
-                client.DefaultRequestHeaders().UserAgent().ParseAdd(L"YtFlowApp/0.0 ResourceUpdater/0.0");
+                client.DefaultRequestHeaders().UserAgent().ParseAdd(L"Ilvaite/2.0.0.8 ResourceUpdater/2.0.0.8");
                 HttpRequestMessage req;
                 req.RequestUri(Uri{to_hstring(url)});
                 auto const res =
