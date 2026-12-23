@@ -72,13 +72,14 @@ impl<S: MultiplexedDatagramSession> DatagramSession for MultiplexedDatagramSessi
                 Poll::Ready(Some((dst, buf)))
             }
             Poll::Pending => {
-                ready!(self.timer.poll_tick(cx));
-                // Time is up at this point
-                if std::mem::replace(&mut self.has_io_within_tick, false) {
-                    Poll::Pending
-                } else {
-                    self.close();
-                    Poll::Ready(None)
+                // A ready tick consumed the waker. Poll again before returning
+                // Pending, or an idle association may live forever.
+                loop {
+                    ready!(self.timer.poll_tick(cx));
+                    if !std::mem::replace(&mut self.has_io_within_tick, false) {
+                        self.close();
+                        return Poll::Ready(None);
+                    }
                 }
             }
         }

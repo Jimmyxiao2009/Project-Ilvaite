@@ -6,19 +6,27 @@ use crate::flow::*;
 
 pub(super) struct IpStackDatagramSession {
     pub(super) stack: Arc<Mutex<IpStackInner>>,
-    pub(super) local_endpoint: SocketAddr,
+    pub(super) key: FlowKey,
+    pub(super) owner: Arc<()>,
 }
 
 impl MultiplexedDatagramSession for IpStackDatagramSession {
     fn on_close(&mut self) {
         let mut stack_guard = self.stack.lock().unwrap();
-        stack_guard.udp_sockets.remove(&self.local_endpoint);
+        if stack_guard
+            .udp_sockets
+            .get(&self.key)
+            .is_some_and(|(owner, _)| Arc::ptr_eq(owner, &self.owner))
+        {
+            stack_guard.udp_sockets.remove(&self.key);
+        }
     }
     fn poll_send_ready(&mut self, _cx: &mut Context<'_>) -> Poll<()> {
         Poll::Ready(())
     }
     fn send_to(&mut self, src: DestinationAddr, buf: Buffer) {
-        let payload_len: u16 = match buf.len().try_into().ok().filter(|&l| l <= 1500 - 48) {
+        let header = if self.key.0.is_ipv4() { 28 } else { 48 };
+        let payload_len: u16 = match buf.len().try_into().ok().filter(|&l| l <= 1500 - header) {
             Some(l) => l,
             // Ignore oversized packet
             None => return,
@@ -36,10 +44,11 @@ impl MultiplexedDatagramSession for IpStackDatagramSession {
             Some(b) => b,
             None => return,
         };
-        match (&self.local_endpoint, &src.host) {
+        match (&self.key.0, &src.host) {
             (SocketAddr::V4(dst_v4), HostName::Ip(IpAddr::V4(src_ip))) => {
                 let src_ip: Ipv4Address = (*src_ip).into();
-                ip_buf.consume(buf.len() + 48, |ip_buf| {
+                ip_buf.consume(buf.len() + 28, |ip_buf| {
+                    ip_buf[..28].fill(0);
                     let mut ip_packet = Ipv4Packet::new_unchecked(ip_buf);
                     ip_packet.set_version(4);
                     ip_packet.set_header_len(20);
@@ -51,7 +60,7 @@ impl MultiplexedDatagramSession for IpStackDatagramSession {
                     ip_packet.set_dst_addr((*dst_v4.ip()).into());
                     ip_packet.set_src_addr(src_ip);
                     let mut udp_packet = UdpPacket::new_unchecked(ip_packet.payload_mut());
-                    udp_packet.set_dst_port(self.local_endpoint.port());
+                    udp_packet.set_dst_port(self.key.0.port());
                     udp_packet.set_src_port(src.port);
                     udp_packet.set_len(8 + payload_len);
                     udp_packet.payload_mut()[..buf.len()].copy_from_slice(&buf);
@@ -62,6 +71,7 @@ impl MultiplexedDatagramSession for IpStackDatagramSession {
             (SocketAddr::V6(dst_v6), HostName::Ip(IpAddr::V6(src_ip))) => {
                 let src_ip: Ipv6Address = (*src_ip).into();
                 ip_buf.consume(buf.len() + 48, |ip_buf| {
+                    ip_buf[..48].fill(0);
                     let mut ip_packet = Ipv6Packet::new_unchecked(ip_buf);
                     ip_packet.set_version(6);
                     ip_packet.set_hop_limit(255);
@@ -71,7 +81,7 @@ impl MultiplexedDatagramSession for IpStackDatagramSession {
                     ip_packet.set_payload_len(8 + payload_len);
                     ip_packet.set_flow_label(dst_v6.flowinfo());
                     let mut udp_packet = UdpPacket::new_unchecked(ip_packet.payload_mut());
-                    udp_packet.set_dst_port(self.local_endpoint.port());
+                    udp_packet.set_dst_port(self.key.0.port());
                     udp_packet.set_src_port(src.port);
                     udp_packet.set_len(8 + payload_len);
                     udp_packet.payload_mut()[..buf.len()].copy_from_slice(&buf);

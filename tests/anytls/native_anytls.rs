@@ -475,7 +475,7 @@ async fn mixed(root: &std::path::Path) {
             .proxies
             .into_iter()
             .map(|proxy| ProxyInput {
-                proxy: compose_data_proxy_v1(&proxy).unwrap().into(),
+                proxy: serde_bytes::ByteBuf::from(compose_data_proxy_v1(&proxy).unwrap()),
                 proxy_version: 0,
                 name: proxy.name,
                 profile: profile.take(),

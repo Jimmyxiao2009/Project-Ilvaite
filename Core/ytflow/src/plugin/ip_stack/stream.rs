@@ -171,10 +171,14 @@ impl Stream for IpStackStream {
 
 impl Drop for IpStackStream {
     fn drop(&mut self) {
-        let local_endpoint = self.socket_entry.local_endpoint;
+        let key = self.socket_entry.key;
         let mut socket_guard = self.socket_entry.lock();
         socket_guard.with_socket(|s| s.abort());
         socket_guard.poll();
-        socket_guard.guard.tcp_sockets.remove(&local_endpoint);
+        socket_guard.guard.tcp_sockets.remove(&key);
+        socket_guard
+            .guard
+            .socket_set
+            .remove(self.socket_entry.socket_handle);
     }
 }

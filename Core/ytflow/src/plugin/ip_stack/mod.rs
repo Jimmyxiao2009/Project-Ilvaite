@@ -3,11 +3,8 @@ mod stream;
 mod tcp_socket_entry;
 
 use std::collections::btree_map::{BTreeMap, Entry};
-use std::future::Future;
 use std::mem::ManuallyDrop;
 use std::net::{IpAddr, SocketAddr};
-use std::pin::Pin;
-use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
@@ -118,15 +115,16 @@ impl<'d> smoltcp::phy::TxToken for TxToken<'d> {
     }
 }
 
+type FlowKey = (SocketAddr, SocketAddr);
 type IpStack = Arc<Mutex<IpStackInner>>;
 
 struct IpStackInner {
     netif: Interface,
     dev: Device,
     socket_set: SocketSet<'static>,
-    // TODO: (router) also record src ip
-    tcp_sockets: BTreeMap<SocketAddr, SocketHandle>,
-    udp_sockets: BTreeMap<SocketAddr, Sender<(DestinationAddr, Buffer)>>,
+    tcp_sockets: BTreeMap<FlowKey, SocketHandle>,
+    udp_sockets: BTreeMap<FlowKey, (Arc<()>, Sender<(DestinationAddr, Buffer)>)>,
+    next_poll: Option<Instant>,
     tcp_next: Weak<dyn StreamHandler>,
     udp_next: Weak<dyn DatagramSessionHandler>,
 }
@@ -136,6 +134,19 @@ pub fn run(
     tcp_next: Weak<dyn StreamHandler>,
     udp_next: Weak<dyn DatagramSessionHandler>,
 ) -> tokio::task::JoinHandle<()> {
+    let stack = make_stack(tun.clone(), tcp_next, udp_next);
+    tokio::runtime::Handle::current().spawn_blocking(move || {
+        while let Some(recv_buf) = tun.blocking_recv() {
+            process_packet(&stack, recv_buf);
+        }
+    })
+}
+
+fn make_stack(
+    tun: Arc<dyn Tun>,
+    tcp_next: Weak<dyn StreamHandler>,
+    udp_next: Weak<dyn DatagramSessionHandler>,
+) -> IpStack {
     let mut dev = Device {
         tx: None,
         rx: None,
@@ -150,6 +161,11 @@ pub fn run(
     netif.update_ip_addrs(|ips| {
         ips.push(IpCidr::new(Ipv4Address::new(192, 168, 3, 1).into(), 0))
             .expect("IPv4 address should not exceed capacity");
+        ips.push(IpCidr::new(
+            Ipv6Address::new(0xfd00, 0, 0, 0, 0, 0, 0, 2).into(),
+            0,
+        ))
+        .expect("IPv6 address should not exceed capacity");
     });
     netif
         .routes_mut()
@@ -160,7 +176,8 @@ pub fn run(
         .add_default_ipv6_route(Ipv6Address::new(0xfd00, 0, 0, 0, 0, 0, 0, 2))
         .expect("IPv6 route should not exceed capacity");
 
-    let stack = Arc::new(Mutex::new(IpStackInner {
+    Arc::new(Mutex::new(IpStackInner {
+        next_poll: None,
         netif,
         dev,
         socket_set: SocketSet::new(vec![]),
@@ -168,12 +185,7 @@ pub fn run(
         udp_sockets: BTreeMap::new(),
         tcp_next,
         udp_next,
-    }));
-    tokio::runtime::Handle::current().spawn_blocking(move || {
-        while let Some(recv_buf) = tun.blocking_recv() {
-            process_packet(&stack, recv_buf);
-        }
-    })
+    }))
 }
 
 fn process_packet(stack: &IpStack, packet: Buffer) {
@@ -273,7 +285,6 @@ fn process_tcp(
 ) {
     let mut guard = stack.lock().unwrap();
     let IpStackInner {
-        netif,
         tcp_sockets,
         tcp_next,
         dev,
@@ -281,10 +292,16 @@ fn process_tcp(
         ..
     } = &mut *guard;
 
-    dev.rx = Some(packet);
+    if dst_port == 0 {
+        return;
+    }
+    let key = (
+        src_addr,
+        SocketAddr::new(smoltcp_addr_to_std(dst_addr), dst_port),
+    );
 
     let tcp_socket_count = tcp_sockets.len();
-    if let Entry::Vacant(vac) = tcp_sockets.entry(src_addr) {
+    if let Entry::Vacant(vac) = tcp_sockets.entry(key) {
         if !is_syn || tcp_socket_count >= 1 << 10 {
             return;
         }
@@ -323,8 +340,7 @@ fn process_tcp(
                     socket_entry: tcp_socket_entry::TcpSocketEntry {
                         socket_handle,
                         stack,
-                        local_endpoint: src_addr,
-                        most_recent_scheduled_poll: Arc::new(AtomicI64::new(i64::MAX)),
+                        key,
                     },
                     rx_buf: None,
                     tx_buf: Some((Vec::with_capacity(4 * 1024), 0)),
@@ -335,11 +351,8 @@ fn process_tcp(
             }
         });
     };
-    let now = Instant::now();
-    let _ = netif.poll(now.into(), dev, socket_set);
-    // Polling the socket may wake a read/write waker. When a task polls the tx/rx
-    // buffer from the corresponding stream, a delayed poll will be rescheduled.
-    // Therefore, we don't have to poll the socket here.
+    dev.rx = Some(packet);
+    poll_stack(stack, &mut guard);
 }
 
 fn process_udp(
@@ -355,9 +368,26 @@ fn process_udp(
         udp_next,
         ..
     } = &mut *guard;
-    let tx = match udp_sockets.entry(src_addr) {
-        Entry::Occupied(ent) => ent.into_mut(),
+    // One app socket may carry DNS, direct and proxied traffic concurrently.
+    let key = (
+        src_addr,
+        SocketAddr::new(smoltcp_addr_to_std(dst_addr), dst_port),
+    );
+    if udp_sockets
+        .get(&key)
+        .is_some_and(|(_, tx)| tx.is_disconnected())
+    {
+        udp_sockets.remove(&key);
+    }
+    let full = udp_sockets.len() >= 512;
+    let tx = match udp_sockets.entry(key) {
+        Entry::Occupied(ent) => &ent.into_mut().1,
         Entry::Vacant(vac) => {
+            if full {
+                return;
+            }
+            let generation = Arc::new(());
+            let owner = generation.clone();
             let next = match udp_next.upgrade() {
                 Some(next) => next,
                 None => return,
@@ -369,7 +399,8 @@ fn process_udp(
                     Box::new(MultiplexedDatagramSessionAdapter::new(
                         datagram::IpStackDatagramSession {
                             stack: stack_inner,
-                            local_endpoint: src_addr,
+                            key,
+                            owner,
                         },
                         rx.into_stream(),
                         120,
@@ -383,7 +414,7 @@ fn process_udp(
                     )),
                 );
             });
-            vac.insert(tx)
+            &vac.insert((generation, tx)).1
         }
     };
     if let Err(TrySendError::Disconnected(_)) = tx.try_send((
@@ -393,54 +424,192 @@ fn process_udp(
         },
         payload.to_vec(),
     )) {
-        udp_sockets.remove(&src_addr);
+        udp_sockets.remove(&key);
     }
     // Drop packet when buffer is full
 }
 
-fn schedule_repoll(
-    stack: Arc<Mutex<IpStackInner>>,
-    poll_at: Instant,
-    most_recent_scheduled_poll: Arc<AtomicI64>,
-) -> Pin<Box<dyn Future<Output = ()> + Send + 'static>> {
-    let stack_cloned = stack.clone();
-    Box::pin(async move {
-        sleep_until(tokio::time::Instant::from_std(poll_at)).await;
-        if smoltcp::time::Instant::from(Instant::now()).total_millis()
-            > most_recent_scheduled_poll.load(Ordering::Relaxed)
-        {
-            // A more urgent poll was scheduled.
+// smoltcp exposes a deadline for the entire interface. A timer may run
+// late; compare the scheduled deadline, never wall time, then re-arm it.
+fn poll_stack(stack: &IpStack, state: &mut IpStackInner) {
+    let now = Instant::now();
+    state
+        .netif
+        .poll(now.into(), &mut state.dev, &mut state.socket_set);
+    let Some(delay) = state.netif.poll_delay(now.into(), &state.socket_set) else {
+        state.next_poll = None;
+        return;
+    };
+    let deadline = now + Duration::from(delay).max(Duration::from_millis(2));
+    if state.next_poll.is_some_and(|old| old <= deadline) {
+        return;
+    }
+    state.next_poll = Some(deadline);
+    let weak = Arc::downgrade(stack);
+    tokio::spawn(async move {
+        sleep_until(deadline.into()).await;
+        let Some(stack) = weak.upgrade() else {
             return;
+        };
+        let mut state = stack.lock().unwrap();
+        if state.next_poll == Some(deadline) {
+            state.next_poll = None;
+            poll_stack(&stack, &mut state);
         }
-        let mut stack_guard = stack.lock().unwrap();
-        let IpStackInner {
-            netif,
-            socket_set,
-            dev,
-            ..
-        } = &mut *stack_guard;
-        let _ = netif.poll(poll_at.into(), dev, socket_set);
-        if let Some(delay) = netif.poll_delay(poll_at.into(), socket_set) {
-            let scheduled_poll_milli =
-                (smoltcp::time::Instant::from(Instant::now()) + delay).total_millis();
-            if scheduled_poll_milli >= most_recent_scheduled_poll.load(Ordering::Relaxed) {
-                return;
-            }
-            // TODO: CAS spin loop
-            most_recent_scheduled_poll.store(scheduled_poll_milli, Ordering::Relaxed);
-
-            tokio::spawn(schedule_repoll(
-                stack_cloned,
-                poll_at + Duration::from(delay),
-                most_recent_scheduled_poll,
-            ));
-        }
-    }) as _
+    });
 }
 
 fn smoltcp_addr_to_std(addr: IpAddress) -> IpAddr {
     match addr {
         IpAddress::Ipv4(ip) => IpAddr::V4(ip.into()),
         IpAddress::Ipv6(ip) => IpAddr::V6(ip.into()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::plugin::reject::RejectHandler;
+    use std::future::poll_fn;
+
+    #[derive(Default)]
+    struct MemoryTun(Mutex<Vec<Buffer>>);
+    impl Tun for MemoryTun {
+        fn blocking_recv(&self) -> Option<Buffer> {
+            None
+        }
+        fn return_recv_buffer(&self, _: Buffer) {}
+        fn get_tx_buffer(&self) -> Option<TunBufferToken> {
+            // No opaque pointer is dereferenced. Each allocation is returned
+            // exactly once by send or return_tx_buffer.
+            Some(unsafe {
+                TunBufferToken::new(
+                    [std::ptr::null_mut(); 2],
+                    Box::leak(vec![0xff; 1500].into_boxed_slice()),
+                )
+            })
+        }
+        fn send(&self, buf: TunBufferToken, len: usize) {
+            self.0.lock().unwrap().push(buf.data[..len].to_vec());
+            self.return_tx_buffer(buf);
+        }
+        fn return_tx_buffer(&self, buf: TunBufferToken) {
+            // SAFETY: get_tx_buffer leaks a unique Box<[u8]> of this length.
+            unsafe {
+                drop(Box::from_raw(buf.data as *mut [u8]));
+            }
+        }
+    }
+
+    struct Capture(flume::Sender<(Box<dyn DatagramSession>, DestinationAddr)>);
+    impl DatagramSessionHandler for Capture {
+        fn on_session(&self, s: Box<dyn DatagramSession>, ctx: Box<FlowContext>) {
+            assert!(self.0.send((s, ctx.remote_peer)).is_ok());
+        }
+    }
+
+    fn ipv4(last: u8, proto: u8, len: u8) -> Vec<u8> {
+        let mut packet = vec![
+            0x45, 0, 0, len, 0, 0, 0, 0, 64, proto, 0, 0, 192, 168, 3, 1, 11, 17, 0, last,
+        ];
+        packet.resize(len as usize, 0);
+        packet[20..22].copy_from_slice(&40000u16.to_be_bytes());
+        packet
+    }
+
+    #[tokio::test]
+    async fn udp_routes_and_lengths_at_tun_boundary() {
+        let tun = Arc::new(MemoryTun::default());
+        let (tx, rx) = flume::unbounded();
+        let handler = Arc::new(Capture(tx));
+        let stack = make_stack(
+            tun.clone(),
+            Arc::downgrade(&Arc::new(RejectHandler)) as _,
+            Arc::downgrade(&handler) as _,
+        );
+        for (last, port) in [(1, 53u16), (1, 443), (2, 443)] {
+            let mut packet = ipv4(last, 17, 29);
+            packet[22..24].copy_from_slice(&port.to_be_bytes());
+            packet[24..26].copy_from_slice(&9u16.to_be_bytes());
+            packet[28] = last;
+            process_packet(&stack, packet);
+        }
+        process_udp(
+            &stack,
+            "[fd00::2]:40000".parse().unwrap(),
+            Ipv6Address::new(0x260c, 1, 0, 0, 0, 0, 0, 1).into(),
+            53,
+            &mut [9],
+        );
+        assert_eq!(stack.lock().unwrap().udp_sockets.len(), 4);
+        for _ in 0..4 {
+            let (mut session, peer) = tokio::time::timeout(Duration::from_secs(2), rx.recv_async())
+                .await
+                .unwrap()
+                .unwrap();
+            let (dst, data) = poll_fn(|cx| session.poll_recv_from(cx)).await.unwrap();
+            assert_eq!(dst, peer);
+            session.send_to(peer, data);
+        }
+        assert!(stack.lock().unwrap().udp_sockets.is_empty());
+        let packets = tun.0.lock().unwrap();
+        assert_eq!(packets.len(), 4);
+        for p in packets.iter() {
+            match p[0] >> 4 {
+                4 => {
+                    assert_eq!(p.len(), 29);
+                    let ip = Ipv4Packet::new_checked(&p[..]).unwrap();
+                    assert_eq!(ip.total_len(), 29);
+                    assert!(ip.verify_checksum());
+                    let udp = UdpPacket::new_checked(ip.payload()).unwrap();
+                    assert!(udp.verify_checksum(&ip.src_addr().into(), &ip.dst_addr().into()));
+                }
+                6 => {
+                    assert_eq!(p.len(), 49);
+                    let ip = Ipv6Packet::new_checked(&p[..]).unwrap();
+                    let udp = UdpPacket::new_checked(ip.payload()).unwrap();
+                    assert!(udp.verify_checksum(&ip.src_addr().into(), &ip.dst_addr().into()));
+                }
+                _ => panic!("invalid IP header"),
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn tcp_releases_socket_buffers_after_concurrent_handshakes() {
+        let tun = Arc::new(MemoryTun::default());
+        let handler = Arc::new(RejectHandler);
+        let stack = make_stack(
+            tun.clone(),
+            Arc::downgrade(&handler) as _,
+            Arc::downgrade(&handler) as _,
+        );
+        for last in [1, 2] {
+            let mut syn = ipv4(last, 6, 40);
+            syn[22..24].copy_from_slice(&443u16.to_be_bytes());
+            syn[32..36].copy_from_slice(&[0x50, 2, 0x20, 0]);
+            process_packet(&stack, syn);
+        }
+        let replies = tun.0.lock().unwrap().clone();
+        assert_eq!(replies.len(), 2);
+        assert_eq!(stack.lock().unwrap().tcp_sockets.len(), 2);
+        for syn_ack in replies {
+            assert_eq!(syn_ack[33] & 0x12, 0x12);
+            let mut ack = ipv4(syn_ack[15], 6, 40);
+            ack[22..24].copy_from_slice(&443u16.to_be_bytes());
+            ack[24..28].copy_from_slice(&syn_ack[28..32]);
+            let seq = u32::from_be_bytes(syn_ack[24..28].try_into().unwrap()).wrapping_add(1);
+            ack[28..32].copy_from_slice(&seq.to_be_bytes());
+            ack[32..36].copy_from_slice(&[0x50, 0x10, 0x20, 0]);
+            process_packet(&stack, ack);
+        }
+        tokio::time::timeout(Duration::from_secs(2), async {
+            while !stack.lock().unwrap().tcp_sockets.is_empty() {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .unwrap();
+        assert_eq!(stack.lock().unwrap().socket_set.iter().count(), 0);
     }
 }
