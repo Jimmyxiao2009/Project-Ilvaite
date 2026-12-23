@@ -352,7 +352,9 @@ async fn run() {
             println!("PASS {protocol} production UDP DNS {host}");
         }
     }
-    if ws && extra.is_none() {
+    if ss {
+        route_matrix(Arc::new(outbound), raw, udp, &resolver, &ports).await;
+    } else if ws && extra.is_none() {
         let shared = Arc::new(outbound);
         let rpc = Responder::new(shared.clone());
         let info = || -> serde_json::Value {
@@ -713,4 +715,159 @@ async fn mixed(root: &std::path::Path) {
         dns(ports[6 + i]).await;
     }
     println!("PASS mixed AnyTLS batch review, two independent pins, strict sibling isolation, HTTPS target isolation, current, best, fallback and production TCP/UDP DNS");
+}
+
+// Exercise real flow handlers and both sockets. The proxy path goes through
+// the selected Xray SS relay. The direct path has independent byte counters.
+async fn route_matrix(
+    proxy: Arc<DynOutbound>,
+    direct: Arc<dyn StreamOutboundFactory>,
+    direct_udp: Arc<dyn DatagramSessionFactory>,
+    resolver: &Arc<dyn Resolver>,
+    ports: &str,
+) {
+    use std::{
+        sync::atomic::Ordering,
+        task::{Context, Poll},
+    };
+    use ytflow::plugin::{forward::*, rule_dispatcher::*, switch};
+    struct Query(
+        Option<DestinationAddr>,
+        Option<tokio::sync::oneshot::Sender<Buffer>>,
+    );
+    impl DatagramSession for Query {
+        fn poll_recv_from(&mut self, _: &mut Context) -> Poll<Option<(DestinationAddr, Buffer)>> {
+            if let Some(dest) = self.0.take() {
+                return Poll::Ready(Some((dest, b"\x12\x34\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00\x03www\x07example\x03org\x00\x00\x01\x00\x01".to_vec())));
+            }
+            if self.1.is_none() {
+                Poll::Ready(None)
+            } else {
+                Poll::Pending
+            }
+        }
+        fn poll_send_ready(&mut self, _: &mut Context) -> Poll<()> {
+            Poll::Ready(())
+        }
+        fn send_to(&mut self, _: DestinationAddr, data: Buffer) {
+            self.1.take().unwrap().send(data).unwrap();
+        }
+        fn poll_shutdown(&mut self, _: &mut Context) -> Poll<FlowResult<()>> {
+            Poll::Ready(Ok(()))
+        }
+    }
+    let ports: Vec<u16> = ports.split(',').map(|s| s.parse().unwrap()).collect();
+    let stats = [StatHandle::default(), StatHandle::default()];
+    let proxy_tcp: Arc<dyn StreamOutboundFactory> = proxy.clone();
+    let proxy_udp: Arc<dyn DatagramSessionFactory> = proxy;
+    let tcp = [&direct, &proxy_tcp]
+        .into_iter()
+        .enumerate()
+        .map(|(i, f)| {
+            Arc::new(StreamForwardHandler {
+                stat: stats[i].clone(),
+                request_timeout: 2,
+                outbound: Arc::downgrade(f),
+            }) as Arc<dyn StreamHandler>
+        })
+        .collect::<Vec<_>>();
+    let udp = [&direct_udp, &proxy_udp]
+        .into_iter()
+        .enumerate()
+        .map(|(i, f)| {
+            Arc::new(DatagramForwardHandler {
+                stat: stats[i].clone(),
+                outbound: Arc::downgrade(f),
+            }) as Arc<dyn DatagramSessionHandler>
+        })
+        .collect::<Vec<_>>();
+    let action = |i: usize| Action {
+        tcp_next: Arc::downgrade(&tcp[i]),
+        udp_next: Arc::downgrade(&udp[i]),
+        resolver: Arc::downgrade(resolver),
+    };
+    let mut builder = RuleDispatcherBuilder::default();
+    let map = std::collections::BTreeMap::from([
+        ("direct", builder.add_action(action(0)).unwrap()),
+        ("proxy", builder.add_action(action(1)).unwrap()),
+    ]);
+    let rules = RuleSet::load_quanx_filter(
+        ["IP-CIDR,127.0.0.0/8,direct", "final,proxy"].into_iter(),
+        &map,
+        None,
+    )
+    .unwrap();
+    let route = Arc::new_cyclic(|me| builder.build(rules, action(0), me.clone()));
+    let choice = |name: &str, a: Action| switch::Choice {
+        name: name.to_owned(),
+        description: String::new(),
+        tcp_next: a.tcp_next,
+        udp_next: a.udp_next,
+    };
+    let r = switch::Responder {
+        choices: vec![
+            switch::Choice {
+                name: "Rule".into(),
+                description: String::new(),
+                tcp_next: Arc::downgrade(&route) as _,
+                udp_next: Arc::downgrade(&route) as _,
+            },
+            choice("Proxy", action(1)),
+            choice("Direct", action(0)),
+        ],
+        cache: PluginCache::new(1.into(), None),
+        transaction: Default::default(),
+        switch: Arc::new(switch::Switch {
+            current_choice: Arc::new(switch::CurrentChoice {
+                idx: 0,
+                tcp_next: Arc::downgrade(&route) as _,
+                udp_next: Arc::downgrade(&route) as _,
+            })
+            .into(),
+        }),
+    };
+    let count = |i: usize| stats[i].inner.downlink_written.load(Ordering::Relaxed);
+    for (mode, af, exit) in [
+        (1, 0, 1),
+        (0, 0, 0),
+        (0, 1, 1),
+        (2, 0, 0),
+        (1, 1, 1),
+        (2, 0, 0),
+    ] {
+        r.switch(mode).unwrap();
+        let host = HostName::Ip(if af == 0 { "127.0.0.1" } else { "::1" }.parse().unwrap());
+        let ctx = |i: usize| {
+            Box::new(FlowContext::new(
+                ([127, 0, 0, 1], 0).into(),
+                DestinationAddr {
+                    host: host.clone(),
+                    port: ports[i + af],
+                },
+            ))
+        };
+        let (mut client, lower) = tokio::io::duplex(256);
+        let before = [count(0), count(1)];
+        let echo = [0x51, mode as u8, af as u8];
+        r.switch.on_stream(
+            Box::new(CompatFlow::new(lower, 4096)),
+            echo.to_vec(),
+            ctx(0),
+        );
+        let mut response = [0; 3];
+        client.read_exact(&mut response).await.unwrap();
+        assert_eq!(response, echo);
+        client.shutdown().await.unwrap();
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        let context = ctx(2);
+        r.switch.on_session(
+            Box::new(Query(Some(context.remote_peer.clone()), Some(tx))),
+            context,
+        );
+        let reply = rx.await.unwrap();
+        assert!(reply.ends_with(&[192, 0, 2, 10]));
+        assert_eq!(count(exit), before[exit] + 3 + reply.len() as u64);
+        assert_eq!(count(1 - exit), before[1 - exit]);
+        println!("PASS native route mode {mode} af {af} TCP echo + UDP DNS exit {exit}");
+    }
 }

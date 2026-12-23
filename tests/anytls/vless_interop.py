@@ -114,9 +114,13 @@ def run(tls, ss=False, ws=False, extra_ws=None):
             else:
                 raise AssertionError("mismatched hostname accepted")
         if sys.argv[2] == "--native" or ss or ws:
-            for (udp, _), dest in targets.items():
+            def serve_route(dest, udp, times):
+                for _ in range(times):
+                    serve(dest, udp)
+            for (udp, v6), dest in targets.items():
                 dest.settimeout(180)
-                threading.Thread(target=serve,args=(dest,udp),daemon=True).start()
+                count = (3 if v6 else 5) if ss else 1
+                threading.Thread(target=serve_route,args=(dest,udp,count),daemon=True).start()
             env = dict(os.environ, XRAY_PORT=str(address[1]), XRAY_TLS=str(int(tls)),
                        XRAY_TARGETS=",".join(str(s.getsockname()[1]) for s in targets.values()))
             if tls:
