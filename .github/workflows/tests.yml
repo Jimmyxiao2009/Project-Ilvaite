@@ -35,6 +35,19 @@ jobs:
           cargo +stable build --locked --manifest-path "$source\Cargo.toml" --bin ilvaite-interop --target-dir wire
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python "$source\interop.py" "$env:RUNNER_TEMP\anytls.exe" "$pwd\wire\debug\ilvaite-interop.exe"
+      - name: Exercise VLESS TCP and UDP against Windows Xray on both IP families
+        run: |
+          $source = "$pwd\tests\anytls"
+          Set-Location $env:RUNNER_TEMP
+          curl.exe -fsSL --retry 3 https://github.com/XTLS/Xray-core/releases/download/v26.11.9/Xray-windows-64.zip -o reference.zip
+          if ((Get-FileHash reference.zip).Hash -ne '1262522266337B824F07BEB8E1375786B437683B3890105469088F8E17E0A69D') { throw 'Xray checksum' }
+          Expand-Archive reference.zip -DestinationPath xray-ref
+          python -m venv xray-env
+          ./xray-env/Scripts/python.exe -m pip install cryptography==46.0.3
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo +stable build --locked --manifest-path "$source\Cargo.toml" --bin vless-probe --target-dir wire
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ./xray-env/Scripts/python.exe -B "$source\vless_interop.py" "$pwd\xray-ref\xray.exe" "$pwd\wire\debug\vless-probe.exe"
   phone-ui:
     runs-on: ubuntu-22.04
     steps:
