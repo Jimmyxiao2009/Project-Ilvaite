@@ -17,7 +17,7 @@ namespace winrt::YtFlowVpnTask::implementation
         void Run(winrt::Windows::ApplicationModel::Background::IBackgroundTaskInstance const& taskInstance);
 
     private:
-        inline static std::mutex PluginInstanceCtorLock;
+        inline static std::once_flag PluginInstanceOnce;
         inline static IVpnPlugIn PluginInstance{ nullptr };
     };
 }

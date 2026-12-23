@@ -6,16 +6,12 @@ namespace winrt::YtFlowVpnTask::implementation
 {
     VpnTask::VpnTask()
     {
-        if (PluginInstance == nullptr) {
-            std::lock_guard<std::mutex> _guard{ PluginInstanceCtorLock };
-            if (PluginInstance == nullptr) {
-                void* pluginAbi;
-                if (CreateVpnPlugIn(&pluginAbi) != 0) {
-                    throw L"Cannot create plugin";
-                }
-                winrt::attach_abi(PluginInstance, pluginAbi);
-            }
-        }
+        std::call_once(PluginInstanceOnce, [] {
+            void* pluginAbi{};
+            winrt::check_hresult(CreateVpnPlugIn(&pluginAbi));
+            if (!pluginAbi) throw winrt::hresult_error(E_FAIL);
+            winrt::attach_abi(PluginInstance, pluginAbi);
+        });
     }
     void VpnTask::Run(winrt::Windows::ApplicationModel::Background::IBackgroundTaskInstance const& taskInstance)
     {

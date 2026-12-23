@@ -14,8 +14,13 @@ unsafe fn token_to_native_buffer(token: TunBufferToken) -> (VpnPacketBuffer, Nat
 
 struct SenderContext {
     tx: Sender<VpnPacketBuffer>,
-    dummy_socket: std::net::UdpSocket,
+    // Fields drop in declaration order. The final wake MUST be sent after
+    // the last sender closes, or a racing Decapsulate sees Empty and never
+    // gets another chance to observe Disconnected.
+    dummy_socket: FinalWake,
 }
+
+struct FinalWake(std::net::UdpSocket);
 
 pub(super) struct VpnTun {
     channel: VpnChannel,
@@ -29,12 +34,12 @@ impl SenderContext {
         if let Err(TrySendError::Full(vpn_buffer)) = self.tx.try_send(vpn_buffer) {
             // TODO: intentionally block?
             // VpnPacketBuffer must be returned back to system to dealloc
-            let _ = self.dummy_socket.send(&[1][..]);
+            let _ = self.dummy_socket.0.send(&[1][..]);
             let _ = self.tx.send(vpn_buffer);
         }
     }
     fn flush(&self) {
-        let _ = self.dummy_socket.send(&[1][..]);
+        let _ = self.dummy_socket.0.send(&[1][..]);
     }
     fn flush_send_buffer(&self, vpn_buffer: VpnPacketBuffer) {
         self.send_buffer(vpn_buffer);
@@ -84,7 +89,7 @@ impl VpnTun {
             rx: rx_buf_rx,
             tx_ctx: Arc::new(SenderContext {
                 tx: tx_buf_tx,
-                dummy_socket,
+                dummy_socket: FinalWake(dummy_socket),
             }),
             work_tx,
         }
@@ -126,9 +131,9 @@ impl Tun for VpnTun {
     }
 }
 
-impl Drop for SenderContext {
+impl Drop for FinalWake {
     fn drop(&mut self) {
         // Signal to Decapsulate to drain all tx buffers (if any) and shutdown the channel.
-        let _ = self.dummy_socket.send(&[1][..]);
+        let _ = self.0.send(&[1]);
     }
 }

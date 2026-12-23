@@ -94,12 +94,15 @@ namespace winrt::YtFlowApp::implementation
                 Choices().Children().Append(option);
             }
         }
-        if (!m_busy) Render(info.current);
+        if (m_busy) m_observed = info.current;
+        else Render(info.current);
     }
 
     fire_and_forget SwitchHomeWidget::Choose(uint32_t index)
     {
-        if (m_busy || index == m_current) co_return;
+        if (m_detached || m_busy || index == m_current || index >= m_labels.size()) co_return;
+        auto dispatcher = Dispatcher();
+        m_observed.reset();
         auto lifetime = get_strong();
         m_busy = true;
         for (auto const &child : Choices().Children()) child.as<RadioButton>().IsEnabled(false);
@@ -111,11 +114,12 @@ namespace winrt::YtFlowApp::implementation
             auto const applied = nlohmann::json::from_cbor(reply);
             accepted = applied.is_number_unsigned() && applied.get<uint32_t>() == index;
         }
-        catch (...) {}
-        co_await resume_foreground(lifetime->Dispatcher());
+        catch (...) { accepted = false; }
+        co_await resume_foreground(dispatcher);
         if (m_detached) co_return;
-        Render(accepted ? index : m_current);
-        SwitchStatus().Text(accepted ? L"" : L"未确认切换，请检查 VPN 连接");
+        const auto actual = m_observed.value_or(accepted ? index : m_current);
+        Render(actual);
+        SwitchStatus().Text(actual == index ? L"" : L"未确认切换，已保留内核上次确认的模式");
         for (auto const &child : Choices().Children()) child.as<RadioButton>().IsEnabled(true);
         m_busy = false;
     }

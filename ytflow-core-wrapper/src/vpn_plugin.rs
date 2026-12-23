@@ -1,7 +1,7 @@
 use std::cell::RefCell;
 use std::ffi::OsString;
 use std::mem::ManuallyDrop;
-use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, UdpSocket};
+use std::net::{Ipv4Addr, SocketAddrV4, UdpSocket};
 use std::os::windows::ffi::OsStringExt;
 use std::rc::Rc;
 use std::slice::from_raw_parts_mut;
@@ -120,53 +120,68 @@ fn connect_with_factory(
     )
 }
 
-async fn run_rpc(control_hub: ytflow::control::ControlHub) -> std::io::Result<()> {
-    use tokio::net::TcpSocket;
+// Publish only a listening socket. Do this synchronously while Connect and
+// Disconnect are serialized, never in a detached task from an older session.
+fn start_rpc(
+    rt: &tokio::runtime::Handle,
+    hub: ytflow::control::ControlHub,
+) -> std::result::Result<RpcServer, ConnectError> {
     use ytflow::control::rpc::{serve_stream, ControlHubService};
-    let s = TcpSocket::new_v4()?;
-    s.set_reuseaddr(true)?;
-    s.bind(SocketAddr::new(Ipv4Addr::LOCALHOST.into(), 0))?;
-    let port = HSTRING::from(s.local_addr()?.port().to_string());
-    let _ = APP_SETTINGS.get().unwrap().Values()?.Insert(
+    let _enter = rt.enter();
+    let listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
+    listener.set_nonblocking(true)?;
+    let port = HSTRING::from(listener.local_addr()?.port().to_string());
+    let listener = tokio::net::TcpListener::from_std(listener)?;
+    APP_SETTINGS.get().unwrap().Values()?.Insert(
         h!("YTFLOW_CORE_RPC_PORT"),
-        &IInspectable::try_from(port).unwrap(),
-    );
-    let listener = s.listen(128)?;
-    let task = || async {
-        use tokio::time::{sleep, Duration};
-        let mut service = ControlHubService(&control_hub);
-        loop {
-            let (stream, _) = match listener.accept().await {
-                Ok(s) => s,
-                _ => {
-                    // retry listening
-                    // TODO: log errors
-                    sleep(Duration::from_secs(1)).await;
-                    continue;
+        &IInspectable::try_from(port.clone())?,
+    )?;
+    let task = rt.spawn(async move {
+        let accept = || async {
+            let mut service = ControlHubService(&hub);
+            loop {
+                match listener.accept().await {
+                    Ok((stream, _)) => {
+                        let _ = stream.set_nodelay(true);
+                        let _ = serve_stream(&mut service, stream).await;
+                    }
+                    Err(_) => tokio::time::sleep(std::time::Duration::from_secs(1)).await,
                 }
-            };
-            stream.set_nodelay(true)?;
-            let _ = serve_stream(&mut service, stream).await;
+            }
+        };
+        futures::future::join(accept(), accept()).await;
+    });
+    Ok(RpcServer { port, task })
+}
+
+struct RpcServer {
+    port: HSTRING,
+    task: tokio::task::JoinHandle<()>,
+}
+impl Drop for RpcServer {
+    fn drop(&mut self) {
+        self.task.abort();
+        let key = h!("YTFLOW_CORE_RPC_PORT");
+        if let Ok(values) = APP_SETTINGS.get().unwrap().Values() {
+            if values.Lookup(key).and_then(HSTRING::try_from).ok().as_ref() == Some(&self.port) {
+                let _ = values.Remove(key);
+            }
         }
-        #[allow(unreachable_code)]
-        Ok::<_, std::io::Error>(())
-    };
-    let _ = futures::future::join(task(), task()).await;
-    Ok(())
+    }
 }
 
 struct Runtime {
     rx_buf_tx: ManuallyDrop<Sender<Vec<u8>>>,
     plugin_set: ManuallyDrop<ytflow::config::PluginSet>,
     rt: tokio::runtime::Runtime,
-    rpc_task: tokio::task::JoinHandle<std::io::Result<()>>,
+    rpc: Option<RpcServer>,
 }
 
 impl Drop for Runtime {
     fn drop(&mut self) {
         let _enter_guard = self.rt.enter();
         unsafe {
-            self.rpc_task.abort();
+            drop(self.rpc.take());
             let _rx_buf_tx = ManuallyDrop::take(&mut self.rx_buf_tx);
             let _plugin_set = ManuallyDrop::take(&mut self.plugin_set);
         }
@@ -178,11 +193,11 @@ enum VpnPlugInInner {
     #[default]
     NotRunning,
     Running {
-        tx_buf_rx: Receiver<VpnPacketBuffer>,
+        tx_buf_rx: Arc<Receiver<VpnPacketBuffer>>,
         runtime: Runtime,
     },
     Stopping {
-        tx_buf_rx: Receiver<VpnPacketBuffer>,
+        tx_buf_rx: Arc<Receiver<VpnPacketBuffer>>,
     },
 }
 
@@ -203,17 +218,21 @@ impl VpnPlugInInner {
 }
 
 #[implement(windows::Networking::Vpn::IVpnPlugIn)]
-pub struct VpnPlugIn(Mutex<VpnPlugInInner>);
+pub struct VpnPlugIn(Mutex<VpnPlugInInner>, Mutex<()>);
 
 #[allow(non_snake_case)]
 impl VpnPlugIn {
     pub fn new() -> Self {
         let _ = APP_SETTINGS.set(ApplicationData::Current().unwrap().LocalSettings().unwrap());
-        Self(Default::default())
+        Self(Default::default(), Mutex::new(()))
     }
 
     fn connect_core(&self, channel: &VpnChannel) -> std::result::Result<(), ConnectError> {
-        *self.0.lock().unwrap() = Default::default();
+        match &*self.0.lock().unwrap() {
+            VpnPlugInInner::Running { .. } => return Ok(()),
+            VpnPlugInInner::Stopping { .. } => return Err("上一连接尚未释放，请稍后重连".into()),
+            VpnPlugInInner::NotRunning => {}
+        }
 
         let transport = DatagramSocket::new()?;
         channel.AssociateTransport(&transport, None)?;
@@ -221,12 +240,11 @@ impl VpnPlugIn {
         transport
             .BindEndpointAsync(&lo_host, &HSTRING::new())?
             .get()?;
-        let b_transport =
-            UdpSocket::bind(SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::LOCALHOST, 0))).unwrap();
+        let b_transport = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0))?;
         transport
             .ConnectAsync(
                 &lo_host.clone(),
-                &b_transport.local_addr().unwrap().port().to_string().into(),
+                &b_transport.local_addr()?.port().to_string().into(),
             )?
             .get()?;
         let transport_port = transport
@@ -234,13 +252,8 @@ impl VpnPlugIn {
             .LocalPort()?
             .to_string()
             .parse()
-            .unwrap();
-        b_transport
-            .connect(SocketAddr::V4(SocketAddrV4::new(
-                Ipv4Addr::LOCALHOST,
-                transport_port,
-            )))
-            .unwrap();
+            .map_err(|_| ConnectError("Invalid local VPN port".into()))?;
+        b_transport.connect(SocketAddrV4::new(Ipv4Addr::LOCALHOST, transport_port))?;
 
         // Load VPN configurations.
         let db_path: std::path::PathBuf = OsString::from_wide(
@@ -374,17 +387,29 @@ impl VpnPlugIn {
             it.collect::<Vec<_>>().join("\r\n")
         };
 
+        let mut rpc = if errors.is_empty() && vpn_items_cell.borrow().is_some() {
+            match start_rpc(rt_handle, control_hub) {
+                Ok(server) => Some(server),
+                Err(e) => {
+                    error_str = format!("无法启动本地控制服务: {}", e.0);
+                    vpn_items_cell.borrow_mut().take();
+                    None
+                }
+            }
+        } else {
+            None
+        };
         loop {
             if let (Some(vpn_items), []) = (vpn_items_cell.borrow_mut().take(), &*errors) {
                 let (tx_buf_rx, rx_buf_tx, vpn_tun_factory) = vpn_items;
                 match connect_with_factory(&transport, &vpn_tun_factory, channel) {
                     Ok(()) => {
                         *self.0.lock().unwrap() = VpnPlugInInner::Running {
-                            tx_buf_rx,
+                            tx_buf_rx: Arc::new(tx_buf_rx),
                             runtime: Runtime {
                                 rx_buf_tx: ManuallyDrop::new(rx_buf_tx),
                                 plugin_set: ManuallyDrop::new(set),
-                                rpc_task: rt_handle.spawn(run_rpc(control_hub)),
+                                rpc: rpc.take(),
                                 rt,
                             },
                         };
@@ -400,6 +425,7 @@ impl VpnPlugIn {
                     let _enter_guard = rt_handle.enter();
                     drop(set);
                 }
+                drop(rpc.take());
                 rt.shutdown_background();
                 ytflow::config::plugin::ON_VPNTUN.with(|cb| drop(cb.borrow_mut().take()));
                 break Err(error_str.into());
@@ -410,8 +436,18 @@ impl VpnPlugIn {
 
 impl IVpnPlugIn_Impl for VpnPlugIn {
     fn Connect(&self, channel: Option<&VpnChannel>) -> Result<()> {
-        let channel = channel.unwrap();
-        if let Err(crate::error::ConnectError(err_msg)) = self.connect_core(channel) {
+        let Some(channel) = channel else {
+            return Err(windows::core::Error::from(windows::core::HRESULT(
+                0x80070057u32 as i32,
+            )));
+        };
+        let result = {
+            let _transition = self.1.lock().unwrap();
+            self.connect_core(channel)
+        };
+        // Release an unconsumed thread-local TUN factory even on early errors.
+        ytflow::config::plugin::ON_VPNTUN.with(|cb| drop(cb.borrow_mut().take()));
+        if let Err(crate::error::ConnectError(err_msg)) = result {
             APP_SETTINGS.get().unwrap().Values()?.Insert(
                 h!("YTFLOW_CORE_ERROR_LOAD"),
                 &IInspectable::try_from(HSTRING::from(&err_msg))?,
@@ -425,7 +461,7 @@ impl IVpnPlugIn_Impl for VpnPlugIn {
         // which will block the VPN background task, leading to the whole process being killed.
         // .Stop() until all buffers are drained in Decapsulate.
 
-        // TODO: keep track of inflight tx buffers
+        let _transition = self.1.lock().unwrap();
         let rt = self.0.lock().unwrap().request_stop();
         drop(rt);
         Ok(())
@@ -454,17 +490,16 @@ impl IVpnPlugIn_Impl for VpnPlugIn {
         for _ in 0..packet_count {
             let vpn_buffer = packets.RemoveAtBegin()?;
             let mut buffer = vpn_buffer.Buffer()?;
-            let len = buffer.Capacity().unwrap() as _;
+            let len = buffer.Length()? as usize;
             let slice = unsafe { query_slice_from_ibuffer_mut(&mut buffer) };
-            let mut buf = Vec::with_capacity(len);
-            unsafe {
-                std::ptr::copy_nonoverlapping(slice.as_mut_ptr(), buf.as_mut_ptr(), len);
-                buf.set_len(len);
-            }
-            if rx_buf_tx.send(buf).is_err() {
-                return Ok(());
-            }
+            let buf = slice.get(..len).map(|bytes| bytes.to_vec());
             packets.Append(&vpn_buffer)?;
+            // Do not stall the VPN event thread behind a full or closing TUN.
+            if let Some(buf) = buf {
+                if let Err(flume::TrySendError::Disconnected(_)) = rx_buf_tx.try_send(buf) {
+                    break;
+                }
+            }
         }
         Ok(())
     }
@@ -489,8 +524,18 @@ impl IVpnPlugIn_Impl for VpnPlugIn {
                     decapsulatedPackets.Append(&buf)?;
                 }
                 Err(TryRecvError::Disconnected) => {
-                    *self.0.lock().unwrap() = VpnPlugInInner::NotRunning;
-                    let _ = channel.unwrap().Stop();
+                    {
+                        let mut state = self.0.lock().unwrap();
+                        if !matches!(&*state, VpnPlugInInner::Stopping {tx_buf_rx: current}
+                            if Arc::ptr_eq(current, &tx_buf_rx))
+                        {
+                            return Ok(());
+                        }
+                        *state = VpnPlugInInner::NotRunning;
+                    }
+                    if let Some(channel) = channel {
+                        channel.Stop()?;
+                    }
                     return Ok(());
                 }
                 Err(TryRecvError::Empty) if idle_loop_count < 8 => {

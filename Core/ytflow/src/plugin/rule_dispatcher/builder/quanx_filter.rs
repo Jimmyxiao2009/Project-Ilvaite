@@ -220,9 +220,21 @@ impl RuleSet {
             })
         };
 
+        let no_resolve = lines
+            .clone()
+            .filter_map(|(id, mut segs)| {
+                let kind = segs.next()?.to_ascii_lowercase();
+                (matches!(kind.as_str(), "ip-cidr" | "ip-cidr6" | "ip6-cidr" | "geoip")
+                    && segs.nth(2)?.eq_ignore_ascii_case("no-resolve"))
+                .then_some(id)
+            })
+            .collect();
         let final_rule = lines
             .filter_map(|(id, mut segs)| {
-                if !segs.next()?.eq_ignore_ascii_case("final") {
+                if !matches!(
+                    segs.next()?.to_ascii_lowercase().as_str(),
+                    "final" | "match"
+                ) {
                     return None;
                 }
                 let action = lookup(action_map, segs.next()?)?;
@@ -248,6 +260,7 @@ impl RuleSet {
             dst_geoip: geoip_rules,
             r#final: final_rule,
             first_resolving_rule_id,
+            no_resolve,
             ..Default::default()
         })
     }
@@ -286,6 +299,29 @@ mod tests {
         ]);
         assert!(!set.should_resolve(None, "a.test", None));
         assert!(set.should_resolve(None, "b.test", None));
+    }
+
+    #[test]
+    fn resolved_uses_every_answer_and_keeps_first_match_order() {
+        let set = rules(&[
+            "IP-CIDR,192.0.2.0/24,DIRECT,no-resolve",
+            "DOMAIN-SUFFIX,skip.test,REJECT",
+            "IP-CIDR6,2001:db8::/32,REJECT",
+            "IP-CIDR,10.0.0.0/8,DIRECT",
+            "MATCH,PROXY",
+        ]);
+        let ips = ["192.0.2.1".parse().unwrap(), "10.1.2.3".parse().unwrap()];
+        assert_eq!(set.match_resolved(&ips, &[], "test"), Some(DIRECT));
+        assert_eq!(set.match_resolved(&ips[..1], &[], "test"), Some(PROXY));
+        assert_eq!(
+            set.match_resolved(&ips, &["2001:db8::1".parse().unwrap()], "test"),
+            Some(REJECT)
+        );
+        assert_eq!(
+            set.r#match(None, Some(ips[0]), None, None, None),
+            Some(DIRECT)
+        );
+        assert_eq!(set.match_resolved(&ips, &[], "foo.skip.test"), Some(REJECT));
     }
 
     #[test]

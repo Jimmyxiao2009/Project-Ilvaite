@@ -36,6 +36,9 @@ impl Responder {
         if new_choice.tcp_next.upgrade().is_none() || new_choice.udp_next.upgrade().is_none() {
             return None;
         }
+        if self.switch.current_choice.load().idx == idx {
+            return Some(idx);
+        }
         let new_choice = CurrentChoice {
             idx,
             tcp_next: new_choice.tcp_next.clone(),

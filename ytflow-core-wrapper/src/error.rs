@@ -30,3 +30,9 @@ impl From<ResourceError> for ConnectError {
         ConnectError(format!("{}", error))
     }
 }
+
+impl From<std::io::Error> for ConnectError {
+    fn from(error: std::io::Error) -> Self {
+        ConnectError(error.to_string())
+    }
+}

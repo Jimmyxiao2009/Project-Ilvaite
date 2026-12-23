@@ -28,14 +28,13 @@ impl AsyncMatchContext {
     async fn try_match<'m>(&self, me: &'m RuleDispatcher) -> FlowResult<&'m Action> {
         let v4 = self.resolver.resolve_ipv4(self.dst_domain.clone());
         let v6 = self.resolver.resolve_ipv6(self.dst_domain.clone());
+        // A stalled AAAA lookup must not discard a completed A result.
+        use tokio::time::{timeout, Duration};
+        let limit = Duration::from_secs(3);
+        let (v4, v6) = join(timeout(limit, v4), timeout(limit, v6)).await;
+        let v4 = v4.ok().and_then(Result::ok).unwrap_or_default();
+        let v6 = v6.ok().and_then(Result::ok).unwrap_or_default();
         if me.rule_set.offline_country_only {
-            // Bound both lookups independently: a stalled AAAA query must not
-            // discard an A result. The actual connection can use either family.
-            use tokio::time::{timeout, Duration};
-            let limit = Duration::from_secs(3);
-            let (v4, v6) = join(timeout(limit, v4), timeout(limit, v6)).await;
-            let v4 = v4.ok().and_then(Result::ok).unwrap_or_default();
-            let v6 = v6.ok().and_then(Result::ok).unwrap_or_default();
             let mut answers = v4
                 .into_iter()
                 .map(|ip| (Some(ip), None))
@@ -52,13 +51,9 @@ impl AsyncMatchContext {
                 _ => Ok(&me.fallback),
             };
         }
-        let (v4_res, v6_res) = join(v4, v6).await;
-        let dst_ip_v4 = v4_res.unwrap_or_default().first().copied();
-        let dst_ip_v6 = v6_res.unwrap_or_default().first().copied();
-        let dst_domain = Some(self.dst_domain.as_str());
         let res = me
             .rule_set
-            .r#match(self.src, dst_ip_v4, dst_ip_v6, dst_domain, self.dst_port)
+            .match_resolved(&v4, &v6, &self.dst_domain)
             .map(|id| me.actions.get(id.0 as usize));
         match res {
             Some(Some(a)) => Ok(a),
@@ -117,7 +112,9 @@ impl RuleDispatcher {
         match self.try_match(&context) {
             TryMatchResult::Matched(a) => cb(context, a),
             TryMatchResult::NeedAsync(a) => {
-                let me = self.me.upgrade().unwrap();
+                let Some(me) = self.me.upgrade() else {
+                    return;
+                };
                 tokio::spawn(async move {
                     match a.try_match(&me).await {
                         Ok(a) => cb(context, a),

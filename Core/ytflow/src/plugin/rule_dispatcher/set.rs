@@ -36,6 +36,7 @@ pub struct RuleSet {
     pub(super) dst_ipv6_ordered_set: Vec<(Ipv6Cidr, RuleHandle, Ipv6Addr)>,
     pub(super) r#final: Option<RuleHandle>,
     pub(super) first_resolving_rule_id: Option<RuleId>,
+    pub(super) no_resolve: Vec<RuleId>,
 }
 
 impl RuleSet {
@@ -54,6 +55,35 @@ impl RuleSet {
             (Some(first_resolving_id), Some(rule)) => rule.rule_id() >= first_resolving_id,
         }
     }
+    // Resolve once for the complete ordered rule set. A later address can
+    // satisfy an earlier rule. No-resolve entries apply to literal IPs only.
+    pub(super) fn match_resolved(
+        &self,
+        v4: &[Ipv4Addr],
+        v6: &[Ipv6Addr],
+        domain: &str,
+    ) -> Option<ActionHandle> {
+        let ips = v4
+            .iter()
+            .flat_map(|ip| self.match_ipv4_impl(*ip))
+            .chain(v6.iter().flat_map(|ip| self.match_ipv6_impl(*ip)));
+        let geo = self.dst_geoip.iter().flat_map(|db| {
+            v4.iter()
+                .map(|ip| std::net::IpAddr::V4(*ip))
+                .chain(v6.iter().map(|ip| std::net::IpAddr::V6(*ip)))
+                .flat_map(move |ip| db.query(ip))
+        });
+        let resolved = ips
+            .chain(geo)
+            .filter(|r| self.no_resolve.binary_search(&r.rule_id()).is_err());
+        reduce_rules(
+            self.match_domain_impl(domain)
+                .chain(resolved)
+                .chain(self.r#final),
+        )
+        .map(|r| r.action())
+    }
+
     pub fn r#match(
         &self,
         _src: Option<SocketAddr>,
@@ -62,21 +92,15 @@ impl RuleSet {
         dst_domain: Option<&str>,
         _dst_port: Option<u16>,
     ) -> Option<ActionHandle> {
-        let min_rule_id = if let (Some(_), Some(_), _) | (Some(_), _, Some(_)) =
-            (&dst_domain, &dst_ip_v4, &dst_ip_v6)
-        {
-            // The domain name has been resolved to IP addresses. Skip all rules that do not require DNS resolution.
-            self.first_resolving_rule_id.unwrap_or_default()
-        } else {
-            Default::default()
-        };
-        let min_rule_id_filter = |rule: &RuleHandle| rule.rule_id() >= min_rule_id;
-        // TODO: customize aggregation strategy
+        if let Some(domain) = dst_domain {
+            if dst_ip_v4.is_some() || dst_ip_v6.is_some() {
+                return self.match_resolved(dst_ip_v4.as_slice(), dst_ip_v6.as_slice(), domain);
+            }
+        }
         let domain_res = reduce_rules(
             dst_domain
                 .into_iter()
-                .flat_map(|domain| self.match_domain_impl(domain))
-                .filter(min_rule_id_filter),
+                .flat_map(|domain| self.match_domain_impl(domain)),
         );
         let v4_res = dst_ip_v4.and_then(|ip| {
             let ip_it = self.match_ipv4_impl(ip);
@@ -85,7 +109,7 @@ impl RuleSet {
                 .as_ref()
                 .into_iter()
                 .flat_map(|geoip| geoip.query(ip.into()));
-            reduce_rules(ip_it.chain(geoip_it).filter(min_rule_id_filter))
+            reduce_rules(ip_it.chain(geoip_it))
         });
         let v6_res = dst_ip_v6.and_then(|ip| {
             let ip_it = self.match_ipv6_impl(ip);
@@ -94,14 +118,14 @@ impl RuleSet {
                 .as_ref()
                 .into_iter()
                 .flat_map(|geoip| geoip.query(ip.into()));
-            reduce_rules(ip_it.chain(geoip_it).filter(min_rule_id_filter))
+            reduce_rules(ip_it.chain(geoip_it))
         });
         let final_res = reduce_rules(
             v4_res
                 .into_iter()
                 .chain(v6_res)
                 .chain(domain_res)
-                .chain(self.r#final.filter(min_rule_id_filter)),
+                .chain(self.r#final),
         );
         final_res.map(|r| r.action())
     }

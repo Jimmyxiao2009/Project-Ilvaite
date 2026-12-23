@@ -1,11 +1,40 @@
 name: Core tests
 on:
   push:
+    branches: ['**']
     paths: ['YtFlowApp/**', 'Core/**', 'tests/**', '.github/workflows/tests.yml']
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
+  windows-phone-regression:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run MSVC state and layout tests
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat"
+          cl /nologo /EHsc /utf-8 /std:c++20 tests\phone_status.cpp /Fe:status.exe || exit /b 1
+          status.exe || exit /b 1
+          cl /nologo /EHsc /utf-8 /std:c++20 tests\phone_ui.cpp /Fe:ui.exe || exit /b 1
+          ui.exe || exit /b 1
+      - name: Compile and exercise the wire codec against loopback anytls-go on Windows
+        run: |
+          git clone --depth=1 --branch v0.0.13 https://github.com/anytls/anytls-go.git "$env:RUNNER_TEMP\anytls"
+          Push-Location "$env:RUNNER_TEMP\anytls"
+          if ((git rev-parse HEAD) -ne '9666872946857b50a74fdb692896d77b53773cb2') { throw 'Unexpected reference version' }
+          go build -mod=readonly -o "$env:RUNNER_TEMP\anytls.exe" ./cmd/server
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Pop-Location
+          $source = "$pwd\tests\anytls"
+          Set-Location $env:RUNNER_TEMP
+          cargo +stable build --locked --manifest-path "$source\Cargo.toml" --bin ilvaite-interop --target-dir wire
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python "$source\interop.py" "$env:RUNNER_TEMP\anytls.exe" "$pwd\wire\debug\ilvaite-interop.exe"
   phone-ui:
     runs-on: ubuntu-22.04
     steps:

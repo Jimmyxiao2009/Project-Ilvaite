@@ -117,9 +117,12 @@
                         <Run>3.按上面的示例填写，连接名称请保留空格。实际节点稍后在应用中添加。</Run>
                     </TextBlock>
                     <TextBlock Style="{StaticResource InstructionText}">
-                        <Run>4.保存后返回此页，应用会自动检测连接。</Run>
+                        <Run>4.保存后返回此页，应用会检查系统配置。</Run>
                     </TextBlock>
 
+                    <TextBlock Style="{StaticResource InstructionText}" FontWeight="SemiBold" Text="接下来在 Ilvaite 中操作"/>
+                    <TextBlock Style="{StaticResource InstructionText}" Text="打开“节点与订阅”，点“新建 → 订阅”并填写地址。创建使用“动态选择节点”的配置，回首页点配置连接。"/>
+                    <TextBlock Style="{StaticResource InstructionText}" Text="在概览点“节点 → 诊断”，选择测速分组。返回列表点“分组测速”，选择节点或开启自动切换。无法联网时，在诊断中查看连接日志。"/>
                 </StackPanel>
             </Grid>
         </StackPanel>

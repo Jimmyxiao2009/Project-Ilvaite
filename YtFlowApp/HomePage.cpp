@@ -60,6 +60,7 @@ namespace winrt::YtFlowApp::implementation
                 co_await resume_foreground(dispatcher);
                 if (self->m_session.generation != epoch || !self->m_session.connected) throw hresult_canceled();
                 auto rpc = self->m_rpc;
+                if (!rpc || rpc->Closed()) throw hresult_canceled();
                 self->m_session.BeginCommand();
                 std::exception_ptr error;
                 std::vector<uint8_t> ret;
@@ -74,6 +75,9 @@ namespace winrt::YtFlowApp::implementation
                     self->VpnState().Text(L"正在恢复控制连接…");
                     throw hresult_canceled();
                 }
+                // A missing acknowledgement may still mean the command took effect.
+                // Ask for the full authoritative widget on the next valid snapshot.
+                self->m_hashes->erase(id);
                 if (!self->m_session.Busy()) self->PollRpc();
                 if (error) std::rethrow_exception(error);
                 co_return ret;

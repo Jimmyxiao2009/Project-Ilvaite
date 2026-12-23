@@ -331,7 +331,8 @@ impl Monitor {
                         .iter()
                         .map(|i| report.delays[*i])
                         .collect::<Vec<_>>();
-                    if let Some(idx) = choose(&ordered, options.fallback).map(|i| indices[i]) {
+                    let winner = choose(&ordered, options.fallback).map(|i| indices[i]);
+                    if let Some(idx) = winner {
                         // Only install a chain that passed the full HTTPS check.
                         match outbound.manual_select(idx) {
                             Ok(()) => report.switched = true,
@@ -339,9 +340,14 @@ impl Monitor {
                         }
                     }
                 }
+                // Retry a failed group even if the previous unrelated node is healthy.
+                let applied = state.lock().unwrap().switched;
                 // Avoid repeatedly scanning the whole subscription on mobile data.
                 loop {
                     sleep(INTERVAL).await;
+                    if !applied {
+                        break;
+                    }
                     let current = outbound.current.load_full();
                     let Some(selection) = current.as_ref() else {
                         break;

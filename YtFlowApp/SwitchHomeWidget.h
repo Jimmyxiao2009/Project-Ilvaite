@@ -1,6 +1,7 @@
 ﻿#pragma once
 
 #include "SwitchHomeWidget.g.h"
+#include <optional>
 
 namespace winrt::YtFlowApp::implementation
 {
@@ -33,6 +34,7 @@ namespace winrt::YtFlowApp::implementation
         hstring m_name;
         uint32_t m_current{};
         bool m_busy{};
+        std::optional<uint32_t> m_observed;
         std::vector<hstring> m_labels;
         std::shared_ptr<std::vector<uint8_t>> m_sharedInfo;
         RequestSender m_sendRequest;
